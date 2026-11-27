@@ -1197,8 +1197,6 @@ jobs:
 
   # The canary ticket is closed, and asks to create docs/afk-canary.md holding the line `canary`.
   afk-run-workflow:
-    # Tests run on pull requests only; claude-code-action refuses a push event.
-    if: github.event_name == 'pull_request'
     # The production jobs' permissions.
     permissions:
       actions: write
@@ -1220,7 +1218,7 @@ jobs:
   afk-run-workflow-assertions:
     needs: afk-run-workflow
     # Also after a failed run, whose finish effects then hold its failure comment.
-    if: github.event_name == 'pull_request' && !cancelled()
+    if: '!cancelled()'
     permissions: {}
 
     runs-on: ubuntu-latest
@@ -1251,8 +1249,6 @@ jobs:
 
   # The canary PR is an open draft whose branch creates docs/afk-canary.md holding the line `canary`, with one unresolved review comment that asks for a second line.
   afk-run-pr-workflow:
-    # Tests run on pull requests only; claude-code-action refuses a push event.
-    if: github.event_name == 'pull_request'
     # The production jobs' permissions.
     permissions:
       actions: read
@@ -1273,7 +1269,7 @@ jobs:
   afk-run-pr-workflow-assertions:
     needs: afk-run-pr-workflow
     # Also after a failed run, whose finish effects then hold its failure comment.
-    if: github.event_name == 'pull_request' && !cancelled()
+    if: '!cancelled()'
     permissions:
       pull-requests: read
 
@@ -1312,8 +1308,6 @@ jobs:
 
   # The canary PR's branch sits on an older commit of main without conflicting with it, so its update merges cleanly and runs no agent.
   afk-update-branch-workflow:
-    # Tests run on pull requests only; claude-code-action refuses a push event.
-    if: github.event_name == 'pull_request'
     # The production jobs' permissions.
     permissions:
       actions: read
@@ -1335,7 +1329,7 @@ jobs:
   afk-update-branch-workflow-assertions:
     needs: afk-update-branch-workflow
     # Also after a failed run, whose finish effects then hold its failure comment.
-    if: github.event_name == 'pull_request' && !cancelled()
+    if: '!cancelled()'
     permissions: {}
 
     runs-on: ubuntu-latest
@@ -1370,8 +1364,6 @@ jobs:
   # Dispatches with GITHUB_TOKEN, as the AFK dispatcher does, each run workflow whose canary starts the agent, so that GitHub starts the run as github-actions.
   afk-dispatched-run-workflow:
     name: afk-dispatched-run-workflow (${{ matrix.workflow }})
-    # Tests run on pull requests only.
-    if: github.event_name == 'pull_request'
 
     permissions:
       actions: write
@@ -1396,7 +1388,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           WORKFLOW: ${{ matrix.workflow }}
           NUMBER: ${{ matrix.number }}
-          REF: ${{ github.head_ref || github.ref_name }}
+          REF: ${{ github.head_ref }}
         run: |
           url=$(gh workflow run "$WORKFLOW" --ref "$REF" -f number="$NUMBER" -f dry-run=true -f model=claude-haiku-5-5 -f effort=low \
             | grep -o 'https://[^ ]*/actions/runs/[0-9]*')
