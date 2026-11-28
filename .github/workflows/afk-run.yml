@@ -92,20 +92,20 @@ jobs:
       queue: ${{ steps.check.outputs.queue }}
 
     steps:
-      - name: Mint the App's write token for the label
-        id: write-token
+      - name: Mint the App's token for the label, read-only in a dry run
+        id: app-token
         uses: actions/create-github-app-token@v3.3.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
-          permission-issues: write
+          permission-issues: ${{ inputs.dry-run && 'read' || 'write' }}
 
       - name: Mark the ticket in progress, and decide whether its run goes ahead
         id: check
         uses: $/.github/actions/afk-run-check
         with:
           number: ${{ inputs.number }}
-          app-token: ${{ steps.write-token.outputs.token }}
+          app-token: ${{ steps.app-token.outputs.token }}
           workflow-token: ${{ github.token }}
           bot-id: ${{ vars.AFK_APP_BOT_ID }}
           dry-run: ${{ inputs.dry-run }}
@@ -234,15 +234,15 @@ jobs:
           workflow: afk-run
           branch: ${{ env.BRANCH }}
 
-      - name: Mint the App's write token for the push, PR, labels and comments
-        id: write-token
+      - name: Mint the App's token for the push, PR, labels and comments, read-only in a dry run
+        id: app-token
         uses: actions/create-github-app-token@v3.3.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-issues: write
-          permission-pull-requests: write
+          permission-contents: ${{ inputs.dry-run && 'read' || 'write' }}
+          permission-issues: ${{ inputs.dry-run && 'read' || 'write' }}
+          permission-pull-requests: ${{ inputs.dry-run && 'read' || 'write' }}
 
       - name: Publish the agent's work, or hand the ticket on
         id: publish
@@ -253,7 +253,7 @@ jobs:
           branch: ${{ env.BRANCH }}
           last-run: ${{ needs.check.outputs.last-run }}
           agent-output: ${{ steps.receive.outputs.agent-output }}
-          app-token: ${{ steps.write-token.outputs.token }}
+          app-token: ${{ steps.app-token.outputs.token }}
           dry-run: ${{ inputs.dry-run }}
 
   finish:
@@ -269,14 +269,14 @@ jobs:
       effects: ${{ steps.finish.outputs.effects }}
 
     steps:
-      - name: Mint the App's write token for tickets, labels and comments
-        id: write-token
+      - name: Mint the App's token for tickets, labels and comments, read-only in a dry run
+        id: app-token
         uses: actions/create-github-app-token@v3.3.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
-          permission-issues: write
-          permission-pull-requests: write
+          permission-issues: ${{ inputs.dry-run && 'read' || 'write' }}
+          permission-pull-requests: ${{ inputs.dry-run && 'read' || 'write' }}
 
       - name: Report how the run ended, and release or continue its ticket
         id: finish
@@ -286,6 +286,6 @@ jobs:
           ticket: ${{ inputs.number }}
           comment-id: ${{ inputs.comment-id }}
           needs: ${{ toJSON(needs) }}
-          app-token: ${{ steps.write-token.outputs.token }}
+          app-token: ${{ steps.app-token.outputs.token }}
           workflow-token: ${{ github.token }}
           dry-run: ${{ inputs.dry-run }}
