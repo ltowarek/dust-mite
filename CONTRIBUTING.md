@@ -1456,7 +1456,7 @@ GitHub's Revert button opens a pull request titled `Revert "…"`. Rename it to 
 ## Pull request checklist
 
 - Reference the related GitHub Issue (or explain why none is needed).
-- Keep PR description clear: motivation, scope, and validation steps.
+- Write the description in three sections: **Summary** (the smallest diagram, diff sketch or tree that shows the change), **Evidence** (before and after: output, test runs or screenshots) and **Merge Danger** (one-way or two-way door, and blast radius). An agent session writes it with the `mattpocock-skills:pr` skill. An AFK run fills the same sections through its output schema.
 - Run relevant checks/tests for the component you changed.
 - Update docs ([README.md](README.md), [docs/](docs/)) when behavior or workflows change.
 
