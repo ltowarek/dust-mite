@@ -41,7 +41,7 @@ PR_BODY = {
 
 RENDERED_PR_BODY = (
     "## Summary\n\nAdds a thing.\n\n"
-    "## Evidence\n\n- **Before:** No thing.\n  **After:** A thing.\n\n"
+    "## Evidence\n\n**Before:** No thing.\n\n**After:** A thing.\n\n"
     "## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** tiny"
 )
 
@@ -87,44 +87,23 @@ class TestPlan:
                 "[AFK run](https://github.com/owner/repo/actions/runs/100)\n",
             )
 
-        @pytest.mark.parametrize(
-            ("pr_body", "rendered"),
-            [
-                pytest.param(
-                    {
-                        **PR_BODY,
-                        "merge_danger": {
-                            "door": "one-way",
-                            "door_note": "Drops a table.",
-                            "blast_radius": "data",
-                            "blast_radius_note": "Old rows are lost.",
-                        },
-                    },
-                    "## Merge Danger\n\n**Door:** one-way\n\nDrops a table.\n\n"
-                    "**Blast Radius:** data\n\nOld rows are lost.",
-                    id="writes each merge danger note under its line",
-                ),
-                pytest.param(
-                    {
-                        **PR_BODY,
-                        "evidence": {
-                            "before": "318 tests:\n\n```text\nfailed\n```",
-                            "after": "318 tests:\n\n```text\npassed\n```",
-                        },
-                    },
-                    "- **Before:** 318 tests:\n\n  ```text\n  failed\n  ```\n"
-                    "  **After:** 318 tests:\n\n  ```text\n  passed\n  ```",
-                    id="keeps multi-line evidence inside its list item",
-                ),
-            ],
-        )
-        def test_writes_the_pr_body_as_the_pr_skill_s_template(
-            self, pr_body: dict[str, Any], rendered: str
-        ) -> None:
-            effects = plan(make_output(pr_body=pr_body), RUN, open_pr=None)
+        def test_writes_each_merge_danger_note_under_its_line(self) -> None:
+            merge_danger = {
+                "door": "one-way",
+                "door_note": "Drops a table.",
+                "blast_radius": "data",
+                "blast_radius_note": "Old rows are lost.",
+            }
+            output = make_output(pr_body={**PR_BODY, "merge_danger": merge_danger})
+
+            effects = plan(output, RUN, open_pr=None)
 
             assert isinstance(effects[1], CreatePullRequest)
-            assert rendered in effects[1].body
+            assert effects[1].body.endswith(
+                "## Merge Danger\n\n**Door:** one-way\n\nDrops a table.\n\n"
+                "**Blast Radius:** data\n\nOld rows are lost.\n\n"
+                "[AFK run](https://github.com/owner/repo/actions/runs/100)\n"
+            )
 
         def test_leaves_an_open_pr_as_it_is_before_the_last_run(self) -> None:
             effects = plan(

@@ -35,12 +35,6 @@ class Run:
     url: str
 
 
-def _list_item(text: str) -> str:
-    """Indent the lines after the first, so that they stay in the list item."""
-    first, *rest = text.split("\n")
-    return "\n".join([first, *(f"  {line}" if line else "" for line in rest)])
-
-
 def _render_pr_body(pr_body: Mapping[str, Any]) -> str:
     """Render the agent's `pr_body` fields as the pr skill's template."""
     evidence = pr_body["evidence"]
@@ -49,8 +43,8 @@ def _render_pr_body(pr_body: Mapping[str, Any]) -> str:
         "## Summary",
         pr_body["summary"],
         "## Evidence",
-        f"- **Before:** {_list_item(evidence['before'])}\n"
-        f"  **After:** {_list_item(evidence['after'])}",
+        f"**Before:** {evidence['before']}",
+        f"**After:** {evidence['after']}",
         "## Merge Danger",
         f"**Door:** {merge_danger['door']}",
         merge_danger.get("door_note", ""),
