@@ -1,0 +1,53 @@
+name: AFK receive
+description: Download the AFK agent's artifact into the publish job, move HEAD to the agent's commits without writing their files, and refuse commits that do not sit on their expected base or that change .github/ or tools/
+
+inputs:
+  artifact:
+    description: The name of the artifact that the afk-hand-over action uploaded
+    required: true
+  workflow:
+    description: The run workflow, afk-run, afk-run-pr or afk-update-branch, which decides the expected base
+    required: true
+  branch:
+    description: The run's branch, for afk-run; the agent's commits sit on it when it exists, and on the checkout otherwise
+    required: false
+    default: ""
+  head-sha:
+    description: The PR's head that the agent started from, for afk-run-pr and afk-update-branch
+    required: false
+    default: ""
+  main-sha:
+    description: The main commit that an update-branch run merged, which must be on main
+    required: false
+    default: ""
+
+outputs:
+  agent-output:
+    description: The agent's structured output from the artifact
+    value: ${{ steps.receive.outputs.agent-output }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download the agent's work
+      uses: actions/download-artifact@v8.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/afk-agent-work
+
+    - name: Set up afk
+      id: afk
+      uses: $/.github/actions/setup-afk
+
+    - name: Take in the agent's commits and output
+      id: receive
+      shell: bash
+      env:
+        AFK_PYTHON: ${{ steps.afk.outputs.python }}
+        AFK_AGENT_WORK: ${{ runner.temp }}/afk-agent-work
+        AFK_WORKFLOW: ${{ inputs.workflow }}
+        AFK_BRANCH: ${{ inputs.branch }}
+        AFK_HEAD_SHA: ${{ inputs.head-sha }}
+        AFK_MAIN_SHA: ${{ inputs.main-sha }}
+      run: |
+        "$AFK_PYTHON" -m afk receive

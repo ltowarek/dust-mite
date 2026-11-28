@@ -40,8 +40,8 @@ class Workflow(StrEnum):
     AFK_UPDATE_BRANCH = "afk-update-branch"
 
     @property
-    def work_job(self) -> str:
-        """The id of the job that does the run's work."""
+    def agent_job(self) -> str:
+        """The id of the job that runs the agent; the `publish` job publishes."""
         return "update-branch" if self == Workflow.AFK_UPDATE_BRANCH else "implement"
 
     @property
@@ -70,7 +70,7 @@ class Run:
 
 @dataclass(frozen=True)
 class Needs:
-    """How the run's check and implement jobs ended, and what they output."""
+    """How the run's check, agent and publish jobs ended, and what they output."""
 
     check_result: str
     refusal: str
@@ -80,7 +80,8 @@ class Needs:
     child_ticket: int | None
     branch: str
     last_run: bool
-    work_result: str
+    agent_result: str
+    publish_result: str
     agent_output: Mapping[str, Any]
     agent_error: str
     outcome: str
@@ -92,9 +93,10 @@ class Needs:
     def parse(cls, needs: Mapping[str, Any], workflow: Workflow) -> "Needs":
         """Read the finish job's `needs` context, with `workflow`'s work job."""
         check = needs["check"]["outputs"]
-        implement = needs[workflow.work_job]["outputs"]
+        agent = needs[workflow.agent_job]["outputs"]
+        publish = needs["publish"]["outputs"]
         child_ticket = check.get("child-ticket")
-        agent_output = implement.get("agent-output")
+        agent_output = agent.get("agent-output")
         return cls(
             check_result=needs["check"]["result"],
             refusal=check.get("refusal", ""),
@@ -104,24 +106,26 @@ class Needs:
             child_ticket=int(child_ticket) if child_ticket else None,
             branch=check.get("branch", ""),
             last_run=check.get("last-run") == "true",
-            work_result=needs[workflow.work_job]["result"],
+            agent_result=needs[workflow.agent_job]["result"],
+            publish_result=needs["publish"]["result"],
             agent_output=json.loads(agent_output) if agent_output else {},
-            agent_error=implement.get("agent-error", ""),
-            outcome=implement.get("outcome", ""),
-            needs_car_reason=implement.get("needs-car-reason", ""),
-            pr_url=implement.get("pr-url", ""),
-            sha=implement.get("sha", ""),
+            agent_error=agent.get("agent-error", ""),
+            outcome=publish.get("outcome", ""),
+            needs_car_reason=publish.get("needs-car-reason", ""),
+            pr_url=publish.get("pr-url", ""),
+            sha=publish.get("sha", ""),
         )
 
     @property
     def failed(self) -> bool:
-        """Whether the check or implement job failed or was cancelled."""
-        return self.check_result in _STOPPED or self.work_result in _STOPPED
+        """Whether the check, agent or publish job failed or was cancelled."""
+        results = (self.check_result, self.agent_result, self.publish_result)
+        return any(result in _STOPPED for result in results)
 
     @property
     def implemented(self) -> bool:
-        """Whether the implement job succeeded."""
-        return self.work_result == "success"
+        """Whether the publish job succeeded."""
+        return self.publish_result == "success"
 
 
 @dataclass(frozen=True)
@@ -311,7 +315,7 @@ def plan(run: Run, needs: Needs, step: FailedStep | None) -> list[Effect]:
         return [*effects, *_queue(run), *_release(run)]
     if needs.spec and needs.sha and not needs.last_run:
         return [*effects, *_dispatch_next_run(run)]
-    # A PR run has no outcome: its work is done when its implement job succeeds.
+    # A PR run has no outcome: its work is done when its publish job succeeds.
     outcome = "done" if run.on_pr else needs.outcome
     done = not needs.refusal and needs.implemented and outcome == "done"
     reaction = Reaction.ROCKET if done else Reaction.CONFUSED

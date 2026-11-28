@@ -56,23 +56,28 @@ UPDATE_RUN = replace(PR_RUN, workflow=Workflow.AFK_UPDATE_BRANCH)
 def needs_context(
     check: dict[str, str] | None = None,
     implement: dict[str, str] | None = None,
+    publish: dict[str, str] | None = None,
     check_result: str = "success",
     implement_result: str = "success",
 ) -> dict[str, Any]:
+    # The publish job runs only after the implement job succeeds.
+    publish_result = "success" if implement_result == "success" else "skipped"
     return {
         "check": {"result": check_result, "outputs": check or {}},
         "implement": {"result": implement_result, "outputs": implement or {}},
+        "publish": {"result": publish_result, "outputs": publish or {}},
     }
 
 
 def needs(
     check: dict[str, str] | None = None,
     implement: dict[str, str] | None = None,
+    publish: dict[str, str] | None = None,
     check_result: str = "success",
     implement_result: str = "success",
 ) -> Needs:
     return Needs.parse(
-        needs_context(check, implement, check_result, implement_result),
+        needs_context(check, implement, publish, check_result, implement_result),
         Workflow.AFK_RUN,
     )
 
@@ -142,7 +147,7 @@ class TestPlan:
     def test_clears_afk_blocked_then_releases_after_its_work(
         self, run: Run, reaction: list[Effect]
     ) -> None:
-        assert plan(run, needs(implement=DONE), None) == [
+        assert plan(run, needs(publish=DONE), None) == [
             UNBLOCK,
             RELEASE,
             *reaction,
@@ -151,19 +156,19 @@ class TestPlan:
     @pytest.mark.parametrize(
         ("finished", "content"),
         [
-            pytest.param(needs(implement=DONE), "rocket", id="rocket when done"),
+            pytest.param(needs(publish=DONE), "rocket", id="rocket when done"),
             pytest.param(
                 needs(check={"refusal": "Refused."}, implement_result="skipped"),
                 "confused",
                 id="confused when refused",
             ),
             pytest.param(
-                needs(implement={"outcome": "spec_gap"}),
+                needs(publish={"outcome": "spec_gap"}),
                 "confused",
                 id="confused at a spec gap",
             ),
             pytest.param(
-                needs(implement={"outcome": "needs_car"}),
+                needs(publish={"outcome": "needs_car"}),
                 "confused",
                 id="confused when the fix needs the car",
             ),
@@ -182,9 +187,7 @@ class TestPlan:
         assert effects[-1] == React(comment_id=555, content=content)
 
     def test_removes_the_app_s_eyes_after_its_end_reaction(self) -> None:
-        effects = plan(
-            replace(RUN, comment_id=555, eyes=31), needs(implement=DONE), None
-        )
+        effects = plan(replace(RUN, comment_id=555, eyes=31), needs(publish=DONE), None)
 
         assert effects[-2:] == [
             React(comment_id=555, content="rocket"),
@@ -218,9 +221,13 @@ class TestPlan:
                 },
             ],
         }
-        implement = {"outcome": "spec_gap", "agent-output": json.dumps(output)}
+        finished = needs(
+            check=check,
+            implement={"agent-output": json.dumps(output)},
+            publish={"outcome": "spec_gap"},
+        )
 
-        effects = plan(RUN, needs(check=check, implement=implement), None)
+        effects = plan(RUN, finished, None)
 
         header = (
             f"> *Follow-up ticket filed by an AFK agent session while working "
@@ -262,7 +269,8 @@ class TestPlan:
         }
         finished = needs(
             check={"branch": BRANCH},
-            implement={**DONE, "agent-output": json.dumps(output)},
+            implement={"agent-output": json.dumps(output)},
+            publish=DONE,
         )
 
         assert plan(run, finished, None)[0] == comment(
@@ -284,15 +292,15 @@ class TestPlan:
         ]
 
     @pytest.mark.parametrize(
-        "implement",
+        ("implement", "publish"),
         [
             pytest.param(
-                {**DONE, "agent-output": json.dumps({"outcome": "done"})},
+                {"agent-output": json.dumps({"outcome": "done"})},
+                DONE,
                 id="without follow-ups already covered",
             ),
             pytest.param(
                 {
-                    "outcome": "spec_gap",
                     "agent-output": json.dumps(
                         {
                             "outcome": "spec_gap",
@@ -300,22 +308,27 @@ class TestPlan:
                         }
                     ),
                 },
+                {"outcome": "spec_gap"},
                 id="without a PR",
             ),
         ],
     )
-    def test_comments_nothing_on_a_pr(self, implement: dict[str, str]) -> None:
-        assert plan(RUN, needs(implement=implement), None) == [UNBLOCK, RELEASE]
+    def test_comments_nothing_on_a_pr(
+        self, implement: dict[str, str], publish: dict[str, str]
+    ) -> None:
+        finished = needs(implement=implement, publish=publish)
+
+        assert plan(RUN, finished, None) == [UNBLOCK, RELEASE]
 
     def test_closes_the_spec_s_child_ticket_with_the_pushed_commit(self) -> None:
-        finished = needs(check={**SPEC_RUN, "last-run": "true"}, implement=DONE)
+        finished = needs(check={**SPEC_RUN, "last-run": "true"}, publish=DONE)
 
         assert plan(RUN, finished, None)[0] == CloseIssue(
             number=14, comment="Implemented in abc123"
         )
 
     @pytest.mark.parametrize(
-        ("implement", "reason"),
+        ("publish", "reason"),
         [
             pytest.param(
                 {"outcome": "spec_gap"},
@@ -330,9 +343,9 @@ class TestPlan:
         ],
     )
     def test_stops_the_spec_s_implementation(
-        self, implement: dict[str, str], reason: str
+        self, publish: dict[str, str], reason: str
     ) -> None:
-        effects = plan(RUN, needs(check=SPEC_RUN, implement=implement), None)
+        effects = plan(RUN, needs(check=SPEC_RUN, publish=publish), None)
 
         assert effects[1:3] == [
             BLOCK,
@@ -523,7 +536,7 @@ class TestPlan:
     def test_dispatches_the_spec_s_next_run_and_keeps_it_in_progress(
         self, comment_id: int | None, inputs: dict[str, str]
     ) -> None:
-        continued = needs(check={**SPEC_RUN, "last-run": "false"}, implement=DONE)
+        continued = needs(check={**SPEC_RUN, "last-run": "false"}, publish=DONE)
 
         run = replace(RUN, comment_id=comment_id, eyes=31)
 
@@ -543,20 +556,53 @@ class TestNeeds:
                     "result": "failure",
                     "outputs": {"agent-error": "Out of turns."},
                 },
+                "publish": {"result": "skipped", "outputs": {}},
             }
 
             parsed = Needs.parse(context, Workflow.AFK_UPDATE_BRANCH)
 
-            assert (parsed.work_result, parsed.agent_error) == (
-                "failure",
+            assert (parsed.failed, parsed.implemented, parsed.agent_error) == (
+                True,
+                False,
                 "Out of turns.",
             )
+
+        def test_reads_the_outcome_the_pr_and_the_head_from_the_publish_job(
+            self,
+        ) -> None:
+            context = needs_context(
+                publish={
+                    "outcome": "done",
+                    "pr-url": "https://github.com/owner/repo/pull/40",
+                    "sha": "abc123",
+                    "needs-car-reason": "",
+                }
+            )
+
+            parsed = Needs.parse(context, Workflow.AFK_RUN)
+
+            assert (parsed.outcome, parsed.pr_url, parsed.sha) == (
+                "done",
+                "https://github.com/owner/repo/pull/40",
+                "abc123",
+            )
+
+        def test_fails_a_run_whose_publish_job_failed(self) -> None:
+            context = {
+                "check": {"result": "success", "outputs": {}},
+                "implement": {"result": "success", "outputs": {}},
+                "publish": {"result": "failure", "outputs": {}},
+            }
+
+            parsed = Needs.parse(context, Workflow.AFK_RUN)
+
+            assert (parsed.failed, parsed.implemented) == (True, False)
 
 
 class TestPlanFailure:
     def test_reports_the_failed_write_then_releases_the_ticket(self) -> None:
         effects = plan_failure(
-            replace(RUN, comment_id=555), needs(implement=DONE), "CloseIssue"
+            replace(RUN, comment_id=555), needs(publish=DONE), "CloseIssue"
         )
 
         assert effects == [
@@ -568,7 +614,7 @@ class TestPlanFailure:
 
     def test_removes_the_app_s_eyes_after_reacting_confused(self) -> None:
         effects = plan_failure(
-            replace(RUN, comment_id=555, eyes=31), needs(implement=DONE), "CloseIssue"
+            replace(RUN, comment_id=555, eyes=31), needs(publish=DONE), "CloseIssue"
         )
 
         assert effects[-2:] == [
@@ -577,7 +623,7 @@ class TestPlanFailure:
         ]
 
     def test_names_the_spec_s_child_ticket_and_the_agent_s_error(self) -> None:
-        failed = needs(check=SPEC_RUN, implement={**DONE, "agent-error": "Oops."})
+        failed = needs(check=SPEC_RUN, implement={"agent-error": "Oops."}, publish=DONE)
 
         assert plan_failure(RUN, failed, "CloseIssue")[1] == failure_report(
             "The AFK run failed on child ticket #14",
@@ -742,7 +788,7 @@ class TestRun:
         self, tmp_path: Path
     ) -> None:
         gh, git = GhSpy(), GitSpy()
-        env = env_for(needs_context(implement=DONE), dry_run=True)
+        env = env_for(needs_context(publish=DONE), dry_run=True)
         output = tmp_path / "output"
         writer = Writer(gh, git, env, output)
 
@@ -806,7 +852,7 @@ class TestRun:
         eyes = [{"id": 30, "user": {"id": 1}}, {"id": 31, "user": {"id": 900}}]
         gh, git = GhSpy({EYES_READ: json.dumps(eyes)}), GitSpy()
         env = {
-            **env_for(needs_context(implement=DONE), dry_run=True),
+            **env_for(needs_context(publish=DONE), dry_run=True),
             "AFK_COMMENT_ID": "555",
         }
         output = tmp_path / "output"
@@ -826,7 +872,7 @@ class TestRun:
         close = ("issue", "close", "14", "--comment", "Implemented in abc123")
         gh, git = GhSpy(failing=close), GitSpy()
         env = env_for(
-            needs_context(check={**SPEC_RUN, "last-run": "true"}, implement=DONE)
+            needs_context(check={**SPEC_RUN, "last-run": "true"}, publish=DONE)
         )
 
         with pytest.raises(subprocess.CalledProcessError):

@@ -60,7 +60,7 @@ on:
     outputs:
       publish-effects:
         description: The publish phase's planned writes as a JSON array, set only in a dry run
-        value: ${{ jobs.implement.outputs.effects }}
+        value: ${{ jobs.publish.outputs.effects }}
       finish-effects:
         description: The finish phase's planned writes as a JSON array, set only in a dry run
         value: ${{ jobs.finish.outputs.effects }}
@@ -120,17 +120,11 @@ jobs:
       contents: read
 
     env:
-      WORKED_TICKET: ${{ needs.check.outputs.child-ticket || inputs.number }}
       BRANCH: ${{ needs.check.outputs.branch }}
 
     outputs:
-      agent-error: ${{ steps.publish.outputs.agent-error }}
+      agent-error: ${{ steps.hand-over.outputs.agent-error }}
       agent-output: ${{ steps.agent.outputs.structured_output }}
-      outcome: ${{ steps.publish.outputs.outcome }}
-      needs-car-reason: ${{ steps.publish.outputs.needs-car-reason }}
-      pr-url: ${{ steps.publish.outputs.pr-url }}
-      sha: ${{ steps.publish.outputs.sha }}
-      effects: ${{ steps.publish.outputs.effects }}
 
     steps:
       - name: Checkout
@@ -139,12 +133,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # The commit the agent starts from; publish refuses its later commits that change .github/ or tools/.
+      # The afk-receive action expects the agent's commits on the same commit.
       - name: Switch to the branch
-        id: branch
-        run: |
-          git switch "$BRANCH" || git switch -c "$BRANCH"
-          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: git switch "$BRANCH" || git switch -c "$BRANCH"
 
       - name: Write .env
         run: ./scripts/dump_env.sh
@@ -196,6 +187,53 @@ jobs:
             --allowedTools Bash,Read,Edit,Write,Glob,Grep,Skill,Task,TodoWrite
             --json-schema ${{ steps.schema.outputs.json }}
 
+      # Also after a failed agent, so that the action sets the agent's error for finish.
+      - name: Hand the agent's commits and output to the publish job
+        id: hand-over
+        if: '!cancelled()'
+        uses: $/.github/actions/afk-hand-over
+        with:
+          artifact: afk-run-agent-work
+          agent-outcome: ${{ steps.agent.outcome }}
+          agent-output: ${{ steps.agent.outputs.structured_output }}
+          execution-file: ${{ steps.agent.outputs.execution_file }}
+
+  # A fresh runner that the agent never ran on, so that the agent cannot change what runs with the write token.
+  publish:
+    needs: [check, implement]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    env:
+      WORKED_TICKET: ${{ needs.check.outputs.child-ticket || inputs.number }}
+      BRANCH: ${{ needs.check.outputs.branch }}
+
+    outputs:
+      outcome: ${{ steps.publish.outputs.outcome }}
+      needs-car-reason: ${{ steps.publish.outputs.needs-car-reason }}
+      pr-url: ${{ steps.publish.outputs.pr-url }}
+      sha: ${{ steps.publish.outputs.sha }}
+      effects: ${{ steps.publish.outputs.effects }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Before the write token is minted, so that refused commits never meet it.
+      - name: Take in the agent's commits and output
+        id: receive
+        uses: $/.github/actions/afk-receive
+        with:
+          artifact: afk-run-agent-work
+          workflow: afk-run
+          branch: ${{ env.BRANCH }}
+
       - name: Mint the App's write token for the push, PR, labels and comments
         id: write-token
         uses: actions/create-github-app-token@v3.3.0
@@ -206,25 +244,20 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
 
-      # Also after a failed agent, so that the action sets the agent's error for finish.
       - name: Publish the agent's work, or hand the ticket on
         id: publish
-        if: '!cancelled()'
         uses: $/.github/actions/afk-run-publish
         with:
           ticket: ${{ inputs.number }}
           worked-ticket: ${{ env.WORKED_TICKET }}
           branch: ${{ env.BRANCH }}
           last-run: ${{ needs.check.outputs.last-run }}
-          base: ${{ steps.branch.outputs.base }}
-          agent-outcome: ${{ steps.agent.outcome }}
-          agent-output: ${{ steps.agent.outputs.structured_output }}
-          execution-file: ${{ steps.agent.outputs.execution_file }}
+          agent-output: ${{ steps.receive.outputs.agent-output }}
           app-token: ${{ steps.write-token.outputs.token }}
           dry-run: ${{ inputs.dry-run }}
 
   finish:
-    needs: [check, implement]
+    needs: [check, implement, publish]
     if: always()
     runs-on: ubuntu-latest
 

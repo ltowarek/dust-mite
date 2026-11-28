@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from afk.agent import already_covered, read_agent_error, refuse_protected_changes
+from afk.agent import already_covered
 from afk.effects import (
     Comment,
     CreatePullRequest,
@@ -145,11 +145,7 @@ def _published(env: Mapping[str, str]) -> Run:
 
 
 def run(gh: Runner, git: Runner, env: Mapping[str, str], writer: Writer) -> None:
-    """Refuse protected changes, then publish the work or hand the ticket on."""
-    if env["AFK_AGENT_OUTCOME"] != "success":
-        writer.set_output("agent-error", read_agent_error(env))
-        return
-    refuse_protected_changes(git, env, env["AFK_BASE"])
+    """Publish the agent's work, which the receive phase took in, or hand it on."""
     output = json.loads(env["AFK_AGENT_OUTPUT"])
     published = _published(env)
     done = output["outcome"] == "done"

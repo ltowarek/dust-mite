@@ -68,7 +68,7 @@ on:
     outputs:
       publish-effects:
         description: The publish phase's planned writes as a JSON array, set only in a dry run
-        value: ${{ jobs.implement.outputs.effects }}
+        value: ${{ jobs.publish.outputs.effects }}
       finish-effects:
         description: The finish phase's planned writes as a JSON array, set only in a dry run
         value: ${{ jobs.finish.outputs.effects }}
@@ -126,13 +126,11 @@ jobs:
       contents: read
 
     outputs:
-      agent-error: ${{ steps.publish.outputs.agent-error }}
+      agent-error: ${{ steps.hand-over.outputs.agent-error }}
       agent-output: ${{ steps.agent.outputs.structured_output }}
-      effects: ${{ steps.publish.outputs.effects }}
 
     env:
       BRANCH: ${{ needs.check.outputs.branch }}
-      HEAD_SHA: ${{ needs.check.outputs.head-sha }}
 
     steps:
       - name: Checkout
@@ -224,6 +222,49 @@ jobs:
             --allowedTools Bash,Read,Edit,Write,Glob,Grep,Task,TodoWrite
             --json-schema ${{ steps.schema.outputs.json }}
 
+      # Also after a failed agent, so that the action sets the agent's error for finish.
+      - name: Hand the agent's commits and output to the publish job
+        id: hand-over
+        if: '!cancelled()'
+        uses: $/.github/actions/afk-hand-over
+        with:
+          artifact: afk-run-pr-agent-work
+          agent-outcome: ${{ steps.agent.outcome }}
+          agent-output: ${{ steps.agent.outputs.structured_output }}
+          execution-file: ${{ steps.agent.outputs.execution_file }}
+
+  # A fresh runner that the agent never ran on, so that the agent cannot change what runs with the write token.
+  publish:
+    needs: [check, implement]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    outputs:
+      effects: ${{ steps.publish.outputs.effects }}
+
+    env:
+      BRANCH: ${{ needs.check.outputs.branch }}
+      HEAD_SHA: ${{ needs.check.outputs.head-sha }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Before the write token is minted, so that refused commits never meet it.
+      - name: Take in the agent's commits and output
+        id: receive
+        uses: $/.github/actions/afk-receive
+        with:
+          artifact: afk-run-pr-agent-work
+          workflow: afk-run-pr
+          head-sha: ${{ env.HEAD_SHA }}
+
       - name: Mint the App's write token for the push, comments and the label
         id: write-token
         uses: actions/create-github-app-token@v3.3.0
@@ -234,23 +275,19 @@ jobs:
           permission-issues: write
           permission-pull-requests: write
 
-      # Also after a failed agent, so that the action sets the agent's error for finish.
       - name: Push the agent's commits and post its replies and comments
         id: publish
-        if: '!cancelled()'
         uses: $/.github/actions/afk-run-pr-publish
         with:
           number: ${{ inputs.number }}
           branch: ${{ env.BRANCH }}
           head-sha: ${{ env.HEAD_SHA }}
-          agent-outcome: ${{ steps.agent.outcome }}
-          agent-output: ${{ steps.agent.outputs.structured_output }}
-          execution-file: ${{ steps.agent.outputs.execution_file }}
+          agent-output: ${{ steps.receive.outputs.agent-output }}
           app-token: ${{ steps.write-token.outputs.token }}
           dry-run: ${{ inputs.dry-run }}
 
   finish:
-    needs: [check, implement]
+    needs: [check, implement, publish]
     if: always()
     runs-on: ubuntu-latest
 

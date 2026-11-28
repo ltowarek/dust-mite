@@ -11,8 +11,10 @@ from pathlib import Path
 from afk import (
     dispatch,
     finish,
+    hand_over,
     promote_queued,
     publish,
+    receive,
     run_check,
     run_pr_check,
     run_pr_publish,
@@ -32,14 +34,16 @@ def _phases(gh: Runner, git: Runner) -> dict[str, Phase]:
         "dispatch": functools.partial(dispatch.run, gh),
         "dispatch-release": functools.partial(dispatch.run_release, gh),
         "finish": functools.partial(finish.run, gh),
+        "hand-over": functools.partial(hand_over.run, git),
         "promote-queued": functools.partial(promote_queued.run, gh),
         "publish": functools.partial(publish.run, gh, git),
+        "receive": functools.partial(receive.run, git),
         "run-check": functools.partial(run_check.run, gh),
         "run-pr-check": functools.partial(run_pr_check.run, gh),
         "run-pr-publish": functools.partial(run_pr_publish.run, git),
         "update-branch-check": functools.partial(update_branch_check.run, gh),
         "update-branch-merge": functools.partial(update_branch_merge.run, git),
-        "update-branch-publish": functools.partial(update_branch_publish.run, git),
+        "update-branch-publish": update_branch_publish.run,
     }
 
 

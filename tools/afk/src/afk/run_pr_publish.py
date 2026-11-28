@@ -4,7 +4,6 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from afk.agent import read_agent_error, refuse_protected_changes
 from afk.effects import (
     Comment,
     CreateReviewComment,
@@ -64,16 +63,12 @@ def plan(
 
 
 def run(git: Runner, env: Mapping[str, str], writer: Writer) -> None:
-    """Refuse protected changes, then push the commits and post the comments."""
-    if env["AFK_AGENT_OUTCOME"] != "success":
-        writer.set_output("agent-error", read_agent_error(env))
-        return
+    """Push the commits that the receive phase took in, and post the comments."""
     pr = PullRequest(
         number=int(env["AFK_PR"]),
         branch=env["AFK_BRANCH"],
         head_sha=env["AFK_HEAD_SHA"],
     )
-    refuse_protected_changes(git, env, pr.head_sha)
     output = json.loads(env["AFK_AGENT_OUTPUT"])
     commits = read_commit_count(git, env, pr.head_sha)
     if not acted(output, commits):

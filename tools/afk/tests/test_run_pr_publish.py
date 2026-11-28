@@ -134,7 +134,6 @@ class TestActed:
 
 
 ENV = {
-    "AFK_AGENT_OUTCOME": "success",
     "AFK_AGENT_OUTPUT": json.dumps(
         make_output(
             inline_comments=[
@@ -150,35 +149,13 @@ ENV = {
     "AFK_PR": "9",
     "GH_REPO": "owner/repo",
 }
-CHANGED_FILES_READ = (
-    "--no-replace-objects",
-    "log",
-    "-z",
-    "--format=",
-    "--name-only",
-    "--no-renames",
-    "--diff-merges=first-parent",
-    "head123..HEAD",
-)
 GIT_READS: dict[tuple[str, ...], str] = {
-    CHANGED_FILES_READ: "docs/a.md\0",
     ("rev-list", "--count", "head123..HEAD"): "1\n",
     ("rev-parse", "HEAD"): "abc123\n",
 }
 
 
 class TestRun:
-    def test_refuses_commits_that_change_github_or_tools_and_writes_nothing(
-        self, tmp_path: Path
-    ) -> None:
-        gh = GhSpy()
-        git = GitSpy({**GIT_READS, CHANGED_FILES_READ: "tools/afk/x.py\0"})
-
-        with pytest.raises(SystemExit, match=r"tools/afk/x\.py"):
-            run_pr_publish.run(git, ENV, Writer(gh, git, ENV, tmp_path / "out"))
-
-        assert (gh.calls, git.calls) == ([], [GitCall(list(CHANGED_FILES_READ), {})])
-
     def test_fails_when_the_agent_neither_committed_nor_commented(
         self, tmp_path: Path
     ) -> None:
@@ -190,6 +167,18 @@ class TestRun:
             run_pr_publish.run(git, env, Writer(gh, git, env, tmp_path / "out"))
 
         assert gh.calls == []
+
+    def test_reads_only_the_commit_count_and_head_without_a_token(
+        self, tmp_path: Path
+    ) -> None:
+        gh, git = GhSpy(), GitSpy(GIT_READS)
+
+        run_pr_publish.run(git, ENV, Writer(gh, git, ENV, tmp_path / "out"))
+
+        assert git.calls[:2] == [
+            GitCall(["rev-list", "--count", "head123..HEAD"], {}),
+            GitCall(["rev-parse", "HEAD"], {}),
+        ]
 
     def test_reports_the_planned_writes_in_a_dry_run(self, tmp_path: Path) -> None:
         env = {**ENV, "AFK_DRY_RUN": "true"}
@@ -234,25 +223,3 @@ class TestRun:
             run_pr_publish.run(git, ENV, Writer(gh, git, ENV, tmp_path / "out"))
 
         assert gh.calls[-1].args[:4] == list(inline)
-
-    def test_after_a_failed_agent_sets_only_its_error(self, tmp_path: Path) -> None:
-        execution = tmp_path / "execution.json"
-        execution.write_text(
-            json.dumps([{"type": "result", "is_error": True, "result": "Stuck."}])
-        )
-        env = {
-            **ENV,
-            "AFK_AGENT_OUTCOME": "failure",
-            "AFK_AGENT_OUTPUT": "",
-            "AFK_EXECUTION_FILE": str(execution),
-        }
-        gh, git = GhSpy(), GitSpy()
-        output = tmp_path / "out"
-
-        run_pr_publish.run(git, env, Writer(gh, git, env, output))
-
-        assert (read_outputs(output), gh.calls, git.calls) == (
-            {"agent-error": "Stuck."},
-            [],
-            [],
-        )

@@ -1,5 +1,5 @@
 name: AFK run PR publish
-description: Push an AFK PR run's commits to the PR's branch and post its replies and comments, and refuse agent commits that change .github/ or tools/
+description: Push the AFK PR run's commits that the afk-receive action took in to the PR's branch, and post the agent's replies and comments
 
 inputs:
   number:
@@ -11,15 +11,8 @@ inputs:
   head-sha:
     description: The commit that the agent started from; the push leases on it, and every commit after it is the agent's own
     required: true
-  agent-outcome:
-    description: The outcome of the agent step
-    required: true
   agent-output:
-    description: The agent's structured output
-    required: false
-    default: ""
-  execution-file:
-    description: The agent's execution file, read for its error when the agent step did not succeed
+    description: The agent's structured output, from the afk-receive action
     required: false
     default: ""
   app-token:
@@ -31,9 +24,6 @@ inputs:
     default: "false"
 
 outputs:
-  agent-error:
-    description: The error that the agent reports, set only when the agent step did not succeed
-    value: ${{ steps.publish.outputs.agent-error }}
   effects:
     description: The planned writes as a JSON array, set only in a dry run
     value: ${{ steps.publish.outputs.effects }}
@@ -53,9 +43,7 @@ runs:
         AFK_PR: ${{ inputs.number }}
         AFK_BRANCH: ${{ inputs.branch }}
         AFK_HEAD_SHA: ${{ inputs.head-sha }}
-        AFK_AGENT_OUTCOME: ${{ inputs.agent-outcome }}
         AFK_AGENT_OUTPUT: ${{ inputs.agent-output }}
-        AFK_EXECUTION_FILE: ${{ inputs.execution-file }}
         AFK_APP_TOKEN: ${{ inputs.app-token }}
         AFK_DRY_RUN: ${{ inputs.dry-run }}
         GH_REPO: ${{ github.repository }}

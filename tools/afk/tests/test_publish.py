@@ -21,7 +21,7 @@ from afk.effects import (
 )
 from afk.publish import Run, open_pull_request, plan
 from afk.writer import Writer
-from tests.test_doubles import GhSpy, GitCall, GitSpy, read_outputs
+from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 RUN = Run(
     repository="owner/repo",
@@ -260,10 +260,8 @@ class TestOpenPullRequest:
 
 
 ENV = {
-    "AFK_AGENT_OUTCOME": "success",
     "AFK_AGENT_OUTPUT": json.dumps(make_output()),
     "AFK_APP_TOKEN": "app-token",
-    "AFK_BASE": "base123",
     "AFK_BRANCH": "afk/issue-7-100",
     "AFK_LAST_RUN": "true",
     "AFK_TICKET": "7",
@@ -272,46 +270,17 @@ ENV = {
     "GITHUB_RUN_ID": "100",
     "GITHUB_SERVER_URL": "https://github.com",
 }
-CHANGED_FILES_READ = (
-    "--no-replace-objects",
-    "log",
-    "-z",
-    "--format=",
-    "--name-only",
-    "--no-renames",
-    "--diff-merges=first-parent",
-    "base123..HEAD",
-)
 GH_READS: dict[tuple[str, ...], str] = {
     ("pr", "list", "--head", "afk/issue-7-100", "--state", "open", "--json", "url"): (
         json.dumps([{"url": PR_URL}])
     ),
 }
 GIT_READS: dict[tuple[str, ...], str] = {
-    CHANGED_FILES_READ: "docs/a.md\0",
     ("rev-parse", "HEAD"): "abc123\n",
 }
 
 
 class TestRun:
-    def test_refuses_commits_that_change_github_or_tools_and_writes_nothing(
-        self, tmp_path: Path
-    ) -> None:
-        gh = GhSpy()
-        git = GitSpy({CHANGED_FILES_READ: "docs/a.md\0.github/workflows/é.yml\0"})
-
-        with pytest.raises(SystemExit, match=r"\.github/workflows/é\.yml"):
-            publish.run(gh, git, ENV, Writer(gh, git, ENV, tmp_path / "output"))
-
-        assert (gh.calls, git.calls) == ([], [GitCall(list(CHANGED_FILES_READ), {})])
-
-    def test_reads_the_agent_s_commits_without_a_token(self, tmp_path: Path) -> None:
-        gh, git = GhSpy(GH_READS), GitSpy(GIT_READS)
-
-        publish.run(gh, git, ENV, Writer(gh, git, ENV, tmp_path / "output"))
-
-        assert git.calls[0] == GitCall(list(CHANGED_FILES_READ), {})
-
     def test_reads_the_open_pr_with_the_app_token(self, tmp_path: Path) -> None:
         gh, git = GhSpy(GH_READS), GitSpy(GIT_READS)
 
@@ -366,7 +335,7 @@ class TestRun:
 
         assert read_outputs(output) == {"outcome": "done", "needs-car-reason": ""}
 
-    def test_sets_no_pr_or_head_when_the_ticket_needs_the_car(
+    def test_sets_no_pr_or_head_and_reads_no_commit_when_the_ticket_needs_the_car(
         self, tmp_path: Path
     ) -> None:
         agent_output = {
@@ -376,43 +345,12 @@ class TestRun:
             "needs_car_reason": "Only on the car.",
         }
         env = {**ENV, "AFK_AGENT_OUTPUT": json.dumps(agent_output)}
-        gh, git = GhSpy(), GitSpy({CHANGED_FILES_READ: ""})
-        output = tmp_path / "output"
-
-        publish.run(gh, git, env, Writer(gh, git, env, output))
-
-        assert read_outputs(output) == {
-            "outcome": "needs_car",
-            "needs-car-reason": "Only on the car.",
-        }
-
-    def test_after_a_failed_agent_sets_only_its_error(self, tmp_path: Path) -> None:
-        execution = tmp_path / "execution.json"
-        execution.write_text(
-            json.dumps([{"type": "result", "is_error": True, "result": "Stuck."}])
-        )
-        env = {
-            **ENV,
-            "AFK_AGENT_OUTCOME": "failure",
-            "AFK_AGENT_OUTPUT": "",
-            "AFK_EXECUTION_FILE": str(execution),
-        }
         gh, git = GhSpy(), GitSpy()
         output = tmp_path / "output"
 
         publish.run(gh, git, env, Writer(gh, git, env, output))
 
-        assert (read_outputs(output), gh.calls, git.calls) == (
-            {"agent-error": "Stuck."},
-            [],
+        assert (read_outputs(output), git.calls) == (
+            {"outcome": "needs_car", "needs-car-reason": "Only on the car."},
             [],
         )
-
-    def test_after_an_agent_that_never_ran_sets_no_error(self, tmp_path: Path) -> None:
-        env = {**ENV, "AFK_AGENT_OUTCOME": "skipped", "AFK_AGENT_OUTPUT": ""}
-        gh, git = GhSpy(), GitSpy()
-        output = tmp_path / "output"
-
-        publish.run(gh, git, env, Writer(gh, git, env, output))
-
-        assert read_outputs(output) == {"agent-error": ""}

@@ -1,17 +1,14 @@
 """Push an AFK update-branch run's merge and comment it on the PR."""
 
 import json
-import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from afk.agent import already_covered, read_agent_error, refuse_protected_merge
+from afk.agent import already_covered
 from afk.effects import Comment, EditLabels, Effect, PushBranch
-from afk.git import head_contains, run_git
 from afk.github import PullRequest
 from afk.labels import needs_car
-from afk.runner import Runner
 from afk.update_branch_merge import Merge
 from afk.writer import Writer
 
@@ -54,39 +51,8 @@ def plan(
     ]
 
 
-def unfinished(*, dirty: bool, merging: bool, contains: bool) -> str | None:
-    """Return why the agent's merge is unfinished, or None when it is committed."""
-    if dirty:
-        return "The working tree has uncommitted changes."
-    if merging:
-        return "The merge is not committed."
-    if not contains:
-        return "HEAD does not contain both the branch and main."
-    return None
-
-
-def _merging(git: Runner, env: Mapping[str, str]) -> bool:
-    try:
-        run_git(git, env, ["rev-parse", "-q", "--verify", "MERGE_HEAD"])
-    except subprocess.CalledProcessError:
-        return False
-    return True
-
-
-def _refuse_unfinished(
-    git: Runner, env: Mapping[str, str], head: str, main: str
-) -> None:
-    error = unfinished(
-        dirty=bool(run_git(git, env, ["status", "--porcelain"]).strip()),
-        merging=_merging(git, env),
-        contains=head_contains(git, env, head) and head_contains(git, env, main),
-    )
-    if error:
-        raise SystemExit(error)
-
-
-def run(git: Runner, env: Mapping[str, str], writer: Writer) -> None:
-    """Check the agent's merge after conflicts, then push it and comment it."""
+def run(env: Mapping[str, str], writer: Writer) -> None:
+    """Push the merge that the receive phase took in, and comment it."""
     pr = PullRequest(
         number=int(env["AFK_PR"]),
         branch=env["AFK_BRANCH"],
@@ -99,13 +65,9 @@ def run(git: Runner, env: Mapping[str, str], writer: Writer) -> None:
         run_url=f"{env['GITHUB_SERVER_URL']}/{repository}/actions/runs/"
         f"{env['GITHUB_RUN_ID']}",
     )
+    # Only a conflict runs the agent.
     output: Mapping[str, Any] = {}
     if merged.merge == Merge.CONFLICT:
-        if env["AFK_AGENT_OUTCOME"] != "success":
-            writer.set_output("agent-error", read_agent_error(env))
-            return
-        _refuse_unfinished(git, env, pr.head_sha, merged.main)
-        refuse_protected_merge(git, env, pr.head_sha, merged.main)
         output = json.loads(env["AFK_AGENT_OUTPUT"])
     for effect in plan(output, pr, merged, repository=repository):
         writer.write(effect)

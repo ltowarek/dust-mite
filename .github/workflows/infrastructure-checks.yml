@@ -646,6 +646,165 @@ jobs:
             --argjson parents "$(git rev-list --parents -n 1 HEAD | wc -w)" \
             ". + {unmerged: \$unmerged, head_parents: (\$parents - 1)} | $ASSERTION" <<<"$OUTPUTS"
 
+  afk-hand-over-receive:
+    name: afk-hand-over-receive (${{ matrix.case }})
+
+    # The production agent and publish jobs' permissions; the artifact stays in the run.
+    permissions:
+      contents: read
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    # Each case hands over from the checkout, then resets it to the agent's base, as the publish job's fresh checkout starts.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: takes in a run's commit on the checkout
+            workflow: afk-run
+            changed-file: docs/afk-canary.md
+            assertion: '.hand_over == "success" and .receive == "success" and .head == .agent and .agent_output == .output'
+          - case: refuses a run's commit that changes .github/
+            workflow: afk-run
+            changed-file: .github/afk-canary.md
+            assertion: '.hand_over == "success" and .receive == "failure"'
+          - case: refuses a PR run's commit that changes tools/
+            workflow: afk-run-pr
+            changed-file: tools/afk-canary.md
+            assertion: '.hand_over == "success" and .receive == "failure"'
+          # main also changes tools/, which the refusal ignores because the agent did not write it.
+          - case: takes in the agent's resolution of a merge that brings tools/ from main
+            workflow: afk-update-branch
+            main-change: docs/afk-canary.md tools/afk-canary.md
+            branch-change: docs/afk-canary.md
+            resolve: true
+            assertion: '.hand_over == "success" and .receive == "success" and .head == .agent'
+          - case: refuses an agent resolution that changes tools/
+            workflow: afk-update-branch
+            main-change: docs/afk-canary.md
+            branch-change: docs/afk-canary.md
+            resolve: true
+            agent-change: tools/afk-canary.md
+            assertion: '.hand_over == "success" and .receive == "failure"'
+          - case: fails when the agent leaves the merge unfinished
+            workflow: afk-update-branch
+            main-change: docs/afk-canary.md
+            branch-change: docs/afk-canary.md
+            assertion: '.hand_over == "failure" and .receive == "skipped"'
+
+    env:
+      AGENT_OUTPUT: '{"outcome": "done"}'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # main gains its changes on top of the checkout, and the PR's head gains its own beside it.
+      - name: Build main and the PR's head
+        id: commits
+        if: matrix.workflow == 'afk-update-branch'
+        env:
+          MAIN_CHANGE: ${{ matrix.main-change }}
+          BRANCH_CHANGE: ${{ matrix.branch-change }}
+        run: |
+          commit() {
+            for path in $1; do
+              echo "$2" >> "$path"
+              git add "$path"
+            done
+            git -c user.name=afk-test -c user.email=afk-test@users.noreply.github.com commit --quiet -m "docs: $2"
+          }
+          base=$(git rev-parse HEAD)
+          commit "$MAIN_CHANGE" main
+          git update-ref refs/remotes/origin/main HEAD
+          git switch --quiet --detach "$base"
+          commit "$BRANCH_CHANGE" branch
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Record the commit that the agent starts from
+        id: base
+        run: echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Merge main
+        id: merge
+        if: matrix.workflow == 'afk-update-branch'
+        uses: $/.github/actions/afk-update-branch-merge
+        with:
+          bot-name: afk-test[bot]
+          bot-id: "1"
+
+      - name: Resolve the conflicts as the agent
+        if: matrix.resolve
+        env:
+          AGENT_CHANGE: ${{ matrix.agent-change }}
+        run: |
+          git diff --name-only --diff-filter=U | while IFS= read -r path; do
+            echo resolved > "$path"
+            git add "$path"
+          done
+          if [ -n "$AGENT_CHANGE" ]; then
+            echo agent >> "$AGENT_CHANGE"
+            git add "$AGENT_CHANGE"
+          fi
+          git commit --quiet --no-edit
+
+      - name: Commit the agent's change
+        if: matrix.changed-file != ''
+        env:
+          CHANGED_FILE: ${{ matrix.changed-file }}
+        run: |
+          echo canary >> "$CHANGED_FILE"
+          git add "$CHANGED_FILE"
+          git -c user.name=afk-test -c user.email=afk-test@users.noreply.github.com commit --quiet -m "docs: append canary"
+
+      - name: Hand the agent's work over
+        id: hand-over
+        # A refusal fails the step; the assertion checks its outcome.
+        continue-on-error: true
+        uses: $/.github/actions/afk-hand-over
+        with:
+          artifact: afk-test-agent-work-${{ strategy.job-index }}
+          agent-outcome: success
+          agent-output: ${{ env.AGENT_OUTPUT }}
+          merge: ${{ steps.merge.outputs.merge }}
+
+      - name: Record the agent's commit, and reset the checkout to the agent's base
+        id: agent
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git reset --quiet --hard "$BASE"
+
+      - name: Take in the agent's work
+        id: receive
+        if: steps.hand-over.outcome == 'success'
+        continue-on-error: true
+        uses: $/.github/actions/afk-receive
+        with:
+          artifact: afk-test-agent-work-${{ strategy.job-index }}
+          workflow: ${{ matrix.workflow }}
+          branch: afk-test/hand-over-${{ github.run_id }}
+          head-sha: ${{ steps.base.outputs.base }}
+          main-sha: ${{ steps.merge.outputs.main-sha }}
+
+      - name: Assert on the outcomes, HEAD and the agent's output
+        shell: bash
+        env:
+          HAND_OVER: ${{ steps.hand-over.outcome }}
+          RECEIVE: ${{ steps.receive.outcome }}
+          AGENT: ${{ steps.agent.outputs.head }}
+          RECEIVED_OUTPUT: ${{ steps.receive.outputs.agent-output }}
+          ASSERTION: ${{ matrix.assertion }}
+        run: |
+          jq -e -n --arg hand_over "$HAND_OVER" --arg receive "$RECEIVE" --arg head "$(git rev-parse HEAD)" \
+            --arg agent "$AGENT" --arg agent_output "$RECEIVED_OUTPUT" --arg output "$AGENT_OUTPUT" \
+            "{hand_over: \$hand_over, receive: \$receive, head: \$head, agent: \$agent, agent_output: \$agent_output, output: \$output} | $ASSERTION"
+
   afk-update-branch-publish:
     name: afk-update-branch-publish (${{ matrix.case }})
 
@@ -668,9 +827,8 @@ jobs:
             main-change: docs/afk-canary-main.md
             branch-change: docs/afk-canary.md
             assertion: '(.effects | map(.type)) == ["PushBranch","Comment"] and .effects[0].lease == .head and (.effects[1].body | startswith("Merged `main`"))'
-          # main also changes tools/, which the refusal ignores because the agent did not write it.
           - case: pushes the agent's resolution, comments it and labels the PR for the car
-            main-change: docs/afk-canary.md tools/afk-canary.md
+            main-change: docs/afk-canary.md
             branch-change: docs/afk-canary.md
             resolve: true
             output:
@@ -678,22 +836,6 @@ jobs:
               needs_dut_run: true
               car_variant: copper
             assertion: '(.effects | map(.type)) == ["PushBranch","Comment","EditLabels"] and (.effects[1].body | endswith("\n\nKept both lines.\n")) and .effects[2].add == ["needs-car:copper"]'
-          - case: fails when the agent leaves the merge unfinished
-            main-change: docs/afk-canary.md
-            branch-change: docs/afk-canary.md
-            output:
-              conflict_summary: Kept both lines.
-              needs_dut_run: false
-            assertion: '.outcome == "failure" and .effects == null'
-          - case: refuses an agent resolution that changes tools/
-            main-change: docs/afk-canary.md
-            branch-change: docs/afk-canary.md
-            resolve: true
-            agent-change: tools/afk-canary.md
-            output:
-              conflict_summary: Kept both lines.
-              needs_dut_run: false
-            assertion: '.outcome == "failure" and .effects == null'
 
     steps:
       - name: Checkout
@@ -731,17 +873,11 @@ jobs:
 
       - name: Resolve the conflicts as the agent
         if: matrix.resolve
-        env:
-          AGENT_CHANGE: ${{ matrix.agent-change }}
         run: |
           git diff --name-only --diff-filter=U | while IFS= read -r path; do
             echo resolved > "$path"
             git add "$path"
           done
-          if [ -n "$AGENT_CHANGE" ]; then
-            echo agent >> "$AGENT_CHANGE"
-            git add "$AGENT_CHANGE"
-          fi
           git commit --quiet --no-edit
 
       - name: Mint the App's write token for the push, the comment and the label
@@ -756,8 +892,6 @@ jobs:
 
       - name: Publish the merge as a dry run
         id: publish
-        # A refusal fails the step; the assertion checks its outcome.
-        continue-on-error: true
         uses: $/.github/actions/afk-update-branch-publish
         with:
           number: 391
@@ -765,21 +899,19 @@ jobs:
           head-sha: ${{ steps.commits.outputs.head }}
           main-sha: ${{ steps.merge.outputs.main-sha }}
           merge: ${{ steps.merge.outputs.merge }}
-          agent-outcome: success
           agent-output: ${{ matrix.output && toJSON(matrix.output) || '' }}
           app-token: ${{ steps.write-token.outputs.token }}
           dry-run: true
 
-      - name: Assert on the outcome and the planned effects
+      - name: Assert on the planned effects
         shell: bash
         env:
           HEAD: ${{ steps.commits.outputs.head }}
-          OUTCOME: ${{ steps.publish.outcome }}
           EFFECTS: ${{ steps.publish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
         run: |
-          jq -e -n --arg head "$HEAD" --arg outcome "$OUTCOME" --argjson effects "${EFFECTS:-null}" \
-            "{head: \$head, outcome: \$outcome, effects: \$effects} | $ASSERTION"
+          jq -e -n --arg head "$HEAD" --argjson effects "$EFFECTS" \
+            "{head: \$head, effects: \$effects} | $ASSERTION"
 
   afk-run-publish:
     name: afk-run-publish (${{ matrix.case }})
@@ -824,21 +956,6 @@ jobs:
               car_variant: copper
               needs_dut_run: false
             assertion: '.effects[0] == {"type":"EditLabels","number":315,"add":["needs-car:copper"],"remove":[]}'
-          - case: refuses a commit that changes .github/
-            changed-file: .github/afk-canary.md
-            output:
-              outcome: done
-              pr_title: "docs: append canary"
-              pr_body:
-                summary: Appends the line.
-                evidence:
-                  before: The canary file has no line.
-                  after: The canary file has the line.
-                merge_danger:
-                  door: two-way
-                  blast_radius: none
-              needs_dut_run: false
-            assertion: '.outcome == "failure" and .effects == null'
 
     steps:
       - name: Checkout
@@ -847,12 +964,9 @@ jobs:
           persist-credentials: false
 
       - name: Switch to the branch
-        id: branch
         env:
           BRANCH: afk/issue-315-${{ github.run_id }}
-        run: |
-          git switch -c "$BRANCH"
-          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: git switch -c "$BRANCH"
 
       - name: Commit the agent's change
         if: matrix.changed-file != ''
@@ -875,29 +989,23 @@ jobs:
 
       - name: Publish the agent's work as a dry run
         id: publish
-        # A refusal fails the step; the assertion checks its outcome.
-        continue-on-error: true
         uses: $/.github/actions/afk-run-publish
         with:
           ticket: 315
           worked-ticket: 315
           branch: afk/issue-315-${{ github.run_id }}
           last-run: true
-          base: ${{ steps.branch.outputs.base }}
-          agent-outcome: success
           agent-output: ${{ toJSON(matrix.output) }}
           app-token: ${{ steps.write-token.outputs.token }}
           dry-run: true
 
-      - name: Assert on the outcome and the planned effects
+      - name: Assert on the planned effects
         shell: bash
         env:
-          OUTCOME: ${{ steps.publish.outcome }}
           EFFECTS: ${{ steps.publish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
         run: |
-          jq -e -n --arg outcome "$OUTCOME" --argjson effects "${EFFECTS:-null}" \
-            "{outcome: \$outcome, effects: \$effects} | $ASSERTION"
+          jq -e -n --argjson effects "$EFFECTS" "{effects: \$effects} | $ASSERTION"
 
   afk-run-pr-publish:
     name: afk-run-pr-publish (${{ matrix.case }})
@@ -945,14 +1053,6 @@ jobs:
               top_level_comments: []
               needs_dut_run: false
             assertion: '.outcome == "failure" and .effects == null'
-          - case: refuses a commit that changes tools/
-            changed-file: tools/afk-canary.md
-            output:
-              thread_replies: []
-              inline_comments: []
-              top_level_comments: [Appended the line.]
-              needs_dut_run: false
-            assertion: '.outcome == "failure" and .effects == null'
 
     steps:
       - name: Checkout
@@ -996,7 +1096,6 @@ jobs:
           number: 391
           branch: afk-test/pr-391-${{ github.run_id }}
           head-sha: ${{ steps.branch.outputs.base }}
-          agent-outcome: success
           agent-output: ${{ toJSON(matrix.output) }}
           app-token: ${{ steps.write-token.outputs.token }}
           dry-run: true
@@ -1039,6 +1138,9 @@ jobs:
               implement:
                 result: skipped
                 outputs: {}
+              publish:
+                result: skipped
+                outputs: {}
             assertion: >-
               .[0:2] == [
                 {"type": "EditLabels", "number": 363, "add": ["afk:blocked"], "remove": []},
@@ -1054,6 +1156,9 @@ jobs:
                 result: failure
                 outputs:
                   agent-error: Out of turns.
+              publish:
+                result: skipped
+                outputs: {}
             assertion: >-
               any(.[]; .type == "Comment" and .number == 363
                 and (.body | startswith("The AFK run failed.\n\n**Reason:** "))
@@ -1069,6 +1174,9 @@ jobs:
                   last-run: "false"
               implement:
                 result: success
+                outputs: {}
+              publish:
+                result: success
                 outputs:
                   outcome: done
                   pr-url: https://github.com/ltowarek/dust-mite/pull/376
@@ -1083,10 +1191,13 @@ jobs:
               check:
                 result: success
                 outputs: {}
-              implement:
+              publish:
                 result: success
                 outputs:
                   outcome: spec_gap
+              implement:
+                result: success
+                outputs:
                   agent-output: '{"outcome": "spec_gap", "needs_dut_run": false, "follow_ups": [{"title": "Fix the camera", "type": "bug", "components": ["camera"], "body": "It breaks."}]}'
             assertion: >-
               [.[] | select(.type == "CreateIssue")] | length == 1
@@ -1104,6 +1215,9 @@ jobs:
                 result: failure
                 outputs:
                   agent-error: Out of turns.
+              publish:
+                result: skipped
+                outputs: {}
             assertion: >-
               any(.[]; .type == "Comment" and .number == 391
                 and (.body | startswith("The AFK run on this PR failed.\n\n**Reason:** ")))
@@ -1112,6 +1226,9 @@ jobs:
             ticket: 391
             needs:
               check:
+                result: success
+                outputs: {}
+              publish:
                 result: success
                 outputs: {}
               implement:
@@ -1132,6 +1249,9 @@ jobs:
               implement:
                 result: success
                 outputs: {}
+              publish:
+                result: success
+                outputs: {}
             assertion: >-
               .[-2:] == [
                 {"type": "React", "comment_id": 7229559029, "content": "rocket"},
@@ -1147,6 +1267,9 @@ jobs:
               update-branch:
                 result: failure
                 outputs: {}
+              publish:
+                result: skipped
+                outputs: {}
             assertion: >-
               any(.[]; .type == "Comment" and .number == 391
                 and (.body | startswith("The AFK run that updates this PR's branch failed.\n\n**Reason:** "))
@@ -1156,6 +1279,9 @@ jobs:
             ticket: 391
             needs:
               check:
+                result: success
+                outputs: {}
+              publish:
                 result: success
                 outputs: {}
               update-branch:

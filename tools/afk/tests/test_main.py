@@ -42,11 +42,11 @@ class TestMain:
         delimiter = lines[1].removeprefix("effects<<")
         assert lines == ["earlier=1", f"effects<<{delimiter}", "[]", delimiter]
 
-    def test_runs_the_publish_phase(self, tmp_path: Path) -> None:
+    def test_runs_the_hand_over_phase(self, tmp_path: Path) -> None:
         output = tmp_path / "output"
-        env = {"AFK_AGENT_OUTCOME": "skipped", "GITHUB_OUTPUT": str(output)}
+        env = {"AFK_AGENT_OUTCOME": "failure", "GITHUB_OUTPUT": str(output)}
 
-        main(["publish"], GhSpy(), GitSpy(), env)
+        main(["hand-over"], GhSpy(), GitSpy(), env)
 
         lines = output.read_text().splitlines()
         delimiter = lines[0].removeprefix("agent-error<<")
