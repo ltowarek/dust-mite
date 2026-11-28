@@ -25,6 +25,7 @@ STATE = State(
     pull_request=PullRequest(number=9, branch="feature", head_sha="head123"),
     url="https://github.com/owner/repo/pull/9",
     open=True,
+    auto_merge=False,
     fork=False,
 )
 CONVERSATION = Conversation(
@@ -41,6 +42,13 @@ class TestCheck:
                 CONVERSATION,
                 "Refused to run: this PR is not open.",
                 id="refuses a PR that is not open",
+            ),
+            pytest.param(
+                replace(STATE, auto_merge=True),
+                Conversation(),
+                "Refused to run: this PR has auto-merge on, so an AFK push would "
+                "merge without review. Turn auto-merge off and send the command again.",
+                id="refuses a PR that has auto-merge on, before its other checks",
             ),
             pytest.param(
                 replace(STATE, fork=True),
@@ -88,6 +96,7 @@ def make_view(**fields: object) -> dict[str, Any]:
         "state": "OPEN",
         "url": "https://github.com/owner/repo/pull/9",
         "isCrossRepository": False,
+        "autoMergeRequest": None,
         "headRefName": "feature",
         "headRefOid": "head123",
         "comments": [],
@@ -141,6 +150,11 @@ class TestPullRequestState:
                 make_view(state="MERGED", isCrossRepository=True),
                 replace(STATE, open=False, fork=True),
                 id="reads a merged PR from a fork",
+            ),
+            pytest.param(
+                make_view(autoMergeRequest={"enabledAt": "2026-11-28T00:00:00Z"}),
+                replace(STATE, auto_merge=True),
+                id="reads a PR that has auto-merge on",
             ),
         ],
     )
@@ -254,7 +268,8 @@ GH_READS = {
         "view",
         "9",
         "--json",
-        "number,state,url,isCrossRepository,headRefName,headRefOid,comments,reviews",
+        "number,state,url,isCrossRepository,autoMergeRequest,headRefName,headRefOid,"
+        "comments,reviews",
     ): json.dumps(
         make_view(comments=[{"author": {"login": "alice"}, "body": "Rename it."}])
     ),

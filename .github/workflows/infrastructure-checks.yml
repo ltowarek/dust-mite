@@ -473,7 +473,7 @@ jobs:
           - case: refuses a PR that is not open
             number: 391
             assertion: '.refusal == "Refused to run: this PR is not open."'
-          # The canary PR is an open draft from this repository with one unresolved review thread.
+          # The canary PR is an open draft from this repository with auto-merge off and one unresolved review thread.
           - case: reads the canary PR's unresolved conversation
             number: ${{ vars.AFK_CANARY_PR }}
             assertion: '(.refusal // "") == "" and .branch != "" and (.conversation | fromjson | .review_threads | length) >= 1'
@@ -536,7 +536,7 @@ jobs:
           - case: refuses a PR that is not open
             number: 391
             assertion: '.refusal == "Refused to run: this PR is merged."'
-          # The canary PR is an open draft from this repository.
+          # The canary PR is an open draft from this repository with auto-merge off.
           - case: goes ahead on the canary PR's branch
             number: ${{ vars.AFK_CANARY_PR }}
             assertion: '(.refusal // "") == "" and .branch != "" and (.["head-sha"] | length) == 40'
