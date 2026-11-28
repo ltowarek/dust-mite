@@ -1,5 +1,5 @@
 name: AFK update-branch publish
-description: Push the AFK update-branch run's merge that the afk-receive action took in to the PR's branch, and comment it
+description: Push the AFK update-branch run's merge that the afk-update-branch-receive action took in to the PR's branch, and comment it
 
 inputs:
   number:
@@ -18,7 +18,7 @@ inputs:
     description: The afk-update-branch-merge action's merge output; up-to-date, clean or conflict
     required: true
   agent-output:
-    description: The agent's structured output, from the afk-receive action; set only after conflicts
+    description: The agent's structured output, from the afk-update-branch-receive action; set only after conflicts
     required: false
     default: ""
   client-id:

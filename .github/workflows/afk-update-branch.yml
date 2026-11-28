@@ -213,10 +213,9 @@ jobs:
 
       - name: Take in the merge and the agent's output
         id: receive
-        uses: $/.github/actions/afk-receive
+        uses: $/.github/actions/afk-update-branch-receive
         with:
           artifact: afk-update-branch-agent-work
-          workflow: afk-update-branch
           head-sha: ${{ env.HEAD_SHA }}
           main-sha: ${{ needs.update-branch.outputs.main-sha }}
 

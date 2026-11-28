@@ -14,13 +14,15 @@ from afk import (
     hand_over,
     promote_queued,
     publish,
-    receive,
     run_check,
     run_pr_check,
     run_pr_publish,
+    run_pr_receive,
+    run_receive,
     update_branch_check,
     update_branch_merge,
     update_branch_publish,
+    update_branch_receive,
 )
 from afk.runner import Runner, runner
 from afk.writer import Writer
@@ -37,13 +39,15 @@ def _phases(gh: Runner, git: Runner) -> dict[str, Phase]:
         "hand-over": functools.partial(hand_over.run, git),
         "promote-queued": functools.partial(promote_queued.run, gh),
         "publish": functools.partial(publish.run, gh, git),
-        "receive": functools.partial(receive.run, git),
         "run-check": functools.partial(run_check.run, gh),
         "run-pr-check": functools.partial(run_pr_check.run, gh),
         "run-pr-publish": functools.partial(run_pr_publish.run, git),
+        "run-pr-receive": functools.partial(run_pr_receive.run, git),
+        "run-receive": functools.partial(run_receive.run, git),
         "update-branch-check": functools.partial(update_branch_check.run, gh),
         "update-branch-merge": functools.partial(update_branch_merge.run, git),
         "update-branch-publish": update_branch_publish.run,
+        "update-branch-receive": functools.partial(update_branch_receive.run, git),
     }
 
 

@@ -1,5 +1,5 @@
 name: AFK run PR publish
-description: Push the commits that the afk-receive action took in from an AFK run on a PR to the PR's branch, and post the agent's replies and comments
+description: Push the commits that the afk-run-pr-receive action took in from an AFK run on a PR to the PR's branch, and post the agent's replies and comments
 
 inputs:
   number:
@@ -12,7 +12,7 @@ inputs:
     description: The commit that the agent started from; the push leases on it, and every commit after it is the agent's own
     required: true
   agent-output:
-    description: The agent's structured output, from the afk-receive action
+    description: The agent's structured output, from the afk-run-pr-receive action
     required: false
     default: ""
   client-id:

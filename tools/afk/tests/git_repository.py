@@ -1,15 +1,23 @@
-"""A real git repository that the hand-over and receive tests share."""
+"""A real git repository, and its hand-over and receive, that their tests share."""
 
+import json
 import os
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from afk import hand_over
 from afk.git import run_git
-from afk.runner import runner
+from afk.runner import Runner, runner
+from afk.writer import Writer
+from tests.test_doubles import GhSpy, read_outputs
 
 __test__ = False
 
 GIT = runner("git")
+OUTPUT = json.dumps({"outcome": "done", "needs_dut_run": False})
+
+Receive = Callable[[Runner, Mapping[str, str], Writer], None]
 
 
 def _base_env(home: Path) -> dict[str, str]:
@@ -76,3 +84,27 @@ def make_origin(tmp_path: Path) -> Repository:
     origin = Repository(path, tmp_path)
     origin.commit("docs/a.md")
     return origin
+
+
+def hand_over_from(agent: Repository, tmp_path: Path) -> Path:
+    """Hand over the agent's commits and `OUTPUT`, and return the artifact's folder."""
+    work = tmp_path / "agent-work"
+    env = {
+        **agent.env,
+        "AFK_AGENT_OUTCOME": "success",
+        "AFK_AGENT_OUTPUT": OUTPUT,
+        "AFK_AGENT_WORK": str(work),
+    }
+    hand_over.run(GIT, env, Writer(GhSpy(), GIT, env, tmp_path / "hand-over"))
+    return work
+
+
+def receive_in(
+    receive: Receive, publish: Repository, agent: Repository, tmp_path: Path, **env: str
+) -> dict[str, str]:
+    """Hand over from `agent`, run `receive` in `publish`, and return its outputs."""
+    work = hand_over_from(agent, tmp_path)
+    merged_env = {**publish.env, "AFK_AGENT_WORK": str(work), **env}
+    output = tmp_path / "output"
+    receive(GIT, merged_env, Writer(GhSpy(), GIT, merged_env, output))
+    return read_outputs(output)

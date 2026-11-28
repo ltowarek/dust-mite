@@ -1,5 +1,5 @@
 name: AFK run publish
-description: Push the AFK run's commits that the afk-receive action took in and open their draft PR, or hand the ticket to a car agent session or back to triage
+description: Push the AFK run's commits that the afk-run-receive action took in and open their draft PR, or hand the ticket to a car agent session or back to triage
 
 inputs:
   ticket:
@@ -15,7 +15,7 @@ inputs:
     description: Whether this run is the last of its ticket or spec, so that it hands the PR on
     required: true
   agent-output:
-    description: The agent's structured output, from the afk-receive action
+    description: The agent's structured output, from the afk-run-receive action
     required: false
     default: ""
   client-id:

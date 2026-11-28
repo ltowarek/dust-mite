@@ -623,8 +623,8 @@ jobs:
             --argjson parents "$(git rev-list --parents -n 1 HEAD | wc -w)" \
             ". + {unmerged: \$unmerged, head_parents: (\$parents - 1)} | $ASSERTION" <<<"$OUTPUTS"
 
-  afk-hand-over-receive:
-    name: afk-hand-over-receive (${{ matrix.case }})
+  afk-hand-over-run-receive:
+    name: afk-hand-over-run-receive (${{ matrix.case }})
 
     # The production agent and publish jobs' permissions; the artifact stays in the run.
     permissions:
@@ -639,33 +639,181 @@ jobs:
       matrix:
         include:
           - case: takes in a run's commit on the checkout
-            workflow: afk-run
             changed-file: docs/afk-canary.md
             assertion: '.hand_over == "success" and .receive == "success" and .head == .agent and .agent_output == .output'
           - case: refuses a run's commit that changes .github/
-            workflow: afk-run
             changed-file: .github/afk-canary.md
             assertion: '.hand_over == "success" and .receive == "failure"'
+
+    env:
+      AGENT_OUTPUT: '{"outcome": "done"}'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Record the commit that the agent starts from
+        id: base
+        run: echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Commit the agent's change
+        env:
+          CHANGED_FILE: ${{ matrix.changed-file }}
+        run: |
+          echo canary >> "$CHANGED_FILE"
+          git add "$CHANGED_FILE"
+          git -c user.name=afk-test -c user.email=afk-test@users.noreply.github.com commit --quiet -m "docs: append canary"
+
+      - name: Hand the agent's work over
+        id: hand-over
+        # A refusal fails the step; the assertion checks its outcome.
+        continue-on-error: true
+        uses: $/.github/actions/afk-hand-over
+        with:
+          artifact: afk-test-run-agent-work-${{ strategy.job-index }}
+          agent-outcome: success
+          agent-output: ${{ env.AGENT_OUTPUT }}
+
+      - name: Record the agent's commit, and reset the checkout to the agent's base
+        id: agent
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git reset --quiet --hard "$BASE"
+
+      - name: Take in the agent's work
+        id: receive
+        if: steps.hand-over.outcome == 'success'
+        continue-on-error: true
+        uses: $/.github/actions/afk-run-receive
+        with:
+          artifact: afk-test-run-agent-work-${{ strategy.job-index }}
+          branch: afk-test/hand-over-${{ github.run_id }}
+
+      - name: Assert on the outcomes, HEAD and the agent's output
+        shell: bash
+        env:
+          HAND_OVER: ${{ steps.hand-over.outcome }}
+          RECEIVE: ${{ steps.receive.outcome }}
+          AGENT: ${{ steps.agent.outputs.head }}
+          RECEIVED_OUTPUT: ${{ steps.receive.outputs.agent-output }}
+          ASSERTION: ${{ matrix.assertion }}
+        run: |
+          jq -e -n --arg hand_over "$HAND_OVER" --arg receive "$RECEIVE" --arg head "$(git rev-parse HEAD)" \
+            --arg agent "$AGENT" --arg agent_output "$RECEIVED_OUTPUT" --arg output "$AGENT_OUTPUT" \
+            "{hand_over: \$hand_over, receive: \$receive, head: \$head, agent: \$agent, agent_output: \$agent_output, output: \$output} | $ASSERTION"
+
+  afk-hand-over-run-pr-receive:
+    name: afk-hand-over-run-pr-receive (${{ matrix.case }})
+
+    # The production agent and publish jobs' permissions; the artifact stays in the run.
+    permissions:
+      contents: read
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    # Each case hands over from the checkout, then resets it to the PR's head, as the publish job's fresh checkout starts.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           - case: refuses a commit of an AFK run on a PR that changes tools/
-            workflow: afk-run-pr
             changed-file: tools/afk-canary.md
             assertion: '.hand_over == "success" and .receive == "failure"'
+
+    env:
+      AGENT_OUTPUT: '{"outcome": "done"}'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Record the PR's head that the agent starts from
+        id: base
+        run: echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Commit the agent's change
+        env:
+          CHANGED_FILE: ${{ matrix.changed-file }}
+        run: |
+          echo canary >> "$CHANGED_FILE"
+          git add "$CHANGED_FILE"
+          git -c user.name=afk-test -c user.email=afk-test@users.noreply.github.com commit --quiet -m "docs: append canary"
+
+      - name: Hand the agent's work over
+        id: hand-over
+        # A refusal fails the step; the assertion checks its outcome.
+        continue-on-error: true
+        uses: $/.github/actions/afk-hand-over
+        with:
+          artifact: afk-test-run-pr-agent-work-${{ strategy.job-index }}
+          agent-outcome: success
+          agent-output: ${{ env.AGENT_OUTPUT }}
+
+      - name: Record the agent's commit, and reset the checkout to the PR's head
+        id: agent
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git reset --quiet --hard "$BASE"
+
+      - name: Take in the agent's work
+        id: receive
+        if: steps.hand-over.outcome == 'success'
+        continue-on-error: true
+        uses: $/.github/actions/afk-run-pr-receive
+        with:
+          artifact: afk-test-run-pr-agent-work-${{ strategy.job-index }}
+          head-sha: ${{ steps.base.outputs.base }}
+
+      - name: Assert on the outcomes and HEAD
+        shell: bash
+        env:
+          HAND_OVER: ${{ steps.hand-over.outcome }}
+          RECEIVE: ${{ steps.receive.outcome }}
+          AGENT: ${{ steps.agent.outputs.head }}
+          ASSERTION: ${{ matrix.assertion }}
+        run: |
+          jq -e -n --arg hand_over "$HAND_OVER" --arg receive "$RECEIVE" --arg head "$(git rev-parse HEAD)" --arg agent "$AGENT" \
+            "{hand_over: \$hand_over, receive: \$receive, head: \$head, agent: \$agent} | $ASSERTION"
+
+  afk-hand-over-update-branch-receive:
+    name: afk-hand-over-update-branch-receive (${{ matrix.case }})
+
+    # The production agent and publish jobs' permissions; the artifact stays in the run.
+    permissions:
+      contents: read
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    # Each case hands over from the checkout, then resets it to the PR's head, as the publish job's fresh checkout starts.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           # main also changes tools/, which the refusal ignores because the agent did not write it.
           - case: takes in the agent's resolution of a merge that brings tools/ from main
-            workflow: afk-update-branch
             main-change: docs/afk-canary.md tools/afk-canary.md
             branch-change: docs/afk-canary.md
             resolve: true
             assertion: '.hand_over == "success" and .receive == "success" and .head == .agent'
           - case: refuses an agent resolution that changes tools/
-            workflow: afk-update-branch
             main-change: docs/afk-canary.md
             branch-change: docs/afk-canary.md
             resolve: true
             agent-change: tools/afk-canary.md
             assertion: '.hand_over == "success" and .receive == "failure"'
           - case: fails when the agent leaves the merge unfinished
-            workflow: afk-update-branch
             main-change: docs/afk-canary.md
             branch-change: docs/afk-canary.md
             assertion: '.hand_over == "failure" and .receive == "skipped"'
@@ -683,7 +831,6 @@ jobs:
       # main gains its changes on top of the checkout, and the PR's head gains its own beside it.
       - name: Build main and the PR's head
         id: commits
-        if: matrix.workflow == 'afk-update-branch'
         env:
           MAIN_CHANGE: ${{ matrix.main-change }}
           BRANCH_CHANGE: ${{ matrix.branch-change }}
@@ -702,13 +849,8 @@ jobs:
           commit "$BRANCH_CHANGE" branch
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Record the commit that the agent starts from
-        id: base
-        run: echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
       - name: Merge main
         id: merge
-        if: matrix.workflow == 'afk-update-branch'
         uses: $/.github/actions/afk-update-branch-merge
         with:
           bot-name: afk-test[bot]
@@ -729,58 +871,45 @@ jobs:
           fi
           git commit --quiet --no-edit
 
-      - name: Commit the agent's change
-        if: matrix.changed-file != ''
-        env:
-          CHANGED_FILE: ${{ matrix.changed-file }}
-        run: |
-          echo canary >> "$CHANGED_FILE"
-          git add "$CHANGED_FILE"
-          git -c user.name=afk-test -c user.email=afk-test@users.noreply.github.com commit --quiet -m "docs: append canary"
-
       - name: Hand the agent's work over
         id: hand-over
         # A refusal fails the step; the assertion checks its outcome.
         continue-on-error: true
         uses: $/.github/actions/afk-hand-over
         with:
-          artifact: afk-test-agent-work-${{ strategy.job-index }}
+          artifact: afk-test-update-branch-agent-work-${{ strategy.job-index }}
           agent-outcome: success
           agent-output: ${{ env.AGENT_OUTPUT }}
           merge: ${{ steps.merge.outputs.merge }}
 
-      - name: Record the agent's commit, and reset the checkout to the agent's base
+      - name: Record the agent's commit, and reset the checkout to the PR's head
         id: agent
         env:
-          BASE: ${{ steps.base.outputs.base }}
+          HEAD_SHA: ${{ steps.commits.outputs.head }}
         run: |
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          git reset --quiet --hard "$BASE"
+          git reset --quiet --hard "$HEAD_SHA"
 
       - name: Take in the agent's work
         id: receive
         if: steps.hand-over.outcome == 'success'
         continue-on-error: true
-        uses: $/.github/actions/afk-receive
+        uses: $/.github/actions/afk-update-branch-receive
         with:
-          artifact: afk-test-agent-work-${{ strategy.job-index }}
-          workflow: ${{ matrix.workflow }}
-          branch: afk-test/hand-over-${{ github.run_id }}
-          head-sha: ${{ steps.base.outputs.base }}
+          artifact: afk-test-update-branch-agent-work-${{ strategy.job-index }}
+          head-sha: ${{ steps.commits.outputs.head }}
           main-sha: ${{ steps.merge.outputs.main-sha }}
 
-      - name: Assert on the outcomes, HEAD and the agent's output
+      - name: Assert on the outcomes and HEAD
         shell: bash
         env:
           HAND_OVER: ${{ steps.hand-over.outcome }}
           RECEIVE: ${{ steps.receive.outcome }}
           AGENT: ${{ steps.agent.outputs.head }}
-          RECEIVED_OUTPUT: ${{ steps.receive.outputs.agent-output }}
           ASSERTION: ${{ matrix.assertion }}
         run: |
-          jq -e -n --arg hand_over "$HAND_OVER" --arg receive "$RECEIVE" --arg head "$(git rev-parse HEAD)" \
-            --arg agent "$AGENT" --arg agent_output "$RECEIVED_OUTPUT" --arg output "$AGENT_OUTPUT" \
-            "{hand_over: \$hand_over, receive: \$receive, head: \$head, agent: \$agent, agent_output: \$agent_output, output: \$output} | $ASSERTION"
+          jq -e -n --arg hand_over "$HAND_OVER" --arg receive "$RECEIVE" --arg head "$(git rev-parse HEAD)" --arg agent "$AGENT" \
+            "{hand_over: \$hand_over, receive: \$receive, head: \$head, agent: \$agent} | $ASSERTION"
 
   afk-update-branch-publish:
     name: afk-update-branch-publish (${{ matrix.case }})

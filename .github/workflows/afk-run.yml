@@ -125,7 +125,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # The afk-receive action expects the agent's commits on the same commit.
+      # The afk-run-receive action expects the agent's commits on the same commit.
       - name: Switch to the branch
         run: git switch "$BRANCH" || git switch -c "$BRANCH"
 
@@ -218,10 +218,9 @@ jobs:
 
       - name: Take in the agent's commits and output
         id: receive
-        uses: $/.github/actions/afk-receive
+        uses: $/.github/actions/afk-run-receive
         with:
           artifact: afk-run-agent-work
-          workflow: afk-run
           branch: ${{ env.BRANCH }}
 
       - name: Publish the agent's work, or hand the ticket on
