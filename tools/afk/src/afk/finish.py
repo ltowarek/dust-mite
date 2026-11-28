@@ -71,7 +71,7 @@ class Needs:
 
     @classmethod
     def parse(cls, needs: Mapping[str, Any], workflow: Workflow) -> "Needs":
-        """Read the finish job's `needs` context, with `workflow`'s work job."""
+        """Read the finish job's `needs` context, with `workflow`'s agent job."""
         check = needs["check"]["outputs"]
         agent = needs[workflow.agent_job]["outputs"]
         publish = needs["publish"]["outputs"]
