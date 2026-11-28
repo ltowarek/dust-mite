@@ -7,6 +7,7 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
     ca-certificates \
     curl \
     git \
+    gnupg \
     locales \
     python3-venv \
     xz-utils \
