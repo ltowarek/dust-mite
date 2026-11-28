@@ -16,6 +16,11 @@ on:
         description: The PR's head when the AFK command was accepted; empty for the current head
         required: false
         type: string
+      dry-run:
+        description: Report the writes in the effects outputs instead of making them
+        required: false
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       number:
