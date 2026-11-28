@@ -1,35 +1,27 @@
-name: Infrastructure
+name: Infrastructure checks
 
 on:
   workflow_call:
+    inputs:
+      image:
+        description: The infrastructure devcontainer image, referenced by digest
+        required: true
+        type: string
     secrets:
       AFK_APP_PRIVATE_KEY:
         required: true
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
-      CODECOV_TOKEN:
-        required: true
 
 jobs:
-  build-docker:
-    permissions:
-      contents: read
-      packages: write
-
-    uses: $/.github/workflows/devcontainer-image.yml
-    with:
-      file: ./.devcontainer/infrastructure/Dockerfile
-      image: ghcr.io/ltowarek/dust-mite-infrastructure-devcontainer
-
   actionlint:
-    needs: build-docker
     permissions:
       contents: read
 
     runs-on: ubuntu-latest
 
     container:
-      image: ${{ needs.build-docker.outputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
+      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
       options: --user root
       credentials:
         username: ${{ github.repository_owner }}
@@ -49,14 +41,13 @@ jobs:
         run: ./scripts/run_actionlint.sh -format '{{range .}}::error file={{.Filepath}},line={{.Line}},col={{.Column}}::{{.Message}}\n{{end}}'
 
   shellcheck:
-    needs: build-docker
     permissions:
       contents: read
 
     runs-on: ubuntu-latest
 
     container:
-      image: ${{ needs.build-docker.outputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
+      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
       options: --user root
       credentials:
         username: ${{ github.repository_owner }}
@@ -79,14 +70,13 @@ jobs:
           ./scripts/run_shellcheck.sh
 
   shfmt:
-    needs: build-docker
     permissions:
       contents: read
 
     runs-on: ubuntu-latest
 
     container:
-      image: ${{ needs.build-docker.outputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
+      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
       options: --user root
       credentials:
         username: ${{ github.repository_owner }}
@@ -108,14 +98,13 @@ jobs:
           ./scripts/run_shfmt.sh --diff
 
   yamllint:
-    needs: build-docker
     permissions:
       contents: read
 
     runs-on: ubuntu-latest
 
     container:
-      image: ${{ needs.build-docker.outputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
+      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
       options: --user root
       credentials:
         username: ${{ github.repository_owner }}
@@ -137,14 +126,13 @@ jobs:
           ./scripts/run_yamllint.sh -f github
 
   zizmor:
-    needs: build-docker
     permissions:
       contents: read
 
     runs-on: ubuntu-latest
 
     container:
-      image: ${{ needs.build-docker.outputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
+      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
       options: --user root
       credentials:
         username: ${{ github.repository_owner }}
@@ -166,14 +154,13 @@ jobs:
         run: ./scripts/run_zizmor.sh --format=github
 
   hadolint:
-    needs: build-docker
     permissions:
       contents: read
 
     runs-on: ubuntu-latest
 
     container:
-      image: ${{ needs.build-docker.outputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
+      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
       options: --user root
       credentials:
         username: ${{ github.repository_owner }}
@@ -194,15 +181,14 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           ./scripts/run_hadolint.sh
 
-  afk:
-    needs: build-docker
+  afk-lint:
     permissions:
       contents: read
 
     runs-on: ubuntu-latest
 
     container:
-      image: ${{ needs.build-docker.outputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
+      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
       options: --user root
       credentials:
         username: ${{ github.repository_owner }}
@@ -227,26 +213,6 @@ jobs:
         run: ./scripts/run_type_checks.sh
       - name: Run requirements checks
         run: ./scripts/run_requirements_checks.sh
-      - name: Run tests
-        run: ./scripts/run_tests.sh
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7.1.1
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: tools/afk/coverage.xml
-          flags: afk
-          fail_ci_if_error: false
-
-      - name: Upload test results to Codecov
-        if: ${{ !cancelled() }}
-        uses: codecov/codecov-action@v7.1.1
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: tools/afk/results.xml
-          flags: afk
-          fail_ci_if_error: false
-          report_type: test_results
 
   afk-promote-queued:
     name: afk-promote-queued (${{ matrix.case }})
@@ -1231,8 +1197,6 @@ jobs:
 
   # The canary ticket is closed, and asks to create docs/afk-canary.md holding the line `canary`.
   afk-run-workflow:
-    # Tests run on pull requests only; claude-code-action refuses a push event.
-    if: github.event_name == 'pull_request'
     # The production jobs' permissions.
     permissions:
       actions: write
@@ -1254,7 +1218,7 @@ jobs:
   afk-run-workflow-assertions:
     needs: afk-run-workflow
     # Also after a failed run, whose finish effects then hold its failure comment.
-    if: github.event_name == 'pull_request' && !cancelled()
+    if: '!cancelled()'
     permissions: {}
 
     runs-on: ubuntu-latest
@@ -1285,8 +1249,6 @@ jobs:
 
   # The canary PR is an open draft whose branch creates docs/afk-canary.md holding the line `canary`, with one unresolved review comment that asks for a second line.
   afk-run-pr-workflow:
-    # Tests run on pull requests only; claude-code-action refuses a push event.
-    if: github.event_name == 'pull_request'
     # The production jobs' permissions.
     permissions:
       actions: read
@@ -1307,7 +1269,7 @@ jobs:
   afk-run-pr-workflow-assertions:
     needs: afk-run-pr-workflow
     # Also after a failed run, whose finish effects then hold its failure comment.
-    if: github.event_name == 'pull_request' && !cancelled()
+    if: '!cancelled()'
     permissions:
       pull-requests: read
 
@@ -1346,8 +1308,6 @@ jobs:
 
   # The canary PR's branch sits on an older commit of main without conflicting with it, so its update merges cleanly and runs no agent.
   afk-update-branch-workflow:
-    # Tests run on pull requests only; claude-code-action refuses a push event.
-    if: github.event_name == 'pull_request'
     # The production jobs' permissions.
     permissions:
       actions: read
@@ -1369,7 +1329,7 @@ jobs:
   afk-update-branch-workflow-assertions:
     needs: afk-update-branch-workflow
     # Also after a failed run, whose finish effects then hold its failure comment.
-    if: github.event_name == 'pull_request' && !cancelled()
+    if: '!cancelled()'
     permissions: {}
 
     runs-on: ubuntu-latest
@@ -1404,8 +1364,6 @@ jobs:
   # Dispatches with GITHUB_TOKEN, as the AFK dispatcher does, each run workflow whose canary starts the agent, so that GitHub starts the run as github-actions.
   afk-dispatched-run-workflow:
     name: afk-dispatched-run-workflow (${{ matrix.workflow }})
-    # Tests run on pull requests only.
-    if: github.event_name == 'pull_request'
 
     permissions:
       actions: write
@@ -1430,7 +1388,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           WORKFLOW: ${{ matrix.workflow }}
           NUMBER: ${{ matrix.number }}
-          REF: ${{ github.head_ref || github.ref_name }}
+          REF: ${{ github.head_ref }}
         run: |
           url=$(gh workflow run "$WORKFLOW" --ref "$REF" -f number="$NUMBER" -f dry-run=true -f model=claude-haiku-5-5 -f effort=low \
             | grep -o 'https://[^ ]*/actions/runs/[0-9]*')
