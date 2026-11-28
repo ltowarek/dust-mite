@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from afk import run_pr_check
-from afk.pr_target import Target
+from afk.pr_target import Refusal, Target
 from afk.run_pr_check import Conversation, check, conversation, outputs
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
@@ -24,16 +24,18 @@ class TestCheck:
         ("decision", "conversation", "expected"),
         [
             pytest.param(
-                "Refused.",
+                Refusal("Refused."),
                 Conversation(),
-                "Refused.",
+                Refusal("Refused."),
                 id="passes on the PR's refusal, before its conversation check",
             ),
             pytest.param(
                 TARGET,
                 Conversation(),
-                "Refused to run: this PR has no unresolved review threads, review "
-                "summaries or top-level comments to act on.",
+                Refusal(
+                    "Refused to run: this PR has no unresolved review threads, review "
+                    "summaries or top-level comments to act on."
+                ),
                 id="refuses a PR with nothing to act on",
             ),
             pytest.param(
@@ -43,9 +45,9 @@ class TestCheck:
     )
     def test_decides_the_run(
         self,
-        decision: Target | str,
+        decision: Target | Refusal,
         conversation: Conversation,
-        expected: Target | str,
+        expected: Target | Refusal,
     ) -> None:
         assert check(decision, conversation) == expected
 
@@ -149,7 +151,7 @@ class TestOutputs:
         ("decision", "expected"),
         [
             pytest.param(
-                "Refused.",
+                Refusal("Refused."),
                 {"refusal": "Refused."},
                 id="sets only the refusal of a refused run",
             ),
@@ -168,7 +170,7 @@ class TestOutputs:
         ],
     )
     def test_returns_the_check_job_s_step_outputs(
-        self, decision: Target | str, expected: dict[str, str]
+        self, decision: Target | Refusal, expected: dict[str, str]
     ) -> None:
         assert outputs(decision, CONVERSATION) == expected
 

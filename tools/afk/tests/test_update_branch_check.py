@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 
 from afk import update_branch_check
-from afk.pr_target import Target
-from afk.update_branch_check import check
+from afk.pr_target import Refusal, Target
+from afk.update_branch_check import Issue, check
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 from tests.test_pr_target import TARGET, make_view
@@ -15,7 +15,7 @@ from tests.test_pr_target import TARGET, make_view
 
 class TestCheck:
     def test_refuses_an_issue(self) -> None:
-        assert check(None) == (
+        assert check(Issue()) == Refusal(
             "Refused to run: this is not a PR, and `/afk update-branch` works "
             "only on a PR."
         )
@@ -23,11 +23,11 @@ class TestCheck:
     @pytest.mark.parametrize(
         "decision",
         [
-            pytest.param("Refused.", id="passes on the PR's refusal"),
+            pytest.param(Refusal("Refused."), id="passes on the PR's refusal"),
             pytest.param(TARGET, id="goes ahead on the PR"),
         ],
     )
-    def test_passes_on_the_pr_s_decision(self, decision: Target | str) -> None:
+    def test_passes_on_the_pr_s_decision(self, decision: Target | Refusal) -> None:
         assert check(decision) == decision
 
 

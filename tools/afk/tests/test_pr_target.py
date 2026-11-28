@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from afk.github import PullRequest
-from afk.pr_target import Target, check, outputs
+from afk.pr_target import Refusal, Target, check, outputs
 
 TARGET = Target(
     url="https://github.com/owner/repo/pull/9",
@@ -60,7 +60,7 @@ class TestCheck:
         ],
     )
     def test_refuses_the_run(self, view: dict[str, Any], refusal: str) -> None:
-        assert check(view, head_sha="") == refusal
+        assert check(view, head_sha="") == Refusal(refusal)
 
     @pytest.mark.parametrize(
         ("head_sha", "expected"),
@@ -85,7 +85,7 @@ class TestOutputs:
         ("decision", "expected"),
         [
             pytest.param(
-                "Refused.",
+                Refusal("Refused."),
                 {"refusal": "Refused."},
                 id="sets only the refusal of a refused run",
             ),
@@ -101,6 +101,6 @@ class TestOutputs:
         ],
     )
     def test_returns_the_check_job_s_step_outputs(
-        self, decision: Target | str, expected: dict[str, str]
+        self, decision: Target | Refusal, expected: dict[str, str]
     ) -> None:
         assert outputs(decision) == expected

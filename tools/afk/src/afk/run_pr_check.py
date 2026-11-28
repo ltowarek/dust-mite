@@ -3,13 +3,13 @@
 import json
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, assert_never
 
 from afk import pr_target
 from afk.effects import EditLabels
 from afk.github import Token, read_graphql, run_gh
 from afk.labels import Label
-from afk.pr_target import Target
+from afk.pr_target import Refusal, Target
 from afk.runner import Runner
 from afk.writer import Writer
 
@@ -79,24 +79,32 @@ def conversation(view: Mapping[str, Any], threads: Mapping[str, Any]) -> Convers
     )
 
 
-def check(decision: Target | str, conversation: Conversation) -> Target | str:
+def check(decision: Target | Refusal, conversation: Conversation) -> Target | Refusal:
     """Pass on the PR's refusal, or refuse a PR with nothing to act on."""
-    if isinstance(decision, str):
-        return decision
-    if not any(asdict(conversation).values()):
-        return (
-            "Refused to run: this PR has no unresolved review threads, "
-            "review summaries or top-level comments to act on."
-        )
-    return decision
+    match decision:
+        case Target() if not any(asdict(conversation).values()):
+            return Refusal(
+                "Refused to run: this PR has no unresolved review threads, "
+                "review summaries or top-level comments to act on."
+            )
+        case Target() | Refusal():
+            return decision
+        case _:
+            assert_never(decision)
 
 
-def outputs(decision: Target | str, conversation: Conversation) -> dict[str, str]:
+def outputs(decision: Target | Refusal, conversation: Conversation) -> dict[str, str]:
     """Return the check job's step outputs, with a go-ahead's conversation as JSON."""
-    values = pr_target.outputs(decision)
-    if isinstance(decision, Target):
-        values["conversation"] = json.dumps(asdict(conversation))
-    return values
+    match decision:
+        case Refusal():
+            return pr_target.outputs(decision)
+        case Target():
+            return {
+                **pr_target.outputs(decision),
+                "conversation": json.dumps(asdict(conversation)),
+            }
+        case _:
+            assert_never(decision)
 
 
 def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:

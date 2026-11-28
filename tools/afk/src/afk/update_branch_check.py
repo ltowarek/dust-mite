@@ -2,29 +2,40 @@
 
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import assert_never
 
 from afk import pr_target
 from afk.effects import EditLabels
 from afk.github import Token, run_gh
 from afk.labels import Label
-from afk.pr_target import Target
+from afk.pr_target import Refusal, Target
 from afk.runner import Runner
 from afk.writer import Writer
 
 
-def check(decision: Target | str | None) -> Target | str:
-    """Refuse an issue, whose decision is None, or pass on the PR's decision."""
-    if decision is None:
-        return (
-            "Refused to run: this is not a PR, and `/afk update-branch` "
-            "works only on a PR."
-        )
-    return decision
+@dataclass(frozen=True)
+class Issue:
+    """A target that is an issue, not a PR."""
+
+
+def check(decision: Issue | Target | Refusal) -> Target | Refusal:
+    """Refuse an issue, or pass on the PR's decision."""
+    match decision:
+        case Issue():
+            return Refusal(
+                "Refused to run: this is not a PR, and `/afk update-branch` "
+                "works only on a PR."
+            )
+        case Target() | Refusal():
+            return decision
+        case _:
+            assert_never(decision)
 
 
 def _read_decision(
     gh: Runner, env: Mapping[str, str], number: str
-) -> Target | str | None:
+) -> Issue | Target | Refusal:
     # `gh pr view` fails on an issue, so the issues API tells the two apart.
     issue = json.loads(
         run_gh(
@@ -32,7 +43,7 @@ def _read_decision(
         )
     )
     if issue.get("pull_request") is None:
-        return None
+        return Issue()
     view_fields = ",".join(pr_target.VIEW_FIELDS)
     view = json.loads(
         run_gh(gh, env, Token.WORKFLOW, ["pr", "view", number, "--json", view_fields])
