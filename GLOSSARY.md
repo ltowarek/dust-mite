@@ -148,6 +148,10 @@ _Avoid_: Trigger, trigger label, mention
 One run of the AFK loop: an AFK agent session on one ticket or one PR, from its start until it ends, with or without a push.
 _Avoid_: Job, workflow run, agent run, PR run
 
+**AFK App**:
+The GitHub identity every AFK run acts as; it is never allowed to merge a PR.
+_Avoid_: Bot, AFK bot, agent account
+
 **AFK spec implementation**:
 The AFK runs that implement one spec, each on the first child ticket of its frontier and each building on the commits of the runs before it.
 _Avoid_: Chain, spec chain, spec run
