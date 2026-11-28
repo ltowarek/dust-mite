@@ -1,33 +1,19 @@
 """Guards the AFK PR run's check: its mark, its refusals and the conversation."""
 
 import json
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from afk import run_pr_check
-from afk.github import PullRequest
-from afk.run_pr_check import (
-    CheckResult,
-    Conversation,
-    State,
-    check,
-    conversation,
-    outputs,
-    pull_request_state,
-)
+from afk.pr_target import Target
+from afk.run_pr_check import Conversation, check, conversation, outputs
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
+from tests.test_pr_target import TARGET
+from tests.test_pr_target import make_view as make_pr_view
 
-STATE = State(
-    pull_request=PullRequest(number=9, branch="feature", head_sha="head123"),
-    url="https://github.com/owner/repo/pull/9",
-    state="OPEN",
-    auto_merge=False,
-    fork=False,
-)
 CONVERSATION = Conversation(
     issue_comments=({"author": "alice", "body": "Rename it."},),
 )
@@ -35,80 +21,37 @@ CONVERSATION = Conversation(
 
 class TestCheck:
     @pytest.mark.parametrize(
-        ("state", "conversation", "refusal"),
+        ("decision", "conversation", "expected"),
         [
             pytest.param(
-                replace(STATE, state="MERGED"),
-                CONVERSATION,
-                "Refused to run: this PR is merged.",
-                id="refuses a merged PR",
-            ),
-            pytest.param(
-                replace(STATE, state="CLOSED"),
-                CONVERSATION,
-                "Refused to run: this PR is closed.",
-                id="refuses a closed PR",
-            ),
-            pytest.param(
-                replace(STATE, auto_merge=True),
+                "Refused.",
                 Conversation(),
-                "Refused to run: this PR has auto-merge on, so an AFK push would "
-                "merge without review. Turn auto-merge off and send the command again.",
-                id="refuses a PR that has auto-merge on, before its other checks",
+                "Refused.",
+                id="passes on the PR's refusal, before its conversation check",
             ),
             pytest.param(
-                replace(STATE, fork=True),
-                CONVERSATION,
-                "Refused to run: this PR's branch is in a fork, and an AFK run never "
-                "runs a fork's code with the repository's secrets.",
-                id="refuses a PR whose branch is in a fork",
-            ),
-            pytest.param(
-                STATE,
+                TARGET,
                 Conversation(),
                 "Refused to run: this PR has no unresolved review threads, review "
                 "summaries or top-level comments to act on.",
                 id="refuses a PR with nothing to act on",
             ),
-        ],
-    )
-    def test_refuses_the_run(
-        self, state: State, conversation: Conversation, refusal: str
-    ) -> None:
-        assert check(state, conversation, head_sha="") == CheckResult(refusal=refusal)
-
-    @pytest.mark.parametrize(
-        ("head_sha", "expected"),
-        [
-            pytest.param("", "head123", id="works on the PR's current head"),
             pytest.param(
-                "accepted456",
-                "accepted456",
-                id="works on the head that the AFK command was accepted at",
+                TARGET, CONVERSATION, TARGET, id="goes ahead on a PR with feedback"
             ),
         ],
     )
-    def test_goes_ahead_on_the_pr_s_branch(self, head_sha: str, expected: str) -> None:
-        assert check(STATE, CONVERSATION, head_sha) == CheckResult(
-            url="https://github.com/owner/repo/pull/9",
-            pull_request=PullRequest(number=9, branch="feature", head_sha=expected),
-            conversation=CONVERSATION,
-        )
+    def test_decides_the_run(
+        self,
+        decision: Target | str,
+        conversation: Conversation,
+        expected: Target | str,
+    ) -> None:
+        assert check(decision, conversation) == expected
 
 
 def make_view(**fields: object) -> dict[str, Any]:
-    return {
-        "number": 9,
-        "state": "OPEN",
-        "url": "https://github.com/owner/repo/pull/9",
-        "isCrossRepository": False,
-        "autoMergeRequest": None,
-        "headRefName": "feature",
-        "headRefOid": "head123",
-        "comments": [],
-        "reviews": [],
-        **fields,
-    }
+    return make_pr_view(**{"comments": [], "reviews": [], **fields})
 
 
 def make_threads(*threads: dict[str, Any]) -> dict[str, Any]:
@@ -143,31 +86,6 @@ def make_thread(*, resolved: bool, line: int | None = 4) -> dict[str, Any]:
             ]
         },
     }
-
-
-class TestPullRequestState:
-    @pytest.mark.parametrize(
-        ("view", "expected"),
-        [
-            pytest.param(
-                make_view(), STATE, id="reads an open PR from this repository"
-            ),
-            pytest.param(
-                make_view(state="MERGED", isCrossRepository=True),
-                replace(STATE, state="MERGED", fork=True),
-                id="reads a merged PR from a fork",
-            ),
-            pytest.param(
-                make_view(autoMergeRequest={"enabledAt": "2026-11-28T00:00:00Z"}),
-                replace(STATE, auto_merge=True),
-                id="reads a PR that has auto-merge on",
-            ),
-        ],
-    )
-    def test_reads_the_pr_from_gh_pr_view(
-        self, view: dict[str, Any], expected: State
-    ) -> None:
-        assert pull_request_state(view) == expected
 
 
 class TestConversation:
@@ -228,21 +146,15 @@ class TestConversation:
 
 class TestOutputs:
     @pytest.mark.parametrize(
-        ("result", "expected"),
+        ("decision", "expected"),
         [
             pytest.param(
-                CheckResult(refusal="Refused."),
+                "Refused.",
                 {"refusal": "Refused."},
                 id="sets only the refusal of a refused run",
             ),
             pytest.param(
-                CheckResult(
-                    url="https://github.com/owner/repo/pull/9",
-                    pull_request=PullRequest(
-                        number=9, branch="feature", head_sha="head123"
-                    ),
-                    conversation=CONVERSATION,
-                ),
+                TARGET,
                 {
                     "url": "https://github.com/owner/repo/pull/9",
                     "branch": "feature",
@@ -256,9 +168,9 @@ class TestOutputs:
         ],
     )
     def test_returns_the_check_job_s_step_outputs(
-        self, result: CheckResult, expected: dict[str, str]
+        self, decision: Target | str, expected: dict[str, str]
     ) -> None:
-        assert outputs(result) == expected
+        assert outputs(decision, CONVERSATION) == expected
 
 
 ENV = {
