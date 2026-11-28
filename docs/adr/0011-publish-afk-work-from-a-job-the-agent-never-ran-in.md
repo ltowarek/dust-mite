@@ -1,0 +1,21 @@
+# AFK work is published from a job the agent never ran in
+
+The AFK agent runs with `Bash` on a GitHub-hosted runner whose user has passwordless `sudo`, so it can change anything that later runs on that runner: `gh` or `git` on `PATH`, the checkout's hooks, or downloaded action code. When the steps that push and write to GitHub ran in the agent's job, after the agent step, an injected agent could change what ran with the App's write token ([#361](https://github.com/ltowarek/dust-mite/issues/361)).
+
+The agent's job therefore holds no write token. It hands over one artifact, a `git bundle` of the agent's commits and the agent's structured output, and a `publish` job on a fresh runner downloads only that artifact. Before it mints the write token, it checks the commits' base and refuses changes under `.github/` and `tools/`. It runs the afk package from the workflow run's commit, never from the bundle's tree. The boundary is the runner: nothing the agent does reaches a machine it never ran on. GitHub's guidance for workflows that handle untrusted code is built the same way: the job that runs untrusted code holds no secrets, and a separate privileged job consumes only its artifact.
+
+## Considered Options
+
+- **Keep one job and run the agent in Claude Code's sandbox.** Rejected. The sandbox is OS-level and blocks writes outside the working directory, as well as to `.git/hooks` and `.git/config`, but it does not hold here:
+  - The agent runs devcontainer checks through Docker. Docker does not work inside the sandbox and must be excluded from it, and access to the Docker socket gives access to the host.
+  - The sandbox covers only shell commands, not the `Edit` and `Write` tools.
+  - By default, a failed command can be retried unsandboxed, and Claude Code runs unsandboxed when the sandbox cannot start.
+  - The sandboxing docs do not describe its behaviour in `-p` mode or in `claude-code-action`, which does not turn it on.
+- **Move the publish steps into a composite action loaded with `$/`.** Rejected: the agent can change the downloaded action code as well.
+- **Push the agent's commits to a quarantine ref from the agent's job.** Rejected: the push needs a write token in the agent's job.
+
+## Consequences
+
+- Each AFK workflow's run has one more job and one more runner start, and the publish job sees the agent's work only through the artifact. A new output from the agent must be added to that artifact.
+- The protected-path refusal runs in the publish job, where the agent cannot change it, not in the agent's job.
+- The sandbox, with Docker excluded, could still be added to the agent's job as an extra layer. It would need a network allowlist for every host the agent's checks use.
