@@ -1209,7 +1209,6 @@ jobs:
     with:
       number: ${{ fromJSON(vars.AFK_CANARY_TICKET) }}
       dry-run: true
-      # #375's second AFK command, of a finished run, holds the App's 👀.
       comment-id: 7229559029
       model: claude-haiku-5-5
       effort: low
@@ -1266,7 +1265,6 @@ jobs:
     with:
       number: ${{ fromJSON(vars.AFK_CANARY_PR) }}
       dry-run: true
-      # #375's second AFK command, of a finished run, holds the App's 👀.
       comment-id: 7229559029
       model: claude-haiku-5-5
       effort: low
@@ -1332,7 +1330,6 @@ jobs:
     with:
       number: ${{ fromJSON(vars.AFK_CANARY_PR) }}
       dry-run: true
-      # #375's second AFK command, of a finished run, holds the App's 👀.
       comment-id: 7229559029
       model: claude-haiku-5-5
       effort: low
