@@ -11,7 +11,7 @@ from afk.pr_target import Refusal, Target
 from afk.run_pr_check import Conversation, check, conversation, outputs
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
-from tests.test_pr_target import TARGET
+from tests.test_pr_target import AUTO_MERGE, TARGET
 from tests.test_pr_target import make_view as make_pr_view
 
 CONVERSATION = Conversation(
@@ -247,6 +247,28 @@ class TestRun:
             "head-sha": "head123",
             "conversation": '{"issue_comments": [{"author": "alice", "body": '
             '"Rename it."}], "review_summaries": [], "review_threads": []}',
+            "effects": '[{"type": "EditLabels", "number": 9, '
+            '"add": ["afk:in-progress"], "remove": []}]',
+        }
+
+    def test_refuses_a_pr_that_has_auto_merge_on(self, tmp_path: Path) -> None:
+        gh = GhSpy(
+            {
+                ("pr", "view"): json.dumps(make_view(autoMergeRequest=AUTO_MERGE)),
+                ("api", "graphql"): json.dumps(make_threads()),
+            }
+        )
+        env = {**ENV, "AFK_DRY_RUN": "true"}
+        output = tmp_path / "output"
+        writer = Writer(gh, GitSpy(), env, output)
+
+        run_pr_check.run(gh, env, writer)
+        writer.report()
+
+        assert read_outputs(output) == {
+            "refusal": "Refused to run: this PR has auto-merge on, so an AFK push "
+            "would merge without review. Turn auto-merge off and send the command "
+            "again.",
             "effects": '[{"type": "EditLabels", "number": 9, '
             '"add": ["afk:in-progress"], "remove": []}]',
         }
