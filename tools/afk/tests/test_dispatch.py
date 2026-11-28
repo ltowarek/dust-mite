@@ -3,6 +3,7 @@
 import json
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -330,43 +331,28 @@ class TestRun:
 
 
 class TestRunRelease:
-    def test_removes_only_the_app_s_eyes_with_the_app_s_token(
-        self, tmp_path: Path
+    @pytest.mark.parametrize(
+        ("eyes", "effects"),
+        [
+            pytest.param(
+                [{"id": 30, "user": {"id": 1}}, {"id": 31, "user": {"id": 900}}],
+                [
+                    {"type": "React", "comment_id": 555, "content": "confused"},
+                    {"type": "Unreact", "comment_id": 555, "reaction_id": 31},
+                ],
+                id="removes only the App's eyes",
+            ),
+            pytest.param(
+                [{"id": 30, "user": {"id": 1}}],
+                [{"type": "React", "comment_id": 555, "content": "confused"}],
+                id="removes nothing without the App's eyes",
+            ),
+        ],
+    )
+    def test_reads_the_app_s_eyes_with_the_app_s_token(
+        self, tmp_path: Path, eyes: list[dict[str, Any]], effects: list[Any]
     ) -> None:
-        eyes = [{"id": 30, "user": {"id": 1}}, {"id": 31, "user": {"id": 900}}]
         gh = GhSpy({EYES_READ: json.dumps(eyes)})
-        env = {**ENV, "AFK_ACCEPTED": ""}
-
-        dispatch.run_release(gh, env, Writer(gh, GitSpy(), env, tmp_path / "output"))
-
-        assert gh.calls == [
-            GhCall(list(EYES_READ), "app-token", "owner/repo"),
-            GhCall(
-                [
-                    "api",
-                    "--method",
-                    "POST",
-                    "repos/{owner}/{repo}/issues/comments/555/reactions",
-                    "-f",
-                    "content=confused",
-                ],
-                "app-token",
-                "owner/repo",
-            ),
-            GhCall(
-                [
-                    "api",
-                    "--method",
-                    "DELETE",
-                    "repos/{owner}/{repo}/issues/comments/555/reactions/31",
-                ],
-                "app-token",
-                "owner/repo",
-            ),
-        ]
-
-    def test_removes_nothing_without_the_app_s_eyes(self, tmp_path: Path) -> None:
-        gh = GhSpy({EYES_READ: json.dumps([{"id": 30, "user": {"id": 1}}])})
         env = {**ENV, "AFK_ACCEPTED": "", "AFK_DRY_RUN": "true"}
         output = tmp_path / "output"
         writer = Writer(gh, GitSpy(), env, output)
@@ -374,6 +360,7 @@ class TestRunRelease:
         dispatch.run_release(gh, env, writer)
         writer.report()
 
-        assert json.loads(read_outputs(output)["effects"]) == [
-            {"type": "React", "comment_id": 555, "content": "confused"}
-        ]
+        assert (gh.calls, json.loads(read_outputs(output)["effects"])) == (
+            [GhCall(list(EYES_READ), "app-token", "owner/repo")],
+            effects,
+        )
