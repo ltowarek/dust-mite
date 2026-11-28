@@ -33,11 +33,24 @@ RUN = Run(
 )
 
 
+PR_BODY = {
+    "summary": "Adds a thing.",
+    "evidence": {"before": "No thing.", "after": "A thing."},
+    "merge_danger": {"door": "two-way", "blast_radius": "tiny"},
+}
+
+RENDERED_PR_BODY = (
+    "## Summary\n\nAdds a thing.\n\n"
+    "## Evidence\n\n**Before:** No thing.\n\n**After:** A thing.\n\n"
+    "## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** tiny"
+)
+
+
 def make_output(**fields: object) -> dict[str, Any]:
     return {
         "outcome": "done",
         "pr_title": "feat: add a thing",
-        "pr_body": "Adds a thing.",
+        "pr_body": PR_BODY,
         "needs_dut_run": False,
         **fields,
     }
@@ -55,7 +68,7 @@ class TestPlan:
                 CreatePullRequest(
                     branch="afk/issue-7-100",
                     title="feat: add a thing",
-                    body="Closes #7\n\nAdds a thing.\n\n"
+                    body=f"Closes #7\n\n{RENDERED_PR_BODY}\n\n"
                     "[AFK run](https://github.com/owner/repo/actions/runs/100)\n",
                 ),
             ]
@@ -70,8 +83,26 @@ class TestPlan:
             assert effects[1] == EditPullRequest(
                 branch="afk/issue-7-100",
                 title="feat: add a thing",
-                body="Closes #7\n\nAdds a thing.\n\n"
+                body=f"Closes #7\n\n{RENDERED_PR_BODY}\n\n"
                 "[AFK run](https://github.com/owner/repo/actions/runs/100)\n",
+            )
+
+        def test_writes_each_merge_danger_note_under_its_line(self) -> None:
+            merge_danger = {
+                "door": "one-way",
+                "door_note": "Drops a table.",
+                "blast_radius": "data",
+                "blast_radius_note": "Old rows are lost.",
+            }
+            output = make_output(pr_body={**PR_BODY, "merge_danger": merge_danger})
+
+            effects = plan(output, RUN, open_pr=None)
+
+            assert isinstance(effects[1], CreatePullRequest)
+            assert effects[1].body.endswith(
+                "## Merge Danger\n\n**Door:** one-way\n\nDrops a table.\n\n"
+                "**Blast Radius:** data\n\nOld rows are lost.\n\n"
+                "[AFK run](https://github.com/owner/repo/actions/runs/100)\n"
             )
 
         def test_leaves_an_open_pr_as_it_is_before_the_last_run(self) -> None:
@@ -318,7 +349,7 @@ class TestRun:
                         "type": "EditPullRequest",
                         "branch": "afk/issue-7-100",
                         "title": "feat: add a thing",
-                        "body": "Closes #7\n\nAdds a thing.\n\n[AFK run]"
+                        "body": f"Closes #7\n\n{RENDERED_PR_BODY}\n\n[AFK run]"
                         "(https://github.com/owner/repo/actions/runs/100)\n",
                     },
                     {"type": "MarkPullRequestReady", "branch": "afk/issue-7-100"},
