@@ -1,0 +1,73 @@
+name: Tests
+
+on:
+  workflow_call:
+    inputs:
+      cpp-car-image:
+        description: The C++ devcontainer image, referenced by digest
+        required: true
+        type: string
+      infrastructure-image:
+        description: The infrastructure devcontainer image, referenced by digest
+        required: true
+        type: string
+      js-web-image:
+        description: The JavaScript devcontainer image, referenced by digest
+        required: true
+        type: string
+      python-controller-image:
+        description: The Python devcontainer image, referenced by digest
+        required: true
+        type: string
+    secrets:
+      CODECOV_TOKEN:
+        required: true
+
+jobs:
+  cpp-car-tests:
+    permissions:
+      contents: read
+
+    uses: $/.github/workflows/cpp-car-tests.yml
+    with:
+      image: ${{ inputs.cpp-car-image }}
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  infrastructure-tests:
+    permissions:
+      contents: read
+
+    uses: $/.github/workflows/infrastructure-tests.yml
+    with:
+      image: ${{ inputs.infrastructure-image }}
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  js-web-tests:
+    permissions:
+      contents: read
+
+    uses: $/.github/workflows/js-web-tests.yml
+    with:
+      image: ${{ inputs.js-web-image }}
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  observability-tests:
+    permissions:
+      contents: read
+
+    uses: $/.github/workflows/observability-tests.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  python-controller-tests:
+    permissions:
+      contents: read
+
+    uses: $/.github/workflows/python-controller-tests.yml
+    with:
+      image: ${{ inputs.python-controller-image }}
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}

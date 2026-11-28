@@ -8,28 +8,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  publish:
+  images:
     permissions:
       contents: read
       packages: write
 
-    uses: $/.github/workflows/publish.yml
+    uses: $/.github/workflows/devcontainer-images.yml
     with:
-      dry-run: true
+      write-cache: false
+
+  docker:
+    permissions:
+      contents: read
+      packages: write
+
+    uses: $/.github/workflows/docker.yml
+    with:
+      push: false
+
+  tests:
+    needs: images
+    permissions:
+      contents: read
+
+    uses: $/.github/workflows/tests.yml
+    with:
+      cpp-car-image: ${{ needs.images.outputs.cpp-car-image }}
+      infrastructure-image: ${{ needs.images.outputs.infrastructure-image }}
+      js-web-image: ${{ needs.images.outputs.js-web-image }}
+      python-controller-image: ${{ needs.images.outputs.python-controller-image }}
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   cpp-car-checks:
-    needs: publish
+    needs: images
     permissions:
       contents: read
 
     uses: $/.github/workflows/cpp-car-checks.yml
     with:
-      image: ${{ needs.publish.outputs.cpp-car-image }}
+      image: ${{ needs.images.outputs.cpp-car-image }}
 
   infrastructure-checks:
-    needs: publish
+    needs: images
     permissions:
       actions: write
       checks: read
@@ -39,19 +60,19 @@ jobs:
 
     uses: $/.github/workflows/infrastructure-checks.yml
     with:
-      image: ${{ needs.publish.outputs.infrastructure-image }}
+      image: ${{ needs.images.outputs.infrastructure-image }}
     secrets:
       AFK_APP_PRIVATE_KEY: ${{ secrets.AFK_APP_PRIVATE_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
   js-web-checks:
-    needs: publish
+    needs: images
     permissions:
       contents: read
 
     uses: $/.github/workflows/js-web-checks.yml
     with:
-      image: ${{ needs.publish.outputs.js-web-image }}
+      image: ${{ needs.images.outputs.js-web-image }}
 
   observability-checks:
     permissions:
@@ -60,17 +81,19 @@ jobs:
     uses: $/.github/workflows/observability-checks.yml
 
   python-controller-checks:
-    needs: publish
+    needs: images
     permissions:
       contents: read
 
     uses: $/.github/workflows/python-controller-checks.yml
     with:
-      image: ${{ needs.publish.outputs.python-controller-image }}
+      image: ${{ needs.images.outputs.python-controller-image }}
 
   ci-status:
     needs:
-      - publish
+      - images
+      - docker
+      - tests
       - cpp-car-checks
       - infrastructure-checks
       - js-web-checks
