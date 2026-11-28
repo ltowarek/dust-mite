@@ -191,7 +191,6 @@ jobs:
           agent-output: ${{ steps.agent.outputs.structured_output }}
           execution-file: ${{ steps.agent.outputs.execution_file }}
 
-  # A fresh runner that the agent never ran on, so that the agent cannot change what runs with the write token.
   publish:
     needs: [check, implement]
     runs-on: ubuntu-latest
@@ -218,7 +217,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # Before the write token is minted, so that refused commits never meet it.
       - name: Take in the agent's commits and output
         id: receive
         uses: $/.github/actions/afk-receive

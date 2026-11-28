@@ -190,7 +190,6 @@ jobs:
           execution-file: ${{ steps.agent.outputs.execution_file }}
           merge: ${{ steps.merge.outputs.merge }}
 
-  # A fresh runner that the agent never ran on, so that the agent cannot change what runs with the write token.
   publish:
     needs: [check, update-branch]
     runs-on: ubuntu-latest
@@ -213,7 +212,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # Before the write token is minted, so that refused commits never meet it.
       - name: Take in the merge and the agent's output
         id: receive
         uses: $/.github/actions/afk-receive
