@@ -181,7 +181,7 @@ jobs:
           claude_args: >-
             --model ${{ inputs.model || 'claude-opus-5-5' }} --effort ${{ inputs.effort || 'medium' }}
             --allowedTools Bash,Read,Edit,Write,Glob,Grep,Task,TodoWrite
-            --json-schema '${{ steps.schema.outputs.json }}'
+            --json-schema ${{ steps.schema.outputs.json }}
 
       # Also after a failed agent, so that publish sets the agent's error for finish.
       - name: Mint the App's write token for the push, the comment and the label
