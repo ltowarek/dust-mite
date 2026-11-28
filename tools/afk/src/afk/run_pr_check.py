@@ -2,12 +2,14 @@
 
 import json
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from typing import Any
 
+from afk import pr_target
 from afk.effects import EditLabels
-from afk.github import PullRequest, Token, read_graphql, run_gh
+from afk.github import Token, read_graphql, run_gh
 from afk.labels import Label
+from afk.pr_target import Target
 from afk.runner import Runner
 from afk.writer import Writer
 
@@ -30,17 +32,6 @@ query($owner: String!, $repo: String!, $number: Int!) {
 
 
 @dataclass(frozen=True)
-class State:
-    """What the shell read about the pull request."""
-
-    pull_request: PullRequest
-    url: str
-    open: bool
-    auto_merge: bool
-    fork: bool
-
-
-@dataclass(frozen=True)
 class Conversation:
     """The PR's unresolved conversation that the agent acts on."""
 
@@ -56,21 +47,6 @@ def _login(author: Mapping[str, Any] | None) -> str | None:
 
 def _message(comment: Mapping[str, Any]) -> dict[str, Any]:
     return {"author": _login(comment["author"]), "body": comment["body"]}
-
-
-def pull_request_state(view: Mapping[str, Any]) -> State:
-    """Return the pull request's state from `gh pr view`."""
-    return State(
-        pull_request=PullRequest(
-            number=view["number"],
-            branch=view["headRefName"],
-            head_sha=view["headRefOid"],
-        ),
-        url=view["url"],
-        open=view["state"] == "OPEN",
-        auto_merge=view["autoMergeRequest"] is not None,
-        fork=view["isCrossRepository"],
-    )
 
 
 def _thread(comments: list[dict[str, Any]]) -> dict[str, Any]:
@@ -103,76 +79,38 @@ def conversation(view: Mapping[str, Any], threads: Mapping[str, Any]) -> Convers
     )
 
 
-@dataclass(frozen=True)
-class CheckResult:
-    """Whether an AFK run on a PR is refused, or what it works on."""
-
-    refusal: str | None = None
-    url: str | None = None
-    pull_request: PullRequest | None = None
-    conversation: Conversation | None = None
-
-
-def outputs(result: CheckResult) -> dict[str, str]:
-    """Return the check job's step outputs; an unset field sets none."""
-    conversation = result.conversation
-    pr = result.pull_request
-    values = {
-        "refusal": result.refusal,
-        "url": result.url,
-        "branch": None if pr is None else pr.branch,
-        "head-sha": None if pr is None else pr.head_sha,
-        "conversation": None
-        if conversation is None
-        else json.dumps(asdict(conversation)),
-    }
-    return {name: value for name, value in values.items() if value is not None}
-
-
-def check(state: State, conversation: Conversation, head_sha: str) -> CheckResult:
-    """Decide whether the run goes ahead; it works on `head_sha`, or the PR's head."""
-    if not state.open:
-        return CheckResult(refusal="Refused to run: this PR is not open.")
-    if state.auto_merge:
-        return CheckResult(
-            refusal="Refused to run: this PR has auto-merge on, so an AFK push would "
-            "merge without review. Turn auto-merge off and send the command again."
-        )
-    if state.fork:
-        return CheckResult(
-            refusal="Refused to run: this PR's branch is in a fork, and an AFK run "
-            "never runs a fork's code with the repository's secrets."
-        )
+def check(decision: Target | str, conversation: Conversation) -> Target | str:
+    """Pass on the PR's refusal, or refuse a PR with nothing to act on."""
+    if isinstance(decision, str):
+        return decision
     if not any(asdict(conversation).values()):
-        return CheckResult(
-            refusal="Refused to run: this PR has no unresolved review threads, "
+        return (
+            "Refused to run: this PR has no unresolved review threads, "
             "review summaries or top-level comments to act on."
         )
-    return CheckResult(
-        url=state.url,
-        pull_request=replace(
-            state.pull_request, head_sha=head_sha or state.pull_request.head_sha
-        ),
-        conversation=conversation,
-    )
+    return decision
+
+
+def outputs(decision: Target | str, conversation: Conversation) -> dict[str, str]:
+    """Return the check job's step outputs, with a go-ahead's conversation as JSON."""
+    values = pr_target.outputs(decision)
+    if isinstance(decision, Target):
+        values["conversation"] = json.dumps(asdict(conversation))
+    return values
 
 
 def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
     """Mark the PR in progress, then decide whether its AFK run goes ahead."""
     number = env["AFK_PR"]
     writer.write(EditLabels(number=int(number), add=(Label.IN_PROGRESS,)))
-    view_fields = (
-        "number,state,url,isCrossRepository,autoMergeRequest,headRefName,headRefOid,"
-        "comments,reviews"
-    )
+    view_fields = ",".join((*pr_target.VIEW_FIELDS, "comments", "reviews"))
     view = json.loads(
         run_gh(gh, env, Token.WORKFLOW, ["pr", "view", number, "--json", view_fields])
     )
     threads = read_graphql(gh, env, _REVIEW_THREADS_QUERY, number)
-    result = check(
-        pull_request_state(view),
-        conversation(view, threads),
-        env.get("AFK_HEAD_SHA", ""),
+    pr_conversation = conversation(view, threads)
+    decision = check(
+        pr_target.check(view, env.get("AFK_HEAD_SHA", "")), pr_conversation
     )
-    for name, value in outputs(result).items():
+    for name, value in outputs(decision, pr_conversation).items():
         writer.set_output(name, value)

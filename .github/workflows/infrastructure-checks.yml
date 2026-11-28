@@ -472,7 +472,7 @@ jobs:
           # #391 is merged.
           - case: refuses a PR that is not open
             number: 391
-            assertion: '.refusal == "Refused to run: this PR is not open."'
+            assertion: '.refusal == "Refused to run: this PR is merged."'
           # The canary PR is an open draft from this repository with auto-merge off and one unresolved review thread.
           - case: reads the canary PR's unresolved conversation
             number: ${{ vars.AFK_CANARY_PR }}
