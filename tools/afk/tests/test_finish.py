@@ -191,15 +191,6 @@ class TestPlan:
             Unreact(comment_id=555, reaction_id=31),
         ]
 
-    def test_keeps_the_app_s_eyes_on_a_queued_spec(self) -> None:
-        effects = plan(
-            replace(RUN, comment_id=555, eyes=31),
-            needs(check={"spec": "true", "queue": "true"}, implement_result="skipped"),
-            None,
-        )
-
-        assert not any(isinstance(effect, Unreact) for effect in effects)
-
     def test_does_not_react_without_an_afk_command(self) -> None:
         effects = plan(RUN, needs(implement=DONE), None)
 
@@ -515,7 +506,7 @@ class TestPlan:
     def test_queues_the_spec_with_the_afk_command_in_a_marker(self) -> None:
         queued = needs(check={"queue": "true"}, implement_result="skipped")
 
-        assert plan(replace(RUN, comment_id=555), queued, None) == [
+        assert plan(replace(RUN, comment_id=555, eyes=31), queued, None) == [
             EditLabels(number=12, add=("afk:queued",)),
             Comment(
                 number=12,
@@ -541,7 +532,9 @@ class TestPlan:
     ) -> None:
         continued = needs(check={**SPEC_RUN, "last-run": "false"}, implement=DONE)
 
-        assert plan(replace(RUN, comment_id=comment_id), continued, None) == [
+        run = replace(RUN, comment_id=comment_id, eyes=31)
+
+        assert plan(run, continued, None) == [
             CloseIssue(number=14, comment="Implemented in abc123"),
             UNBLOCK,
             DispatchWorkflow(workflow="afk-run.yml", inputs=inputs),
