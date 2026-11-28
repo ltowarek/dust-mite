@@ -5,14 +5,17 @@ inputs:
   number:
     description: The ticket or spec
     required: true
-  app-token:
-    description: The AFK App's token with Issues write, for the in-progress label
+  client-id:
+    description: The AFK App's Client ID
+    required: true
+  private-key:
+    description: The AFK App's private key, from which the action mints a token with Issues write for the in-progress label
     required: true
   workflow-token:
     description: A token with Issues read and Pull requests read for the reads
     required: true
   dry-run:
-    description: Report the writes in the effects output instead of making them
+    description: Report the writes in the effects output instead of making them, with a read-only token
     required: false
     default: "false"
 
@@ -55,13 +58,21 @@ runs:
       id: afk
       uses: $/.github/actions/setup-afk
 
+    - name: Mint the App's token for the label, read-only in a dry run
+      id: app-token
+      uses: actions/create-github-app-token@v3.3.0
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        permission-issues: ${{ inputs.dry-run == 'false' && 'write' || 'read' }}
+
     - name: Mark the ticket in progress, and decide whether its run goes ahead
       id: check
       shell: bash
       env:
         AFK_PYTHON: ${{ steps.afk.outputs.python }}
         AFK_TICKET: ${{ inputs.number }}
-        AFK_APP_TOKEN: ${{ inputs.app-token }}
+        AFK_APP_TOKEN: ${{ steps.app-token.outputs.token }}
         AFK_WORKFLOW_TOKEN: ${{ inputs.workflow-token }}
         AFK_DRY_RUN: ${{ inputs.dry-run }}
         GH_REPO: ${{ github.repository }}

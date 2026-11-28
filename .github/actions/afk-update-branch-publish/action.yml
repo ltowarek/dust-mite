@@ -21,11 +21,14 @@ inputs:
     description: The agent's structured output, from the afk-receive action; set only after conflicts
     required: false
     default: ""
-  app-token:
-    description: The AFK App's token with Contents, Issues and Pull requests write, for the push, the comment and the label
+  client-id:
+    description: The AFK App's Client ID
+    required: true
+  private-key:
+    description: The AFK App's private key, from which the action mints a token with Contents, Issues and Pull requests write for the push, the comment and the label
     required: true
   dry-run:
-    description: Report the writes in the effects output instead of making them
+    description: Report the writes in the effects output instead of making them, with a read-only token
     required: false
     default: "false"
 
@@ -41,6 +44,16 @@ runs:
       id: afk
       uses: $/.github/actions/setup-afk
 
+    - name: Mint the App's token for the push, the comment and the label, read-only in a dry run
+      id: app-token
+      uses: actions/create-github-app-token@v3.3.0
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        permission-contents: ${{ inputs.dry-run == 'false' && 'write' || 'read' }}
+        permission-issues: ${{ inputs.dry-run == 'false' && 'write' || 'read' }}
+        permission-pull-requests: ${{ inputs.dry-run == 'false' && 'write' || 'read' }}
+
     - name: Push the merge and comment it
       id: publish
       shell: bash
@@ -52,7 +65,7 @@ runs:
         AFK_MAIN_SHA: ${{ inputs.main-sha }}
         AFK_MERGE: ${{ inputs.merge }}
         AFK_AGENT_OUTPUT: ${{ inputs.agent-output }}
-        AFK_APP_TOKEN: ${{ inputs.app-token }}
+        AFK_APP_TOKEN: ${{ steps.app-token.outputs.token }}
         AFK_DRY_RUN: ${{ inputs.dry-run }}
         GH_REPO: ${{ github.repository }}
       run: |

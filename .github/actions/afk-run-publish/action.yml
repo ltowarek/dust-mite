@@ -18,11 +18,14 @@ inputs:
     description: The agent's structured output, from the afk-receive action
     required: false
     default: ""
-  app-token:
-    description: The AFK App's token with Contents, Issues and Pull requests write, for the reads, the push, the PR, labels and comments
+  client-id:
+    description: The AFK App's Client ID
+    required: true
+  private-key:
+    description: The AFK App's private key, from which the action mints a token with Contents, Issues and Pull requests write for the reads, the push, the PR, labels and comments
     required: true
   dry-run:
-    description: Report the writes in the effects output instead of making them
+    description: Report the writes in the effects output instead of making them, with a read-only token
     required: false
     default: "false"
 
@@ -50,6 +53,16 @@ runs:
       id: afk
       uses: $/.github/actions/setup-afk
 
+    - name: Mint the App's token for the push, PR, labels and comments, read-only in a dry run
+      id: app-token
+      uses: actions/create-github-app-token@v3.3.0
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        permission-contents: ${{ inputs.dry-run == 'false' && 'write' || 'read' }}
+        permission-issues: ${{ inputs.dry-run == 'false' && 'write' || 'read' }}
+        permission-pull-requests: ${{ inputs.dry-run == 'false' && 'write' || 'read' }}
+
     - name: Publish the agent's work, or hand the ticket on
       id: publish
       shell: bash
@@ -60,7 +73,7 @@ runs:
         AFK_BRANCH: ${{ inputs.branch }}
         AFK_LAST_RUN: ${{ inputs.last-run }}
         AFK_AGENT_OUTPUT: ${{ inputs.agent-output }}
-        AFK_APP_TOKEN: ${{ inputs.app-token }}
+        AFK_APP_TOKEN: ${{ steps.app-token.outputs.token }}
         AFK_DRY_RUN: ${{ inputs.dry-run }}
         GH_REPO: ${{ github.repository }}
       run: |
