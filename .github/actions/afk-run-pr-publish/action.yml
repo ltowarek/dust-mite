@@ -1,5 +1,5 @@
 name: AFK run PR publish
-description: Push the AFK PR run's commits that the afk-receive action took in to the PR's branch, and post the agent's replies and comments
+description: Push the commits that the afk-receive action took in from an AFK run on a PR to the PR's branch, and post the agent's replies and comments
 
 inputs:
   number:

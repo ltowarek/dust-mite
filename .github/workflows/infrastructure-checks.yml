@@ -646,7 +646,7 @@ jobs:
             workflow: afk-run
             changed-file: .github/afk-canary.md
             assertion: '.hand_over == "success" and .receive == "failure"'
-          - case: refuses a PR run's commit that changes tools/
+          - case: refuses a commit of an AFK run on a PR that changes tools/
             workflow: afk-run-pr
             changed-file: tools/afk-canary.md
             assertion: '.hand_over == "success" and .receive == "failure"'

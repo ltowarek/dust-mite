@@ -295,7 +295,7 @@ def plan(run: Run, needs: Needs, step: FailedStep | None) -> list[Effect]:
         return [*effects, *_queue(run), *_release(run)]
     if needs.spec and needs.sha and not needs.last_run:
         return [*effects, *_dispatch_next_run(run)]
-    # A PR run has no outcome: its work is done when its publish job succeeds.
+    # An AFK run on a PR has no outcome: its work is done when its publish job succeeds.
     outcome = "done" if run.on_pr else needs.outcome
     done = not needs.refusal and needs.implemented and outcome == "done"
     reaction = Reaction.ROCKET if done else Reaction.CONFUSED
