@@ -1163,22 +1163,18 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
 
 - [ci.yml](.github/workflows/ci.yml)
   - The `CI` entry workflow; triggers on pull requests only, including drafts
-  - Calls [devcontainer-images.yml](.github/workflows/devcontainer-images.yml) in the `images` job without writing the layer caches, then [tests.yml](.github/workflows/tests.yml) in the `tests` job and each area's checks workflow below in parallel, each with the images from the `images` job's outputs
-  - Calls [docker.yml](.github/workflows/docker.yml) in the `docker` job without publishing, in parallel with the image builds
-  - Names each checks call after its file, so that the jobs appear as, for example, `cpp-car-checks / build`, and the tests as, for example, `tests / cpp-car-tests / qemu`
-  - Grants each call only the `GITHUB_TOKEN` permissions its jobs use
-  - Aggregates every call in the `ci-status` job, which fails when one fails, is cancelled, or is skipped; the `main` ruleset requires this check
+  - Builds each area's devcontainer image once through [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), in a job named `<area>-image`, without writing the layer cache
+  - Calls each area's checks and tests workflows below, in jobs named after the file, so that the jobs appear as, for example, `cpp-car-checks / build`; each needs only its own area's image, so an area's checks and tests start together as soon as that image is built
+  - Calls [docker.yml](.github/workflows/docker.yml) without publishing, in parallel with the image builds
+  - Grants each call only the `GITHUB_TOKEN` permissions its jobs use, and passes `CODECOV_TOKEN` only to the tests workflows
+  - Aggregates every job in the `ci-status` job, which fails when one fails, is cancelled, or is skipped; the `main` ruleset requires this check
   - Cancels a pull request's previous run when a new commit is pushed to it, so the outdated commit shows a failed `ci-status`
 - [publish.yml](.github/workflows/publish.yml)
   - The `Publish` entry workflow; triggers on pushes to `main`
-  - Runs no checks; [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) records why this is safe
-  - Calls the same three workflows as `ci.yml`: [devcontainer-images.yml](.github/workflows/devcontainer-images.yml) writing the layer caches, [tests.yml](.github/workflows/tests.yml) with its images, and [docker.yml](.github/workflows/docker.yml) publishing the production images; every pull request therefore runs all of `Publish`'s work except the two writes
+  - Runs no checks; [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) records why this is safe, and why `ci.yml` does not call `Publish`
+  - Calls the same image builds, tests workflows and [docker.yml](.github/workflows/docker.yml) as `ci.yml`, with the layer cache writes and the production image publish on; every pull request therefore runs all of `Publish`'s reusable workflows, with both writes off
   - Queues its runs in a concurrency group of the workflow name and the ref without cancelling the run in progress, so that two quick merges publish in order
-- [devcontainer-images.yml](.github/workflows/devcontainer-images.yml)
-  - Builds each area's devcontainer image once through [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), in a job named `<area>-image`, and outputs it by digest as `<area>-image`; the `write-cache` input says whether to write the layer caches
-- [tests.yml](.github/workflows/tests.yml)
-  - Calls every area's tests workflow with that area's image from its `<area>-image` input, and passes `CODECOV_TOKEN` to each
-- Areas, each split into a checks workflow, which `ci.yml` calls, and a tests workflow, which [tests.yml](.github/workflows/tests.yml) calls; both build no image themselves, and those whose jobs run in a container take the area's devcontainer image as the `image` input:
+- Areas, each split into a checks workflow, which `ci.yml` calls, and a tests workflow, which both entry workflows call; both build no image themselves, and those whose jobs run in a container take the area's devcontainer image as the `image` input:
   - A tests workflow holds every job that runs tests, and each of its jobs uploads coverage, test results, or both to Codecov; a checks workflow holds the static checks and the build-only jobs. A new job therefore goes in the tests workflow when it runs tests, so that a push to `main` runs it, and otherwise in the checks workflow
   - [python-controller-checks.yml](.github/workflows/python-controller-checks.yml) and [python-controller-tests.yml](.github/workflows/python-controller-tests.yml)
     - Run the controller's lint, format check, type checks and requirements checks in the `lint` job, and its tests in the `tests` job, in the Python devcontainer image from [.devcontainer/python/Dockerfile](.devcontainer/python/Dockerfile)

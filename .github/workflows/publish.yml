@@ -10,13 +10,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  images:
+  cpp-car-image:
     permissions:
       contents: read
       packages: write
 
-    uses: $/.github/workflows/devcontainer-images.yml
+    uses: $/.github/workflows/devcontainer-image.yml
     with:
+      file: ./.devcontainer/cpp/Dockerfile
+      image: ghcr.io/ltowarek/dust-mite-cpp-devcontainer
+      write-cache: true
+
+  infrastructure-image:
+    permissions:
+      contents: read
+      packages: write
+
+    uses: $/.github/workflows/devcontainer-image.yml
+    with:
+      file: ./.devcontainer/infrastructure/Dockerfile
+      image: ghcr.io/ltowarek/dust-mite-infrastructure-devcontainer
+      write-cache: true
+
+  js-web-image:
+    permissions:
+      contents: read
+      packages: write
+
+    uses: $/.github/workflows/devcontainer-image.yml
+    with:
+      file: ./.devcontainer/js/Dockerfile
+      image: ghcr.io/ltowarek/dust-mite-js-devcontainer
+      write-cache: true
+
+  python-controller-image:
+    permissions:
+      contents: read
+      packages: write
+
+    uses: $/.github/workflows/devcontainer-image.yml
+    with:
+      file: ./.devcontainer/python/Dockerfile
+      image: ghcr.io/ltowarek/dust-mite-python-devcontainer
       write-cache: true
 
   docker:
@@ -28,16 +63,54 @@ jobs:
     with:
       push: true
 
-  tests:
-    needs: images
+  cpp-car-tests:
+    needs: cpp-car-image
     permissions:
       contents: read
 
-    uses: $/.github/workflows/tests.yml
+    uses: $/.github/workflows/cpp-car-tests.yml
     with:
-      cpp-car-image: ${{ needs.images.outputs.cpp-car-image }}
-      infrastructure-image: ${{ needs.images.outputs.infrastructure-image }}
-      js-web-image: ${{ needs.images.outputs.js-web-image }}
-      python-controller-image: ${{ needs.images.outputs.python-controller-image }}
+      image: ${{ needs.cpp-car-image.outputs.image }}
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  infrastructure-tests:
+    needs: infrastructure-image
+    permissions:
+      contents: read
+
+    uses: $/.github/workflows/infrastructure-tests.yml
+    with:
+      image: ${{ needs.infrastructure-image.outputs.image }}
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  js-web-tests:
+    needs: js-web-image
+    permissions:
+      contents: read
+
+    uses: $/.github/workflows/js-web-tests.yml
+    with:
+      image: ${{ needs.js-web-image.outputs.image }}
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  observability-tests:
+    permissions:
+      contents: read
+
+    uses: $/.github/workflows/observability-tests.yml
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  python-controller-tests:
+    needs: python-controller-image
+    permissions:
+      contents: read
+
+    uses: $/.github/workflows/python-controller-tests.yml
+    with:
+      image: ${{ needs.python-controller-image.outputs.image }}
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
