@@ -24,7 +24,7 @@ from tests.test_doubles import GhSpy, GitSpy, read_outputs
 STATE = State(
     pull_request=PullRequest(number=9, branch="feature", head_sha="head123"),
     url="https://github.com/owner/repo/pull/9",
-    open=True,
+    state="OPEN",
     auto_merge=False,
     fork=False,
 )
@@ -38,10 +38,16 @@ class TestCheck:
         ("state", "conversation", "refusal"),
         [
             pytest.param(
-                replace(STATE, open=False),
+                replace(STATE, state="MERGED"),
                 CONVERSATION,
-                "Refused to run: this PR is not open.",
-                id="refuses a PR that is not open",
+                "Refused to run: this PR is merged.",
+                id="refuses a merged PR",
+            ),
+            pytest.param(
+                replace(STATE, state="CLOSED"),
+                CONVERSATION,
+                "Refused to run: this PR is closed.",
+                id="refuses a closed PR",
             ),
             pytest.param(
                 replace(STATE, auto_merge=True),
@@ -148,7 +154,7 @@ class TestPullRequestState:
             ),
             pytest.param(
                 make_view(state="MERGED", isCrossRepository=True),
-                replace(STATE, open=False, fork=True),
+                replace(STATE, state="MERGED", fork=True),
                 id="reads a merged PR from a fork",
             ),
             pytest.param(

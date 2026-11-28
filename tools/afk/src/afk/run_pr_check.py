@@ -31,11 +31,11 @@ query($owner: String!, $repo: String!, $number: Int!) {
 
 @dataclass(frozen=True)
 class State:
-    """What the shell read about the pull request."""
+    """What the shell read about the pull request, with its state as `gh` names it."""
 
     pull_request: PullRequest
     url: str
-    open: bool
+    state: str
     auto_merge: bool
     fork: bool
 
@@ -67,7 +67,7 @@ def pull_request_state(view: Mapping[str, Any]) -> State:
             head_sha=view["headRefOid"],
         ),
         url=view["url"],
-        open=view["state"] == "OPEN",
+        state=view["state"],
         auto_merge=view["autoMergeRequest"] is not None,
         fork=view["isCrossRepository"],
     )
@@ -131,8 +131,8 @@ def outputs(result: CheckResult) -> dict[str, str]:
 
 def check(state: State, conversation: Conversation, head_sha: str) -> CheckResult:
     """Decide whether the run goes ahead; it works on `head_sha`, or the PR's head."""
-    if not state.open:
-        return CheckResult(refusal="Refused to run: this PR is not open.")
+    if state.state != "OPEN":
+        return CheckResult(refusal=f"Refused to run: this PR is {state.state.lower()}.")
     if state.auto_merge:
         return CheckResult(
             refusal="Refused to run: this PR has auto-merge on, so an AFK push would "
