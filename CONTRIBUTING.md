@@ -1442,7 +1442,7 @@ Enabling auto-merge on a pull request approves whatever the pull request holds w
 
 When `main` moves, a pull request that is behind `main` cannot merge until its branch is updated. Press "Update branch" on each such pull request; auto-merge then merges it once its checks pass on the new head.
 
-This setup assumes that auto-merge honours the Repository admin exemption, which has been observed for manual merges only. A maintainer pull request that stays in `REVIEW_REQUIRED` with auto-merge on and every check green shows that the assumption is wrong. The fallback is to remove the exemption and add a workflow that approves the maintainer's pull requests as `github-actions[bot]`, as [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) does for Dependabot pull requests.
+Auto-merge honours the Repository admin exemption: [#416](https://github.com/ltowarek/dust-mite/pull/416) merged by auto-merge with no reviews, while its review decision was still `REVIEW_REQUIRED`. GitHub records the maintainer as the merger, because the maintainer enabled auto-merge. The maintainer's pull requests therefore need no approval workflow.
 
 ### Production images
 
