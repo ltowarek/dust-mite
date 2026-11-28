@@ -5,7 +5,6 @@ import re
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from enum import StrEnum
 from typing import Any
 
 from afk.agent import already_covered
@@ -24,32 +23,13 @@ from afk.effects import (
 from afk.github import Token, read_own_reaction, run_gh
 from afk.labels import Label
 from afk.runner import Runner
+from afk.workflow import Workflow
 from afk.writer import Writer
 
 _STOPPED = {"failure", "cancelled"}
 _STEP_SEPARATOR = " \N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK} "
 # The runner adds it to every failed step, so it names no cause.
 _EXIT_CODE = re.compile(r"Process completed with exit code \d+\.")
-
-
-class Workflow(StrEnum):
-    """The AFK run workflows that the finish phase ends."""
-
-    AFK_RUN = "afk-run"
-    AFK_RUN_PR = "afk-run-pr"
-    AFK_UPDATE_BRANCH = "afk-update-branch"
-
-    @property
-    def agent_job(self) -> str:
-        """The id of the job that runs the agent; the `publish` job publishes."""
-        return "update-branch" if self == Workflow.AFK_UPDATE_BRANCH else "implement"
-
-    @property
-    def command(self) -> str:
-        """The AFK command that retries the run."""
-        if self == Workflow.AFK_UPDATE_BRANCH:
-            return "/afk update-branch"
-        return "/afk implement"
 
 
 @dataclass(frozen=True)

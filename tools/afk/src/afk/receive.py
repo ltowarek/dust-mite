@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import assert_never
 
 from afk.agent import refuse_protected_changes, refuse_protected_merge
-from afk.finish import Workflow
 from afk.git import contains, head_contains, read_head, run_git
 from afk.runner import Runner
+from afk.workflow import Workflow
 from afk.writer import Writer
 
 

@@ -26,12 +26,12 @@ from afk.finish import (
     FailedStep,
     Needs,
     Run,
-    Workflow,
     failed_step,
     job_errors,
     plan,
     plan_failure,
 )
+from afk.workflow import Workflow
 from afk.writer import Writer
 from tests.test_doubles import GhCall, GhSpy, GitSpy, read_outputs
 
