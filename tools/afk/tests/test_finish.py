@@ -191,11 +191,6 @@ class TestPlan:
             Unreact(comment_id=555, reaction_id=31),
         ]
 
-    def test_does_not_react_without_an_afk_command(self) -> None:
-        effects = plan(RUN, needs(implement=DONE), None)
-
-        assert not any(isinstance(effect, React) for effect in effects)
-
     @pytest.mark.parametrize(
         ("check", "worked"),
         [
@@ -310,9 +305,7 @@ class TestPlan:
         ],
     )
     def test_comments_nothing_on_a_pr(self, implement: dict[str, str]) -> None:
-        effects = plan(RUN, needs(implement=implement), None)
-
-        assert not any(isinstance(e, CommentPullRequest) for e in effects)
+        assert plan(RUN, needs(implement=implement), None) == [UNBLOCK, RELEASE]
 
     def test_closes_the_spec_s_child_ticket_with_the_pushed_commit(self) -> None:
         finished = needs(check={**SPEC_RUN, "last-run": "true"}, implement=DONE)
