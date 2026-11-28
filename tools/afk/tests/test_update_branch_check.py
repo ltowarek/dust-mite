@@ -8,7 +8,13 @@ import pytest
 
 from afk import update_branch_check
 from afk.github import PullRequest
-from afk.update_branch_check import CheckResult, State, check, outputs
+from afk.update_branch_check import (
+    CheckResult,
+    State,
+    check,
+    outputs,
+    pull_request_state,
+)
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
@@ -17,6 +23,7 @@ STATE = State(
     pull_request=PR,
     url="https://github.com/owner/repo/pull/9",
     state="OPEN",
+    auto_merge=False,
     fork=False,
 )
 
@@ -40,6 +47,12 @@ class TestCheck:
                 replace(STATE, state="CLOSED"),
                 "Refused to run: this PR is closed.",
                 id="refuses a closed PR",
+            ),
+            pytest.param(
+                replace(STATE, auto_merge=True, fork=True),
+                "Refused to run: this PR has auto-merge on, so an AFK push would "
+                "merge without review. Turn auto-merge off and send the command again.",
+                id="refuses a PR that has auto-merge on, before its other checks",
             ),
             pytest.param(
                 replace(STATE, fork=True),
@@ -92,6 +105,26 @@ class TestOutputs:
         assert outputs(result) == expected
 
 
+class TestPullRequestState:
+    @pytest.mark.parametrize(
+        ("auto_merge_request", "expected"),
+        [
+            pytest.param(None, STATE, id="reads a PR that has auto-merge off"),
+            pytest.param(
+                {"enabledAt": "2026-11-28T00:00:00Z"},
+                replace(STATE, auto_merge=True),
+                id="reads a PR that has auto-merge on",
+            ),
+        ],
+    )
+    def test_reads_the_pr_from_gh_pr_view(
+        self, auto_merge_request: dict[str, str] | None, expected: State
+    ) -> None:
+        view = {**VIEW, "autoMergeRequest": auto_merge_request}
+
+        assert pull_request_state(view) == expected
+
+
 ENV = {
     "AFK_PR": "9",
     "AFK_HEAD_SHA": "",
@@ -104,6 +137,7 @@ VIEW = {
     "state": "OPEN",
     "url": "https://github.com/owner/repo/pull/9",
     "isCrossRepository": False,
+    "autoMergeRequest": None,
     "headRefName": "feature",
     "headRefOid": "head123",
 }
@@ -111,7 +145,13 @@ PR_READS: dict[tuple[str, ...], str] = {
     ("api", "repos/owner/repo/issues/9"): json.dumps(
         {"number": 9, "pull_request": {"url": "https://api.github.com/x"}}
     ),
-    ("pr", "view"): json.dumps(VIEW),
+    (
+        "pr",
+        "view",
+        "9",
+        "--json",
+        "number,state,url,isCrossRepository,autoMergeRequest,headRefName,headRefOid",
+    ): json.dumps(VIEW),
 }
 
 

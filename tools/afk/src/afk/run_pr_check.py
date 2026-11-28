@@ -36,6 +36,7 @@ class State:
     pull_request: PullRequest
     url: str
     open: bool
+    auto_merge: bool
     fork: bool
 
 
@@ -67,6 +68,7 @@ def pull_request_state(view: Mapping[str, Any]) -> State:
         ),
         url=view["url"],
         open=view["state"] == "OPEN",
+        auto_merge=view["autoMergeRequest"] is not None,
         fork=view["isCrossRepository"],
     )
 
@@ -131,6 +133,11 @@ def check(state: State, conversation: Conversation, head_sha: str) -> CheckResul
     """Decide whether the run goes ahead; it works on `head_sha`, or the PR's head."""
     if not state.open:
         return CheckResult(refusal="Refused to run: this PR is not open.")
+    if state.auto_merge:
+        return CheckResult(
+            refusal="Refused to run: this PR has auto-merge on, so an AFK push would "
+            "merge without review. Turn auto-merge off and send the command again."
+        )
     if state.fork:
         return CheckResult(
             refusal="Refused to run: this PR's branch is in a fork, and an AFK run "
@@ -155,7 +162,8 @@ def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
     number = env["AFK_PR"]
     writer.write(EditLabels(number=int(number), add=(Label.IN_PROGRESS,)))
     view_fields = (
-        "number,state,url,isCrossRepository,headRefName,headRefOid,comments,reviews"
+        "number,state,url,isCrossRepository,autoMergeRequest,headRefName,headRefOid,"
+        "comments,reviews"
     )
     view = json.loads(
         run_gh(gh, env, Token.WORKFLOW, ["pr", "view", number, "--json", view_fields])
