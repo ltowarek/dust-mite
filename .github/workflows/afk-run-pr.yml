@@ -222,7 +222,7 @@ jobs:
           claude_args: >-
             --model ${{ inputs.model }} --effort ${{ inputs.effort }}
             --allowedTools Bash,Read,Edit,Write,Glob,Grep,Task,TodoWrite
-            --json-schema '${{ steps.schema.outputs.json }}'
+            --json-schema ${{ steps.schema.outputs.json }}
 
       - name: Mint the App's write token for the push, comments and the label
         id: write-token
