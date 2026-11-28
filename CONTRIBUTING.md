@@ -1305,6 +1305,16 @@ The AFK loop's decisions live in the `afk` package in [tools/afk/](tools/afk/), 
 
 Every action that writes takes a `dry-run` input. In a dry run, the action reports each write as JSON in its `effects` output, for example `[{"type": "Comment", "number": 7, "body": "…"}]`, and calls neither `gh` nor `git` for it. Every read, token mint and output stays real.
 
+#### AFK unit tests
+
+The tests in [tools/afk/tests/](tools/afk/tests/) check a phase's writes as effects:
+
+- A test of a function that plans effects compares the whole list it returns with `==`. It never checks only that one effect is present or absent, for example with `not any(isinstance(effect, React) for effect in effects)`, because such a check passes when the plan holds an unexpected write.
+- A test of a phase's `run` uses the `GhSpy` and `GitSpy` doubles from [tools/afk/tests/test_doubles.py](tools/afk/tests/test_doubles.py) and runs the phase as a dry run. It checks the reads, and the token of each read, in the spies' calls, and the writes in the `effects` output.
+- Only [tools/afk/tests/test_writer.py](tools/afk/tests/test_writer.py) checks the `gh` or `git` command that each effect becomes.
+
+Three kinds of test run without a dry run and check the spies' calls instead: a failed write, because a dry run makes no write that can fail; the order of a write and a read, such as a check phase that labels its target `afk:in-progress` before its reads; and a phase that must make no call at all.
+
 #### AFK action tests
 
 The `infrastructure` area runs each AFK action on GitHub under its production job's read permissions and with the AFK App's token, as a dry run, so CI never writes to the tracker. Each behaviour is one matrix case, named after the behaviour, that runs the action against a real closed ticket and checks the action's outputs, such as its `effects`, with one `jq -e` assertion; a case for a refusal, which fails the action, checks the step's outcome instead. A failing case names the behaviour that broke, and its log shows the outputs. A case relies on its tickets staying in the state that its comment in [infrastructure.yml](.github/workflows/infrastructure.yml) describes; when one changes, pick another ticket.
