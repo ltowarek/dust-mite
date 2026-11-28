@@ -60,7 +60,6 @@ class Run:
     number: int
     comment_id: int | None
     url: str
-    # The App's 👀 on the AFK command, which the end reaction replaces.
     eyes: int | None = None
 
     @property
@@ -289,7 +288,6 @@ def _release(run: Run) -> list[Effect]:
 def _react(run: Run, content: Reaction) -> list[Effect]:
     if run.comment_id is None:
         return []
-    # React before removing 👀, so that the command never shows no state.
     effects: list[Effect] = [React(comment_id=run.comment_id, content=content)]
     if run.eyes is not None:
         effects.append(Unreact(comment_id=run.comment_id, reaction_id=run.eyes))

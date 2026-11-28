@@ -193,7 +193,6 @@ def release(target: Target, *, accepted: bool, eyes: int | None) -> list[Effect]
     effects: list[Effect] = []
     if accepted:
         effects.append(EditLabels(number=target.number, remove=(Label.IN_PROGRESS,)))
-    # React before removing 👀, so that the command never shows no state.
     effects.append(React(comment_id=target.comment_id, content=Reaction.CONFUSED))
     if eyes is not None:
         effects.append(Unreact(comment_id=target.comment_id, reaction_id=eyes))
