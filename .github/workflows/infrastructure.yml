@@ -370,15 +370,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The release reads nothing, so #317 only names a closed ticket.
+          # The release reads only the comment's reactions, so #317 only names a closed ticket.
           - case: releases an accepted target
             number: 317
             accepted: 'true'
-            assertion: '. == [{"type":"EditLabels","number":317,"add":[],"remove":["afk:in-progress"]},{"type":"React","comment_id":1,"content":"confused"}]'
+            assertion: '.[0:2] == [{"type":"EditLabels","number":317,"add":[],"remove":["afk:in-progress"]},{"type":"React","comment_id":7194324370,"content":"confused"}]'
           - case: only reacts when the command was not accepted
             number: 317
             accepted: ''
-            assertion: '. == [{"type":"React","comment_id":1,"content":"confused"}]'
+            assertion: '.[0] == {"type":"React","comment_id":7194324370,"content":"confused"}'
+          # #375's first AFK command, of a finished run, holds the App's 👀.
+          - case: removes the App's eyes after reacting confused
+            number: 317
+            accepted: ''
+            assertion: '.[-1] == {"type":"Unreact","comment_id":7194324370,"reaction_id":484883496}'
 
     steps:
       - name: Mint the App's write token for labels and reactions
@@ -395,9 +400,10 @@ jobs:
         uses: $/.github/actions/afk-dispatch-release
         with:
           number: ${{ matrix.number }}
-          comment-id: 1
+          comment-id: 7194324370
           accepted: ${{ matrix.accepted }}
           app-token: ${{ steps.write-token.outputs.token }}
+          bot-id: ${{ vars.AFK_APP_BOT_ID }}
           dry-run: true
 
       - name: Assert on the planned effects
@@ -1128,6 +1134,23 @@ jobs:
                   agent-output: '{"thread_replies": [], "inline_comments": [], "top_level_comments": [], "needs_dut_run": false, "already_covered": [{"problem": "The camera breaks.", "covered_by": 363}]}'
             assertion: >-
               .[0] == {"type": "Comment", "number": 391, "body": "## Follow-ups already covered\n\n- The camera breaks. Covered by #363.\n"}
+          # #375's second AFK command, of a finished run, holds the App's 👀.
+          - case: replaces the App's eyes with the end reaction
+            workflow: afk-run-pr
+            ticket: 391
+            comment-id: 7229559029
+            needs:
+              check:
+                result: success
+                outputs: {}
+              implement:
+                result: success
+                outputs: {}
+            assertion: >-
+              .[-2:] == [
+                {"type": "React", "comment_id": 7229559029, "content": "rocket"},
+                {"type": "Unreact", "comment_id": 7229559029, "reaction_id": 486277175}
+              ]
           - case: reports a failed branch update on the PR
             workflow: afk-update-branch
             ticket: 391
@@ -1172,9 +1195,11 @@ jobs:
         with:
           workflow: ${{ matrix.workflow || 'afk-run' }}
           ticket: ${{ matrix.ticket }}
+          comment-id: ${{ matrix.comment-id }}
           needs: ${{ toJSON(matrix.needs) }}
           app-token: ${{ steps.write-token.outputs.token }}
           workflow-token: ${{ github.token }}
+          bot-id: ${{ vars.AFK_APP_BOT_ID }}
           dry-run: true
 
       - name: Assert on the planned effects
@@ -1186,6 +1211,8 @@ jobs:
 
   # The canary ticket is closed, and asks to create docs/afk-canary.md holding the line `canary`.
   afk-run-workflow:
+    # Tests run on pull requests only; claude-code-action refuses a push event.
+    if: github.event_name == 'pull_request'
     # The production jobs' permissions.
     permissions:
       actions: write
@@ -1207,7 +1234,7 @@ jobs:
   afk-run-workflow-assertions:
     needs: afk-run-workflow
     # Also after a failed run, whose finish effects then hold its failure comment.
-    if: '!cancelled()'
+    if: github.event_name == 'pull_request' && !cancelled()
     permissions: {}
 
     runs-on: ubuntu-latest
@@ -1238,6 +1265,8 @@ jobs:
 
   # The canary PR is an open draft whose branch creates docs/afk-canary.md holding the line `canary`, with one unresolved review comment that asks for a second line.
   afk-run-pr-workflow:
+    # Tests run on pull requests only; claude-code-action refuses a push event.
+    if: github.event_name == 'pull_request'
     # The production jobs' permissions.
     permissions:
       actions: read
@@ -1258,7 +1287,7 @@ jobs:
   afk-run-pr-workflow-assertions:
     needs: afk-run-pr-workflow
     # Also after a failed run, whose finish effects then hold its failure comment.
-    if: '!cancelled()'
+    if: github.event_name == 'pull_request' && !cancelled()
     permissions:
       pull-requests: read
 
@@ -1297,6 +1326,8 @@ jobs:
 
   # The canary PR's branch sits on an older commit of main without conflicting with it, so its update merges cleanly and runs no agent.
   afk-update-branch-workflow:
+    # Tests run on pull requests only; claude-code-action refuses a push event.
+    if: github.event_name == 'pull_request'
     # The production jobs' permissions.
     permissions:
       actions: read
@@ -1318,7 +1349,7 @@ jobs:
   afk-update-branch-workflow-assertions:
     needs: afk-update-branch-workflow
     # Also after a failed run, whose finish effects then hold its failure comment.
-    if: '!cancelled()'
+    if: github.event_name == 'pull_request' && !cancelled()
     permissions: {}
 
     runs-on: ubuntu-latest
@@ -1353,6 +1384,8 @@ jobs:
   # Dispatches with GITHUB_TOKEN, as the AFK dispatcher does, each run workflow whose canary starts the agent, so that GitHub starts the run as github-actions.
   afk-dispatched-run-workflow:
     name: afk-dispatched-run-workflow (${{ matrix.workflow }})
+    # Tests run on pull requests only.
+    if: github.event_name == 'pull_request'
 
     permissions:
       actions: write
@@ -1382,6 +1415,8 @@ jobs:
           url=$(gh workflow run "$WORKFLOW" --ref "$REF" -f number="$NUMBER" -f dry-run=true -f model=claude-haiku-5-5 -f effort=low \
             | grep -o 'https://[^ ]*/actions/runs/[0-9]*')
           echo "Dispatched $url"
+          # The API returns 404 for a run for a few seconds after its dispatch.
+          for _ in {1..12}; do gh run view "${url##*/}" --json status >/dev/null 2>&1 && break; sleep 5; done
           if ! gh run watch "${url##*/}" --exit-status --interval 30 >/dev/null; then
             gh run view "${url##*/}"
             exit 1
