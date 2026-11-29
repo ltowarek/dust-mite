@@ -4,11 +4,9 @@ import subprocess
 from collections.abc import Mapping
 from enum import StrEnum
 
-from afk.git import head_contains, run_git
+from afk.git import MAIN, head_contains, run_git
 from afk.runner import Runner
 from afk.writer import Writer
-
-_MAIN = "origin/main"
 
 
 class Merge(StrEnum):
@@ -20,10 +18,10 @@ class Merge(StrEnum):
 
 
 def _merge(git: Runner, env: Mapping[str, str]) -> Merge:
-    if head_contains(git, env, _MAIN):
+    if head_contains(git, env, MAIN):
         return Merge.UP_TO_DATE
     try:
-        run_git(git, env, ["merge", "--no-edit", _MAIN])
+        run_git(git, env, ["merge", "--no-edit", MAIN])
     except subprocess.CalledProcessError:
         if not run_git(git, env, ["diff", "--name-only", "--diff-filter=U"]).strip():
             raise
@@ -37,5 +35,5 @@ def run(git: Runner, env: Mapping[str, str], writer: Writer) -> None:
     email = f"{env['AFK_BOT_ID']}+{name}@users.noreply.github.com"
     run_git(git, env, ["config", "user.name", name])
     run_git(git, env, ["config", "user.email", email])
-    writer.set_output("main-sha", run_git(git, env, ["rev-parse", _MAIN]).strip())
+    writer.set_output("main-sha", run_git(git, env, ["rev-parse", MAIN]).strip())
     writer.set_output("merge", _merge(git, env))
