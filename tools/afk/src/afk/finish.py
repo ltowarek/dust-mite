@@ -43,7 +43,6 @@ class Needs:
 
     check_result: str
     refusal: str
-    block: bool
     agent_result: str
     publish_result: str
     agent_output: Mapping[str, Any]
@@ -58,7 +57,6 @@ class Needs:
         return cls(
             check_result=needs["check"]["result"],
             refusal=check.get("refusal", ""),
-            block=check.get("block") == "true",
             agent_result=needs[agent_job]["result"],
             publish_result=needs["publish"]["result"],
             agent_output=json.loads(agent_output) if agent_output else {},
@@ -97,6 +95,10 @@ class Ending(Protocol):
 
     def worked(self, run: Run) -> int:
         """Return the ticket or PR that the run worked on."""
+        ...
+
+    def refused(self, run: Run) -> list[Effect]:
+        """Return the writes that refuse the run, empty when the check job did not."""
         ...
 
     def failure(self, run: Run) -> str:
@@ -171,14 +173,9 @@ def end(run: Run, *, done: bool) -> list[Effect]:
     return [*release(run), *_react(run, Reaction.ROCKET if done else Reaction.CONFUSED)]
 
 
-def _refuse(run: Run, needs: Needs) -> list[Effect]:
-    if not needs.refusal:
-        return []
-    label: list[Effect] = [EditLabels(number=run.number, add=(Label.BLOCKED,))]
-    return [
-        *(label if needs.block else []),
-        Comment(number=run.number, body=needs.refusal),
-    ]
+def refuse(run: Run, needs: Needs) -> list[Effect]:
+    """Return the comment of the check job's refusal, if it refused the run."""
+    return [Comment(number=run.number, body=needs.refusal)] if needs.refusal else []
 
 
 def _follow_ups(run: Run, ending: Ending) -> list[Effect]:
@@ -227,7 +224,7 @@ def plan(run: Run, ending: Ending, step: FailedStep | None) -> list[Effect]:
     """Return the run's last writes, given the failed step when a job failed."""
     needs = ending.needs
     effects = [
-        *_refuse(run, needs),
+        *ending.refused(run),
         *_follow_ups(run, ending),
         *ending.published(run),
         *_clear_blocked(run, needs),

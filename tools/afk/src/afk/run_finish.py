@@ -25,6 +25,7 @@ class Ending:
     """How an AFK run on a ticket or spec ended."""
 
     needs: Needs
+    block: bool
     queue: bool
     spec: bool
     child_ticket: int | None
@@ -44,6 +45,7 @@ class Ending:
         child_ticket = check.get("child-ticket")
         return cls(
             needs=Needs.parse(needs, "implement"),
+            block=check.get("block") == "true",
             queue=check.get("queue") == "true",
             spec=check.get("spec") == "true",
             child_ticket=int(child_ticket) if child_ticket else None,
@@ -58,6 +60,13 @@ class Ending:
     def worked(self, run: Run) -> int:
         """Return the spec's child ticket, or the ticket itself."""
         return self.child_ticket or run.number
+
+    def refused(self, run: Run) -> list[Effect]:
+        """Refuse the run, labelling a ticket or spec that the check job blocks."""
+        refusal = finish.refuse(run, self.needs)
+        if not (refusal and self.block):
+            return refusal
+        return [EditLabels(number=run.number, add=(Label.BLOCKED,)), *refusal]
 
     def failure(self, run: Run) -> str:
         """Return the sentence that opens the run's failure report."""

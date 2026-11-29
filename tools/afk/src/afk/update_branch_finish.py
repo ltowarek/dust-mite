@@ -27,6 +27,10 @@ class Ending:
         """Return the PR."""
         return run.number
 
+    def refused(self, run: Run) -> list[Effect]:
+        """Comment the check job's refusal."""
+        return finish.refuse(run, self.needs)
+
     def failure(self, _run: Run) -> str:
         """Return the sentence that opens the run's failure report."""
         return "The AFK run that updates this PR's branch failed"
