@@ -28,7 +28,7 @@ _EXIT_CODE = re.compile(r"Process completed with exit code \d+\.")
 
 
 @dataclass(frozen=True)
-class Run:
+class AfkRun:
     """The AFK run that ends."""
 
     number: int
@@ -93,23 +93,23 @@ class WorkflowFinish(Protocol):
         """The AFK command that retries the run."""
         ...
 
-    def worked(self, run: Run) -> int:
+    def worked(self, run: AfkRun) -> int:
         """Return the ticket or PR that the run worked on."""
         ...
 
-    def refused(self, run: Run) -> list[Effect]:
+    def refused(self, run: AfkRun) -> list[Effect]:
         """Return the writes that refuse the run, empty when the check job did not."""
         ...
 
-    def failure(self, run: Run) -> str:
+    def failure(self, run: AfkRun) -> str:
         """Return the sentence that opens the run's failure report."""
         ...
 
-    def published(self, run: Run) -> list[Effect]:
+    def published(self, run: AfkRun) -> list[Effect]:
         """Return the writes after the follow-up tickets, before afk:blocked clears."""
         ...
 
-    def ended(self, run: Run) -> list[Effect]:
+    def ended(self, run: AfkRun) -> list[Effect]:
         """Return the writes that end the run, after any failure report."""
         ...
 
@@ -145,7 +145,7 @@ def job_errors(annotations: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:
     )
 
 
-def stop(run: Run, text: str, reason: str, then: str) -> list[Effect]:
+def stop(run: AfkRun, text: str, reason: str, then: str) -> list[Effect]:
     """Return the writes that block the run's ticket or PR and say why it stopped."""
     body = f"{text}.\n\n**Reason:** {reason}\n\n**Run:** {run.url}\n\n{then}\n"
     return [
@@ -154,12 +154,12 @@ def stop(run: Run, text: str, reason: str, then: str) -> list[Effect]:
     ]
 
 
-def release(run: Run) -> list[Effect]:
+def release(run: AfkRun) -> list[Effect]:
     """Return the write that takes the run's ticket or PR out of afk:in-progress."""
     return [EditLabels(number=run.number, remove=(Label.IN_PROGRESS,))]
 
 
-def _react(run: Run, content: Reaction) -> list[Effect]:
+def _react(run: AfkRun, content: Reaction) -> list[Effect]:
     if run.comment_id is None:
         return []
     effects: list[Effect] = [React(comment_id=run.comment_id, content=content)]
@@ -168,17 +168,17 @@ def _react(run: Run, content: Reaction) -> list[Effect]:
     return effects
 
 
-def end(run: Run, *, done: bool) -> list[Effect]:
+def end(run: AfkRun, *, done: bool) -> list[Effect]:
     """Return the writes that release the run and react to its AFK command."""
     return [*release(run), *_react(run, Reaction.ROCKET if done else Reaction.CONFUSED)]
 
 
-def refuse(run: Run, needs: Needs) -> list[Effect]:
+def refuse(run: AfkRun, needs: Needs) -> list[Effect]:
     """Return the comment of the check job's refusal, if it refused the run."""
     return [Comment(number=run.number, body=needs.refusal)] if needs.refusal else []
 
 
-def _follow_ups(run: Run, workflow: WorkflowFinish) -> list[Effect]:
+def _follow_ups(run: AfkRun, workflow: WorkflowFinish) -> list[Effect]:
     header = (
         "> *Follow-up ticket filed by an AFK agent session while working "
         f"#{workflow.worked(run)}.* ([run]({run.url}))"
@@ -198,7 +198,7 @@ def _follow_ups(run: Run, workflow: WorkflowFinish) -> list[Effect]:
     ]
 
 
-def _clear_blocked(run: Run, needs: Needs) -> list[Effect]:
+def _clear_blocked(run: AfkRun, needs: Needs) -> list[Effect]:
     if not needs.implemented:
         return []
     return [EditLabels(number=run.number, remove=(Label.BLOCKED,))]
@@ -209,7 +209,7 @@ def _quote(text: str) -> str:
 
 
 def _report_failure(
-    run: Run, workflow: WorkflowFinish, step: FailedStep
+    run: AfkRun, workflow: WorkflowFinish, step: FailedStep
 ) -> list[Effect]:
     agent_error = workflow.needs.agent_error
     reason = f"`{step.name}` failed."
@@ -222,7 +222,9 @@ def _report_failure(
     return stop(run, workflow.failure(run), reason, then)
 
 
-def plan(run: Run, workflow: WorkflowFinish, step: FailedStep | None) -> list[Effect]:
+def plan(
+    run: AfkRun, workflow: WorkflowFinish, step: FailedStep | None
+) -> list[Effect]:
     """Return the run's last writes, given the failed step when a job failed."""
     needs = workflow.needs
     effects = [
@@ -236,15 +238,15 @@ def plan(run: Run, workflow: WorkflowFinish, step: FailedStep | None) -> list[Ef
     return [*effects, *workflow.ended(run)]
 
 
-def plan_failure(run: Run, workflow: WorkflowFinish, failed: str) -> list[Effect]:
+def plan_failure(run: AfkRun, workflow: WorkflowFinish, failed: str) -> list[Effect]:
     """Return the writes that report and release the run after `failed` failed."""
     step = FailedStep(f"finish{_STEP_SEPARATOR}{failed}")
     return [*_report_failure(run, workflow, step), *end(run, done=False)]
 
 
-def _finished(env: Mapping[str, str]) -> Run:
+def _finished(env: Mapping[str, str]) -> AfkRun:
     comment_id = env.get("AFK_COMMENT_ID", "")
-    return Run(
+    return AfkRun(
         number=int(env["AFK_TICKET"]),
         comment_id=int(comment_id) if comment_id else None,
         url=run_url(env),

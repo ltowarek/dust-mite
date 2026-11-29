@@ -6,7 +6,7 @@ from typing import Any
 
 from afk import update_branch_finish
 from afk.effects import Comment, React
-from afk.finish import FailedStep, Run, plan
+from afk.finish import AfkRun, FailedStep, plan
 from afk.update_branch_finish import WORKFLOW
 from afk.writer import Writer
 from tests.finish_context import (
@@ -20,7 +20,7 @@ from tests.finish_context import (
 )
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
-RUN = Run(number=12, comment_id=555, url=RUN_URL)
+RUN = AfkRun(number=12, comment_id=555, url=RUN_URL)
 
 
 def update_branch_context(

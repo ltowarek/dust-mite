@@ -24,7 +24,7 @@ from afk.writer import Writer
 
 
 @dataclass(frozen=True)
-class Run:
+class AfkRun:
     """The AFK run whose work is published."""
 
     repository: str
@@ -54,7 +54,7 @@ def _render_pr_body(pr_body: Mapping[str, Any]) -> str:
     return "\n\n".join(part for part in parts if part)
 
 
-def _done(output: Mapping[str, Any], run: Run, open_pr: str | None) -> list[Effect]:
+def _done(output: Mapping[str, Any], run: AfkRun, open_pr: str | None) -> list[Effect]:
     pr_body = _render_pr_body(output["pr_body"])
     body = f"Closes #{run.ticket}\n\n{pr_body}\n\n[AFK run]({run.url})\n"
     title = output.get("pr_title", "")
@@ -74,7 +74,7 @@ def _done(output: Mapping[str, Any], run: Run, open_pr: str | None) -> list[Effe
     return effects
 
 
-def _needs_car(output: Mapping[str, Any], run: Run) -> list[Effect]:
+def _needs_car(output: Mapping[str, Any], run: AfkRun) -> list[Effect]:
     body = (
         "Finding the fix needs the car, so this AFK run pushed nothing.\n\n"
         f"**Reason:** {output.get('needs_car_reason', '')}\n\n**Run:** {run.url}\n"
@@ -89,7 +89,7 @@ def _needs_car(output: Mapping[str, Any], run: Run) -> list[Effect]:
     ]
 
 
-def _spec_gap(output: Mapping[str, Any], run: Run) -> list[Effect]:
+def _spec_gap(output: Mapping[str, Any], run: AfkRun) -> list[Effect]:
     body = (
         "> *Spec gap found by an AFK agent session while working this ticket.* "
         f"([run]({run.url}))\n\n{output.get('spec_gaps', '')}\n"
@@ -105,7 +105,7 @@ def _spec_gap(output: Mapping[str, Any], run: Run) -> list[Effect]:
     ]
 
 
-def plan(output: Mapping[str, Any], run: Run, open_pr: str | None) -> list[Effect]:
+def plan(output: Mapping[str, Any], run: AfkRun, open_pr: str | None) -> list[Effect]:
     """Return the writes that publish the agent's work, or hand its ticket on."""
     match output["outcome"]:
         case "needs_car":
@@ -131,8 +131,8 @@ def _read_open_pull_request(
     return open_pull_request(json.loads(run_gh(gh, env, Token.APP, args)))
 
 
-def _published(env: Mapping[str, str]) -> Run:
-    return Run(
+def _published(env: Mapping[str, str]) -> AfkRun:
+    return AfkRun(
         repository=env["GH_REPO"],
         ticket=int(env["AFK_TICKET"]),
         worked_ticket=int(env["AFK_WORKED_TICKET"]),

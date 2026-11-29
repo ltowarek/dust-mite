@@ -5,7 +5,7 @@ from pathlib import Path
 
 from afk import run_pr_finish
 from afk.effects import Comment, React
-from afk.finish import FailedStep, Run, plan
+from afk.finish import AfkRun, FailedStep, plan
 from afk.run_pr_finish import WORKFLOW
 from afk.writer import Writer
 from tests.finish_context import (
@@ -19,7 +19,7 @@ from tests.finish_context import (
 )
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
-RUN = Run(number=12, comment_id=555, url=RUN_URL)
+RUN = AfkRun(number=12, comment_id=555, url=RUN_URL)
 
 
 class TestPlan:

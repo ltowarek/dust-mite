@@ -20,7 +20,7 @@ from afk.effects import (
     React,
     Unreact,
 )
-from afk.finish import FailedStep, Run, plan, plan_failure
+from afk.finish import AfkRun, FailedStep, plan, plan_failure
 from afk.run_finish import RunFinish
 from afk.writer import Writer
 from tests.finish_context import (
@@ -34,7 +34,7 @@ from tests.finish_context import (
 )
 from tests.test_doubles import GhCall, GhSpy, GitSpy, read_outputs
 
-RUN = Run(number=12, comment_id=None, url=RUN_URL)
+RUN = AfkRun(number=12, comment_id=None, url=RUN_URL)
 BRANCH = "afk/issue-12-99"
 SPEC_RUN = {"spec": "true", "child-ticket": "14"}
 DONE = {

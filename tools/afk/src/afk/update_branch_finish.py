@@ -1,11 +1,11 @@
 """End an AFK update-branch run."""
 
 from afk.effects import Effect
-from afk.finish import Needs, Run
+from afk.finish import AfkRun, Needs
 from afk.pr_finish import PrWorkflow
 
 
-def _published(_run: Run, _needs: Needs) -> list[Effect]:
+def _published(_run: AfkRun, _needs: Needs) -> list[Effect]:
     """Plan nothing: the merge comment lists the follow-ups already covered."""
     return []
 

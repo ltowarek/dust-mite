@@ -14,7 +14,7 @@ from afk.effects import (
     EditLabels,
     Effect,
 )
-from afk.finish import Needs, Run
+from afk.finish import AfkRun, Needs
 from afk.labels import Label
 from afk.runner import Runner
 from afk.writer import Writer
@@ -57,24 +57,24 @@ class RunFinish:
             sha=publish.get("sha", ""),
         )
 
-    def worked(self, run: Run) -> int:
+    def worked(self, run: AfkRun) -> int:
         """Return the spec's child ticket, or the ticket itself."""
         return self.child_ticket or run.number
 
-    def refused(self, run: Run) -> list[Effect]:
+    def refused(self, run: AfkRun) -> list[Effect]:
         """Refuse the run, labelling a ticket or spec that the check job blocks."""
         refusal = finish.refuse(run, self.needs)
         if not (refusal and self.block):
             return refusal
         return [EditLabels(number=run.number, add=(Label.BLOCKED,)), *refusal]
 
-    def failure(self, run: Run) -> str:
+    def failure(self, run: AfkRun) -> str:
         """Return the sentence that opens the run's failure report."""
         if self.spec:
             return f"The AFK run failed on child ticket #{self.worked(run)}"
         return "The AFK run failed"
 
-    def published(self, run: Run) -> list[Effect]:
+    def published(self, run: AfkRun) -> list[Effect]:
         """Comment the follow-ups already covered on the PR; close a child ticket."""
         effects: list[Effect] = []
         body = already_covered(self.needs.agent_output).lstrip()
@@ -85,7 +85,7 @@ class RunFinish:
             effects.append(CloseIssue(number=self.worked(run), comment=comment))
         return effects
 
-    def ended(self, run: Run) -> list[Effect]:
+    def ended(self, run: AfkRun) -> list[Effect]:
         """Stop, queue or continue a spec; a queued or continued spec reacts later."""
         effects = self._stop_spec(run)
         if self.queue:
@@ -95,7 +95,7 @@ class RunFinish:
         done = self.needs.done and self.outcome == "done"
         return [*effects, *finish.end(run, done=done)]
 
-    def _stop_spec(self, run: Run) -> list[Effect]:
+    def _stop_spec(self, run: AfkRun) -> list[Effect]:
         if not (self.spec and self.needs.implemented and not self.sha):
             return []
         if self.outcome == "needs_car":
@@ -110,7 +110,7 @@ class RunFinish:
         )
 
     @staticmethod
-    def _queue(run: Run) -> list[Effect]:
+    def _queue(run: AfkRun) -> list[Effect]:
         # The marker carries the AFK command to the run that promote-queued dispatches.
         marker = f"<!-- afk-command: {run.comment_id or ''} -->"
         return [
@@ -123,7 +123,7 @@ class RunFinish:
         ]
 
     @staticmethod
-    def _dispatch_next_run(run: Run) -> DispatchWorkflow:
+    def _dispatch_next_run(run: AfkRun) -> DispatchWorkflow:
         inputs = {"number": str(run.number)}
         if run.comment_id is not None:
             inputs["comment-id"] = str(run.comment_id)

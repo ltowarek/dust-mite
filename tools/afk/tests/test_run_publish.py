@@ -19,11 +19,11 @@ from afk.effects import (
     MarkPullRequestReady,
     PushBranch,
 )
-from afk.run_publish import Run, open_pull_request, plan
+from afk.run_publish import AfkRun, open_pull_request, plan
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
-RUN = Run(
+RUN = AfkRun(
     repository="owner/repo",
     ticket=7,
     worked_ticket=8,
