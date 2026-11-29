@@ -7,7 +7,7 @@ from typing import Any
 from afk import update_branch_finish
 from afk.effects import Comment, React
 from afk.finish import AfkRun, FailedStep, plan
-from afk.update_branch_finish import WORKFLOW
+from afk.update_branch_finish import UpdateBranchFinish
 from afk.writer import Writer
 from tests.finish_context import (
     BLOCK,
@@ -38,7 +38,7 @@ def update_branch_context(
 
 class TestPlan:
     def test_refuses_with_the_check_jobs_reason_then_reacts_confused(self) -> None:
-        refused = WORKFLOW.parse(
+        refused = UpdateBranchFinish.parse(
             update_branch_context(
                 check={"refusal": "Refused."}, update_branch_result="skipped"
             )
@@ -51,7 +51,7 @@ class TestPlan:
         ]
 
     def test_clears_afk_blocked_then_reacts_rocket_after_its_work(self) -> None:
-        assert plan(RUN, WORKFLOW.parse(update_branch_context()), None) == [
+        assert plan(RUN, UpdateBranchFinish.parse(update_branch_context()), None) == [
             UNBLOCK,
             RELEASE,
             React(comment_id=555, content="rocket"),
@@ -61,7 +61,7 @@ class TestPlan:
         self,
     ) -> None:
         output = {"already_covered": [{"problem": "X.", "covered_by": 30}]}
-        finished = WORKFLOW.parse(
+        finished = UpdateBranchFinish.parse(
             update_branch_context(update_branch={"agent-output": json.dumps(output)})
         )
 
@@ -74,7 +74,9 @@ class TestPlan:
     def test_reports_a_failed_update_branch_job_retried_by_its_own_command(
         self,
     ) -> None:
-        failed = WORKFLOW.parse(update_branch_context(update_branch_result="failure"))
+        failed = UpdateBranchFinish.parse(
+            update_branch_context(update_branch_result="failure")
+        )
 
         assert plan(RUN, failed, FailedStep(f"update-branch{SEP}Merge main")) == [
             BLOCK,

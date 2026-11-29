@@ -6,7 +6,7 @@ from pathlib import Path
 from afk import run_pr_finish
 from afk.effects import Comment, React
 from afk.finish import AfkRun, FailedStep, plan
-from afk.run_pr_finish import WORKFLOW
+from afk.run_pr_finish import RunPrFinish
 from afk.writer import Writer
 from tests.finish_context import (
     BLOCK,
@@ -24,7 +24,7 @@ RUN = AfkRun(number=12, comment_id=555, url=RUN_URL)
 
 class TestPlan:
     def test_refuses_with_the_check_jobs_reason_then_reacts_confused(self) -> None:
-        refused = WORKFLOW.parse(
+        refused = RunPrFinish.parse(
             needs_context(
                 "implement", check={"refusal": "Refused."}, agent_result="skipped"
             )
@@ -37,7 +37,7 @@ class TestPlan:
         ]
 
     def test_clears_afk_blocked_then_reacts_rocket_after_its_work(self) -> None:
-        assert plan(RUN, WORKFLOW.parse(needs_context("implement")), None) == [
+        assert plan(RUN, RunPrFinish.parse(needs_context("implement")), None) == [
             UNBLOCK,
             RELEASE,
             React(comment_id=555, content="rocket"),
@@ -50,7 +50,7 @@ class TestPlan:
                 {"problem": "The drive stalls.", "covered_by": 31},
             ],
         }
-        finished = WORKFLOW.parse(
+        finished = RunPrFinish.parse(
             needs_context("implement", agent={"agent-output": json.dumps(output)})
         )
 
@@ -62,7 +62,7 @@ class TestPlan:
         )
 
     def test_reports_a_failed_implement_job_then_reacts_confused(self) -> None:
-        failed = WORKFLOW.parse(
+        failed = RunPrFinish.parse(
             needs_context(
                 "implement",
                 agent={"agent-error": "Out of turns."},
