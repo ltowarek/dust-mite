@@ -14,8 +14,8 @@ from tests.finish_context import (
     RUN_URL,
     SEP,
     UNBLOCK,
-    failure_report,
-    needs_context,
+    make_failure_report,
+    make_needs_context,
 )
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
@@ -25,7 +25,7 @@ RUN = AfkRun(number=12, comment_id=555, url=RUN_URL)
 class TestPlan:
     def test_refuses_with_the_check_jobs_reason_then_reacts_confused(self) -> None:
         refused = RunPrFinish.parse(
-            needs_context(
+            make_needs_context(
                 "implement", check={"refusal": "Refused."}, agent_result="skipped"
             )
         )
@@ -37,7 +37,7 @@ class TestPlan:
         ]
 
     def test_clears_afk_blocked_then_reacts_rocket_after_its_work(self) -> None:
-        assert plan(RUN, RunPrFinish.parse(needs_context("implement")), None) == [
+        assert plan(RUN, RunPrFinish.parse(make_needs_context("implement")), None) == [
             UNBLOCK,
             RELEASE,
             React(comment_id=555, content="rocket"),
@@ -51,7 +51,7 @@ class TestPlan:
             ],
         }
         finished = RunPrFinish.parse(
-            needs_context("implement", agent={"agent-output": json.dumps(output)})
+            make_needs_context("implement", agent={"agent-output": json.dumps(output)})
         )
 
         assert plan(RUN, finished, None) == [
@@ -68,7 +68,7 @@ class TestPlan:
 
     def test_reports_a_failed_implement_job_then_reacts_confused(self) -> None:
         failed = RunPrFinish.parse(
-            needs_context(
+            make_needs_context(
                 "implement",
                 agent={"agent-error": "Out of turns."},
                 agent_result="failure",
@@ -77,7 +77,7 @@ class TestPlan:
 
         assert plan(RUN, failed, FailedStep(f"implement{SEP}Run the agent")) == [
             BLOCK,
-            failure_report(
+            make_failure_report(
                 "The AFK run on this PR failed",
                 f"`implement{SEP}Run the agent` failed. "
                 "The agent reported: Out of turns.",
@@ -96,7 +96,7 @@ class TestRun:
             "GITHUB_SERVER_URL": "https://github.com",
             "GITHUB_RUN_ID": "99",
             "AFK_TICKET": "12",
-            "AFK_NEEDS": json.dumps(needs_context("implement")),
+            "AFK_NEEDS": json.dumps(make_needs_context("implement")),
             "AFK_DRY_RUN": "true",
         }
         output = tmp_path / "output"

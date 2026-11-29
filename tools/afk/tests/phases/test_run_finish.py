@@ -29,8 +29,8 @@ from tests.finish_context import (
     RUN_URL,
     SEP,
     UNBLOCK,
-    failure_report,
-    needs_context,
+    make_failure_report,
+    make_needs_context,
 )
 from tests.test_doubles import GhCall, GhSpy, GitSpy, read_outputs
 
@@ -57,21 +57,25 @@ def make_spec_stop(reason: str) -> Comment:
     )
 
 
-def from_needs(
+def make_run_finish(
     check: dict[str, str] | None = None,
     implement: dict[str, str] | None = None,
     publish: dict[str, str] | None = None,
     check_result: str = "success",
     implement_result: str = "success",
 ) -> RunFinish:
-    context = needs_context("implement", check, implement, publish, implement_result)
+    context = make_needs_context(
+        "implement", check, implement, publish, implement_result
+    )
     context["check"]["result"] = check_result
     return RunFinish.parse(context)
 
 
 class TestPlan:
     def test_refuses_with_the_check_jobs_reason_then_releases(self) -> None:
-        refused = from_needs(check={"refusal": "Refused."}, implement_result="skipped")
+        refused = make_run_finish(
+            check={"refusal": "Refused."}, implement_result="skipped"
+        )
 
         assert plan(RUN, refused, None) == [
             Comment(number=12, body="Refused."),
@@ -79,7 +83,7 @@ class TestPlan:
         ]
 
     def test_labels_a_blocked_refusal_afk_blocked_before_commenting(self) -> None:
-        refused = from_needs(
+        refused = make_run_finish(
             check={"refusal": "Refused.", "block": "true"}, implement_result="skipped"
         )
 
@@ -90,36 +94,38 @@ class TestPlan:
         ]
 
     def test_clears_afk_blocked_then_releases_after_its_work(self) -> None:
-        assert plan(RUN, from_needs(publish=DONE), None) == [UNBLOCK, RELEASE]
+        assert plan(RUN, make_run_finish(publish=DONE), None) == [UNBLOCK, RELEASE]
 
     @pytest.mark.parametrize(
         ("finished", "effects"),
         [
             pytest.param(
-                from_needs(publish=DONE),
+                make_run_finish(publish=DONE),
                 [UNBLOCK, RELEASE, ROCKET],
                 id="rocket when done",
             ),
             pytest.param(
-                from_needs(check={"refusal": "Refused."}, implement_result="skipped"),
+                make_run_finish(
+                    check={"refusal": "Refused."}, implement_result="skipped"
+                ),
                 [Comment(number=12, body="Refused."), RELEASE, CONFUSED],
                 id="confused when refused",
             ),
             pytest.param(
-                from_needs(publish={"outcome": "spec_gap"}),
+                make_run_finish(publish={"outcome": "spec_gap"}),
                 [UNBLOCK, RELEASE, CONFUSED],
                 id="confused at a spec gap",
             ),
             pytest.param(
-                from_needs(publish={"outcome": "needs_car"}),
+                make_run_finish(publish={"outcome": "needs_car"}),
                 [UNBLOCK, RELEASE, CONFUSED],
                 id="confused when the fix needs the car",
             ),
             pytest.param(
-                from_needs(implement_result="failure"),
+                make_run_finish(implement_result="failure"),
                 [
                     BLOCK,
-                    failure_report("The AFK run failed", "`unknown step` failed."),
+                    make_failure_report("The AFK run failed", "`unknown step` failed."),
                     RELEASE,
                     CONFUSED,
                 ],
@@ -134,7 +140,7 @@ class TestPlan:
 
     def test_removes_the_app_s_eyes_after_its_end_reaction(self) -> None:
         effects = plan(
-            replace(RUN, comment_id=555, eyes=31), from_needs(publish=DONE), None
+            replace(RUN, comment_id=555, eyes=31), make_run_finish(publish=DONE), None
         )
 
         assert effects == [UNBLOCK, RELEASE, ROCKET, UNREACT_EYES]
@@ -176,7 +182,7 @@ class TestPlan:
                 },
             ],
         }
-        finished = from_needs(
+        finished = make_run_finish(
             check=check,
             implement={"agent-output": json.dumps(output)},
             publish={"outcome": "spec_gap"},
@@ -212,7 +218,7 @@ class TestPlan:
                 {"problem": "The drive stalls.", "covered_by": 31},
             ],
         }
-        finished = from_needs(
+        finished = make_run_finish(
             check={"branch": BRANCH},
             implement={"agent-output": json.dumps(output)},
             publish=DONE,
@@ -254,12 +260,12 @@ class TestPlan:
     def test_comments_nothing_on_a_pr(
         self, implement: dict[str, str], publish: dict[str, str]
     ) -> None:
-        finished = from_needs(implement=implement, publish=publish)
+        finished = make_run_finish(implement=implement, publish=publish)
 
         assert plan(RUN, finished, None) == [UNBLOCK, RELEASE]
 
     def test_closes_the_spec_s_child_ticket_with_the_pushed_commit(self) -> None:
-        finished = from_needs(check={**SPEC_RUN, "last-run": "true"}, publish=DONE)
+        finished = make_run_finish(check={**SPEC_RUN, "last-run": "true"}, publish=DONE)
 
         assert plan(RUN, finished, None) == [
             CloseIssue(number=14, comment="Implemented in abc123"),
@@ -285,7 +291,7 @@ class TestPlan:
     def test_stops_the_spec_s_implementation(
         self, publish: dict[str, str], reason: str
     ) -> None:
-        assert plan(RUN, from_needs(check=SPEC_RUN, publish=publish), None) == [
+        assert plan(RUN, make_run_finish(check=SPEC_RUN, publish=publish), None) == [
             UNBLOCK,
             BLOCK,
             make_spec_stop(reason),
@@ -296,11 +302,11 @@ class TestPlan:
         ("failed", "step", "effects"),
         [
             pytest.param(
-                from_needs(implement_result="failure"),
+                make_run_finish(implement_result="failure"),
                 FailedStep(f"implement{SEP}Run the AFK agent session"),
                 [
                     BLOCK,
-                    failure_report(
+                    make_failure_report(
                         "The AFK run failed",
                         f"`implement{SEP}Run the AFK agent session` failed.",
                     ),
@@ -309,14 +315,14 @@ class TestPlan:
                 id="names the failed step",
             ),
             pytest.param(
-                from_needs(
+                make_run_finish(
                     implement={"agent-error": "Out of turns."},
                     implement_result="failure",
                 ),
                 FailedStep(f"implement{SEP}Run the AFK agent session"),
                 [
                     BLOCK,
-                    failure_report(
+                    make_failure_report(
                         "The AFK run failed",
                         f"`implement{SEP}Run the AFK agent session` failed. "
                         "The agent reported: Out of turns.",
@@ -326,14 +332,14 @@ class TestPlan:
                 id="adds the agent's error",
             ),
             pytest.param(
-                from_needs(implement_result="failure"),
+                make_run_finish(implement_result="failure"),
                 FailedStep(
                     f"implement{SEP}Run the AFK agent session",
                     errors=("Action failed.\n\nAdd the bot.", "Disk full."),
                 ),
                 [
                     BLOCK,
-                    failure_report(
+                    make_failure_report(
                         "The AFK run failed",
                         f"`implement{SEP}Run the AFK agent session` failed. "
                         "Its job reported:\n\n> Action failed.\n>\n> Add the bot."
@@ -344,7 +350,7 @@ class TestPlan:
                 id="quotes each error that its job reported",
             ),
             pytest.param(
-                from_needs(
+                make_run_finish(
                     implement={"agent-error": "Out of turns."},
                     implement_result="failure",
                 ),
@@ -354,7 +360,7 @@ class TestPlan:
                 ),
                 [
                     BLOCK,
-                    failure_report(
+                    make_failure_report(
                         "The AFK run failed",
                         f"`implement{SEP}Run the AFK agent session` failed. "
                         "The agent reported: Out of turns.",
@@ -364,21 +370,21 @@ class TestPlan:
                 id="leaves out a job error that repeats the agent's error",
             ),
             pytest.param(
-                from_needs(implement_result="failure"),
+                make_run_finish(implement_result="failure"),
                 None,
                 [
                     BLOCK,
-                    failure_report("The AFK run failed", "`unknown step` failed."),
+                    make_failure_report("The AFK run failed", "`unknown step` failed."),
                     RELEASE,
                 ],
                 id="names an unknown step when no step failed",
             ),
             pytest.param(
-                from_needs(check=SPEC_RUN, implement_result="failure"),
+                make_run_finish(check=SPEC_RUN, implement_result="failure"),
                 FailedStep(f"implement{SEP}Run the AFK agent session"),
                 [
                     BLOCK,
-                    failure_report(
+                    make_failure_report(
                         "The AFK run failed on child ticket #14",
                         f"`implement{SEP}Run the AFK agent session` failed.",
                     ),
@@ -394,16 +400,18 @@ class TestPlan:
         assert plan(RUN, failed, step) == effects
 
     def test_reports_a_cancelled_check_job(self) -> None:
-        cancelled = from_needs(check_result="cancelled", implement_result="skipped")
+        cancelled = make_run_finish(
+            check_result="cancelled", implement_result="skipped"
+        )
 
         assert plan(RUN, cancelled, FailedStep("check")) == [
             BLOCK,
-            failure_report("The AFK run failed", "`check` failed."),
+            make_failure_report("The AFK run failed", "`check` failed."),
             RELEASE,
         ]
 
     def test_queues_the_spec_with_the_afk_command_in_a_marker(self) -> None:
-        queued = from_needs(check={"queue": "true"}, implement_result="skipped")
+        queued = make_run_finish(check={"queue": "true"}, implement_result="skipped")
 
         assert plan(replace(RUN, comment_id=555, eyes=31), queued, None) == [
             EditLabels(number=12, add=("afk:queued",)),
@@ -429,7 +437,9 @@ class TestPlan:
     def test_dispatches_the_spec_s_next_run_and_keeps_it_in_progress(
         self, comment_id: int | None, inputs: dict[str, str]
     ) -> None:
-        continued = from_needs(check={**SPEC_RUN, "last-run": "false"}, publish=DONE)
+        continued = make_run_finish(
+            check={**SPEC_RUN, "last-run": "false"}, publish=DONE
+        )
 
         run = replace(RUN, comment_id=comment_id, eyes=31)
 
@@ -445,7 +455,7 @@ class TestRunFinish:
         def test_reads_the_outcome_the_pr_and_the_head_from_the_publish_job(
             self,
         ) -> None:
-            context = needs_context(
+            context = make_needs_context(
                 "implement",
                 publish={
                     "outcome": "done",
@@ -467,12 +477,14 @@ class TestRunFinish:
 class TestPlanFailure:
     def test_reports_the_failed_write_then_releases_the_ticket(self) -> None:
         effects = plan_failure(
-            replace(RUN, comment_id=555), from_needs(publish=DONE), "CloseIssue"
+            replace(RUN, comment_id=555), make_run_finish(publish=DONE), "CloseIssue"
         )
 
         assert effects == [
             BLOCK,
-            failure_report("The AFK run failed", f"`finish{SEP}CloseIssue` failed."),
+            make_failure_report(
+                "The AFK run failed", f"`finish{SEP}CloseIssue` failed."
+            ),
             RELEASE,
             CONFUSED,
         ]
@@ -480,26 +492,28 @@ class TestPlanFailure:
     def test_removes_the_app_s_eyes_after_reacting_confused(self) -> None:
         effects = plan_failure(
             replace(RUN, comment_id=555, eyes=31),
-            from_needs(publish=DONE),
+            make_run_finish(publish=DONE),
             "CloseIssue",
         )
 
         assert effects == [
             BLOCK,
-            failure_report("The AFK run failed", f"`finish{SEP}CloseIssue` failed."),
+            make_failure_report(
+                "The AFK run failed", f"`finish{SEP}CloseIssue` failed."
+            ),
             RELEASE,
             CONFUSED,
             UNREACT_EYES,
         ]
 
     def test_names_the_spec_s_child_ticket_and_the_agent_s_error(self) -> None:
-        failed = from_needs(
+        failed = make_run_finish(
             check=SPEC_RUN, implement={"agent-error": "Oops."}, publish=DONE
         )
 
         assert plan_failure(RUN, failed, "CloseIssue") == [
             BLOCK,
-            failure_report(
+            make_failure_report(
                 "The AFK run failed on child ticket #14",
                 f"`finish{SEP}CloseIssue` failed. The agent reported: Oops.",
             ),
@@ -543,7 +557,7 @@ RELEASE_JSON = {
 }
 
 
-def env_for(finished: dict[str, Any], *, dry_run: bool = False) -> dict[str, str]:
+def make_env(finished: dict[str, Any], *, dry_run: bool = False) -> dict[str, str]:
     return {
         **ENV,
         "AFK_NEEDS": json.dumps(finished),
@@ -556,11 +570,11 @@ def written(effects: str) -> list[dict[str, Any]]:
     return result
 
 
-def gh_call(*args: str) -> GhCall:
+def make_gh_call(*args: str) -> GhCall:
     return GhCall(list(args), "app-token", "owner/repo")
 
 
-def failed_job() -> dict[str, Any]:
+def make_failed_job() -> dict[str, Any]:
     return {
         "id": 7,
         "name": "implement",
@@ -574,7 +588,7 @@ class TestRun:
         self, tmp_path: Path
     ) -> None:
         gh, git = GhSpy(), GitSpy()
-        env = env_for(needs_context("implement", publish=DONE), dry_run=True)
+        env = make_env(make_needs_context("implement", publish=DONE), dry_run=True)
         output = tmp_path / "output"
         writer = Writer(gh, git, env, output)
 
@@ -598,19 +612,21 @@ class TestRun:
         ]
         gh = GhSpy(
             {
-                FAILED_STEP_READ: json.dumps({"jobs": [failed_job()]}),
+                FAILED_STEP_READ: json.dumps({"jobs": [make_failed_job()]}),
                 JOB_ERRORS_READ: json.dumps(annotations),
             }
         )
         git = GitSpy()
-        env = env_for(needs_context("implement", agent_result="failure"), dry_run=True)
+        env = make_env(
+            make_needs_context("implement", agent_result="failure"), dry_run=True
+        )
         output = tmp_path / "output"
         writer = Writer(gh, git, env, output)
 
         run_finish.run(gh, env, writer)
         writer.report()
 
-        report = failure_report(
+        report = make_failure_report(
             "The AFK run failed",
             f"`implement{SEP}Agent` failed. Its job reported:\n\n> Add the bot.",
         )
@@ -637,7 +653,7 @@ class TestRun:
         eyes = [{"id": 30, "user": {"id": 1}}, {"id": 31, "user": {"id": 900}}]
         gh, git = GhSpy({EYES_READ: json.dumps(eyes)}), GitSpy()
         env = {
-            **env_for(needs_context("implement", publish=DONE), dry_run=True),
+            **make_env(make_needs_context("implement", publish=DONE), dry_run=True),
             "AFK_COMMENT_ID": "555",
         }
         output = tmp_path / "output"
@@ -647,7 +663,7 @@ class TestRun:
         writer.report()
 
         assert (gh.calls, written(read_outputs(output)["effects"])) == (
-            [gh_call(*EYES_READ)],
+            [make_gh_call(*EYES_READ)],
             [
                 UNBLOCK_JSON,
                 RELEASE_JSON,
@@ -661,8 +677,8 @@ class TestRun:
     ) -> None:
         close = ("issue", "close", "14", "--comment", "Implemented in abc123")
         gh, git = GhSpy(failing=close), GitSpy()
-        env = env_for(
-            needs_context(
+        env = make_env(
+            make_needs_context(
                 "implement", check={**SPEC_RUN, "last-run": "true"}, publish=DONE
             )
         )
@@ -671,36 +687,36 @@ class TestRun:
             run_finish.run(gh, env, Writer(gh, git, env, tmp_path / "output"))
 
         assert gh.calls == [
-            gh_call(*close),
-            gh_call("issue", "edit", "12", "--add-label", "afk:blocked"),
-            gh_call(
+            make_gh_call(*close),
+            make_gh_call("issue", "edit", "12", "--add-label", "afk:blocked"),
+            make_gh_call(
                 "issue",
                 "comment",
                 "12",
                 "--body",
-                failure_report(
+                make_failure_report(
                     "The AFK run failed on child ticket #14",
                     f"`finish{SEP}CloseIssue` failed.",
                 ).body,
             ),
-            gh_call("issue", "edit", "12", "--remove-label", "afk:in-progress"),
+            make_gh_call("issue", "edit", "12", "--remove-label", "afk:in-progress"),
         ]
 
     def test_reports_and_releases_after_a_failed_read_then_fails(
         self, tmp_path: Path
     ) -> None:
         gh, git = GhSpy(failing=("api",)), GitSpy()
-        env = env_for(needs_context("implement", agent_result="failure"))
+        env = make_env(make_needs_context("implement", agent_result="failure"))
 
         with pytest.raises(subprocess.CalledProcessError):
             run_finish.run(gh, env, Writer(gh, git, env, tmp_path / "output"))
 
-        assert gh.calls[2] == gh_call(
+        assert gh.calls[2] == make_gh_call(
             "issue",
             "comment",
             "12",
             "--body",
-            failure_report(
+            make_failure_report(
                 "The AFK run failed", f"`finish{SEP}Read the failed step` failed."
             ).body,
         )

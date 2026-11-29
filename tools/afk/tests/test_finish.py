@@ -40,7 +40,7 @@ class TestNeeds:
             assert (parsed.failed, parsed.implemented) == (True, False)
 
 
-def job(
+def make_job(
     name: str, conclusion: str | None, *steps: tuple[str, str | None]
 ) -> dict[str, Any]:
     return {
@@ -57,8 +57,8 @@ class TestFailedStep:
         [
             pytest.param(
                 [
-                    job("check", "success", ("Read", "success")),
-                    job(
+                    make_job("check", "success", ("Read", "success")),
+                    make_job(
                         "implement",
                         "failure",
                         ("Checkout", "success"),
@@ -70,7 +70,7 @@ class TestFailedStep:
             ),
             pytest.param(
                 [
-                    job(
+                    make_job(
                         "implement",
                         "cancelled",
                         ("Checkout", "success"),
@@ -82,24 +82,24 @@ class TestFailedStep:
             ),
             pytest.param(
                 [
-                    job("check", "failure", ("Read", "failure")),
-                    job("implement", "failure", ("Agent", "failure")),
+                    make_job("check", "failure", ("Read", "failure")),
+                    make_job("implement", "failure", ("Agent", "failure")),
                 ],
                 FailedStep(f"check{SEP}Read", job_id=7),
                 id="names the first failed job",
             ),
             pytest.param(
-                [job("finish", None, ("Mint", "failure"), ("Finish", None))],
+                [make_job("finish", None, ("Mint", "failure"), ("Finish", None))],
                 FailedStep(f"finish{SEP}Mint", job_id=7),
                 id="names a failed step of a job that is still running",
             ),
             pytest.param(
-                [job("implement", "cancelled")],
+                [make_job("implement", "cancelled")],
                 FailedStep("implement", job_id=7),
                 id="names a cancelled job that ran no step",
             ),
             pytest.param(
-                [job("finish", None, ("Mint", "cancelled"), ("Finish", None))],
+                [make_job("finish", None, ("Mint", "cancelled"), ("Finish", None))],
                 None,
                 id="skips a running job whose only stopped step was cancelled",
             ),
@@ -109,7 +109,7 @@ class TestFailedStep:
                 id="skips a job without steps",
             ),
             pytest.param(
-                [job("check", "success", ("Read", "success"))],
+                [make_job("check", "success", ("Read", "success"))],
                 None,
                 id="finds none when nothing failed",
             ),
@@ -121,7 +121,7 @@ class TestFailedStep:
         assert failed_step({"total_count": len(jobs), "jobs": jobs}) == step
 
 
-def annotation(level: str, message: str) -> dict[str, Any]:
+def make_annotation(level: str, message: str) -> dict[str, Any]:
     return {"annotation_level": level, "message": message}
 
 
@@ -130,17 +130,17 @@ class TestJobErrors:
         ("annotations", "errors"),
         [
             pytest.param(
-                [annotation("failure", "Action failed with error: Add the bot.")],
+                [make_annotation("failure", "Action failed with error: Add the bot.")],
                 ("Action failed with error: Add the bot.",),
                 id="keeps a failure annotation's message",
             ),
             pytest.param(
-                [annotation("failure", "Process completed with exit code 1.")],
+                [make_annotation("failure", "Process completed with exit code 1.")],
                 (),
                 id="drops the runner's exit code, which names no cause",
             ),
             pytest.param(
-                [annotation("warning", "Node 20 is deprecated.")],
+                [make_annotation("warning", "Node 20 is deprecated.")],
                 (),
                 id="drops a warning",
             ),

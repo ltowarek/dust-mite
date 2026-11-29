@@ -15,20 +15,20 @@ from tests.finish_context import (
     RUN_URL,
     SEP,
     UNBLOCK,
-    failure_report,
-    needs_context,
+    make_failure_report,
+    make_needs_context,
 )
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 RUN = AfkRun(number=12, comment_id=555, url=RUN_URL)
 
 
-def update_branch_context(
+def make_update_branch_context(
     check: dict[str, str] | None = None,
     update_branch: dict[str, str] | None = None,
     update_branch_result: str = "success",
 ) -> dict[str, Any]:
-    return needs_context(
+    return make_needs_context(
         "update-branch",
         check=check,
         agent=update_branch,
@@ -39,7 +39,7 @@ def update_branch_context(
 class TestPlan:
     def test_refuses_with_the_check_jobs_reason_then_reacts_confused(self) -> None:
         refused = UpdateBranchFinish.parse(
-            update_branch_context(
+            make_update_branch_context(
                 check={"refusal": "Refused."}, update_branch_result="skipped"
             )
         )
@@ -51,7 +51,9 @@ class TestPlan:
         ]
 
     def test_clears_afk_blocked_then_reacts_rocket_after_its_work(self) -> None:
-        assert plan(RUN, UpdateBranchFinish.parse(update_branch_context()), None) == [
+        assert plan(
+            RUN, UpdateBranchFinish.parse(make_update_branch_context()), None
+        ) == [
             UNBLOCK,
             RELEASE,
             React(comment_id=555, content="rocket"),
@@ -62,7 +64,9 @@ class TestPlan:
     ) -> None:
         output = {"already_covered": [{"problem": "X.", "covered_by": 30}]}
         finished = UpdateBranchFinish.parse(
-            update_branch_context(update_branch={"agent-output": json.dumps(output)})
+            make_update_branch_context(
+                update_branch={"agent-output": json.dumps(output)}
+            )
         )
 
         assert plan(RUN, finished, None) == [
@@ -75,12 +79,12 @@ class TestPlan:
         self,
     ) -> None:
         failed = UpdateBranchFinish.parse(
-            update_branch_context(update_branch_result="failure")
+            make_update_branch_context(update_branch_result="failure")
         )
 
         assert plan(RUN, failed, FailedStep(f"update-branch{SEP}Merge main")) == [
             BLOCK,
-            failure_report(
+            make_failure_report(
                 "The AFK run that updates this PR's branch failed",
                 f"`update-branch{SEP}Merge main` failed.",
                 "/afk update-branch",
@@ -96,7 +100,7 @@ class TestRun:
     ) -> None:
         jobs = ("api", "repos/owner/repo/actions/runs/99/attempts/1/jobs?per_page=100")
         gh, git = GhSpy({jobs: json.dumps({"jobs": []})}), GitSpy()
-        context = update_branch_context(
+        context = make_update_branch_context(
             update_branch={"agent-error": "Out of turns."},
             update_branch_result="failure",
         )
@@ -118,7 +122,7 @@ class TestRun:
         writer.report()
 
         assert json.loads(read_outputs(output)["effects"])[1]["body"] == (
-            failure_report(
+            make_failure_report(
                 "The AFK run that updates this PR's branch failed",
                 "`unknown step` failed. The agent reported: Out of turns.",
                 "/afk update-branch",

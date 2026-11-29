@@ -18,7 +18,7 @@ def make_diverged(tmp_path: Path) -> tuple[Repository, str]:
     return origin, head
 
 
-def uncommitted(main: str) -> str:
+def make_uncommitted_refusal(main: str) -> str:
     return (
         "Refused to publish: the agent's commits do not contain the merged commit "
         f"`{main}` of main, so the merge is not committed."
@@ -100,7 +100,7 @@ class TestRun:
                 AFK_MAIN_SHA=origin.head(),
             )
 
-        assert str(refusal.value) == uncommitted(origin.head())
+        assert str(refusal.value) == make_uncommitted_refusal(origin.head())
 
     def test_refuses_a_merge_that_the_agent_left_uncommitted(
         self, tmp_path: Path
@@ -120,7 +120,7 @@ class TestRun:
                 AFK_MAIN_SHA=origin.head(),
             )
 
-        assert str(refusal.value) == uncommitted(origin.head())
+        assert str(refusal.value) == make_uncommitted_refusal(origin.head())
 
     def test_leaves_head_on_the_pr_s_head_when_it_already_holds_main(
         self, tmp_path: Path

@@ -14,7 +14,7 @@ UNBLOCK = EditLabels(number=12, remove=("afk:blocked",))
 RELEASE = EditLabels(number=12, remove=("afk:in-progress",))
 
 
-def needs_context(
+def make_needs_context(
     agent_job: str,
     check: dict[str, str] | None = None,
     agent: dict[str, str] | None = None,
@@ -31,7 +31,9 @@ def needs_context(
     }
 
 
-def failure_report(text: str, reason: str, command: str = "/afk implement") -> Comment:
+def make_failure_report(
+    text: str, reason: str, command: str = "/afk implement"
+) -> Comment:
     """Return the comment that reports a failure on #12."""
     return Comment(
         number=12,

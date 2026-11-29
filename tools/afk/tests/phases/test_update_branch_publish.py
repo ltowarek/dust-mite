@@ -19,7 +19,7 @@ MERGED = Merged(main="main456", merge=Merge.CLEAN, run_url=RUN_URL)
 PUSH = PushBranch(repository="owner/repo", branch="feature", lease="head123")
 
 
-def conflict_output(**fields: object) -> dict[str, Any]:
+def make_conflict_output(**fields: object) -> dict[str, Any]:
     return {"conflict_summary": "Kept both lines.", "needs_dut_run": False, **fields}
 
 
@@ -49,7 +49,7 @@ class TestPlan:
         self,
     ) -> None:
         merged = replace(MERGED, merge=Merge.CONFLICT)
-        output = conflict_output(
+        output = make_conflict_output(
             already_covered=[{"problem": "The camera\n breaks.", "covered_by": 30}]
         )
 
@@ -68,7 +68,7 @@ class TestPlan:
         self,
     ) -> None:
         merged = replace(MERGED, merge=Merge.CONFLICT)
-        output = conflict_output(needs_dut_run=True, car_variant="copper")
+        output = make_conflict_output(needs_dut_run=True, car_variant="copper")
 
         assert plan(output, PR, merged, repository="owner/repo") == [
             PUSH,
@@ -87,7 +87,7 @@ ENV = {
     "AFK_HEAD_SHA": "head123",
     "AFK_MAIN_SHA": "main456",
     "AFK_MERGE": "conflict",
-    "AFK_AGENT_OUTPUT": json.dumps(conflict_output()),
+    "AFK_AGENT_OUTPUT": json.dumps(make_conflict_output()),
     "AFK_APP_TOKEN": "app-token",
     "AFK_DRY_RUN": "true",
     "GH_REPO": "owner/repo",
