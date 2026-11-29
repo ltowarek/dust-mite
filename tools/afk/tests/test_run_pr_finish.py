@@ -25,7 +25,9 @@ RUN = Run(number=12, comment_id=555, url=RUN_URL)
 class TestPlan:
     def test_refuses_with_the_check_jobs_reason_then_reacts_confused(self) -> None:
         refused = Ending.parse(
-            needs_context(check={"refusal": "Refused."}, implement_result="skipped")
+            needs_context(
+                "implement", check={"refusal": "Refused."}, agent_result="skipped"
+            )
         )
 
         assert plan(RUN, refused, None) == [
@@ -35,7 +37,7 @@ class TestPlan:
         ]
 
     def test_clears_afk_blocked_then_reacts_rocket_after_its_work(self) -> None:
-        assert plan(RUN, Ending.parse(needs_context()), None) == [
+        assert plan(RUN, Ending.parse(needs_context("implement")), None) == [
             UNBLOCK,
             RELEASE,
             React(comment_id=555, content="rocket"),
@@ -49,7 +51,7 @@ class TestPlan:
             ],
         }
         finished = Ending.parse(
-            needs_context(implement={"agent-output": json.dumps(output)})
+            needs_context("implement", agent={"agent-output": json.dumps(output)})
         )
 
         assert plan(RUN, finished, None)[0] == Comment(
@@ -62,7 +64,9 @@ class TestPlan:
     def test_reports_a_failed_implement_job_then_reacts_confused(self) -> None:
         failed = Ending.parse(
             needs_context(
-                implement={"agent-error": "Out of turns."}, implement_result="failure"
+                "implement",
+                agent={"agent-error": "Out of turns."},
+                agent_result="failure",
             )
         )
 
@@ -87,7 +91,7 @@ class TestRun:
             "GITHUB_SERVER_URL": "https://github.com",
             "GITHUB_RUN_ID": "99",
             "AFK_TICKET": "12",
-            "AFK_NEEDS": json.dumps(needs_context()),
+            "AFK_NEEDS": json.dumps(needs_context("implement")),
             "AFK_DRY_RUN": "true",
         }
         output = tmp_path / "output"

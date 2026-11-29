@@ -28,11 +28,12 @@ def update_branch_context(
     update_branch: dict[str, str] | None = None,
     update_branch_result: str = "success",
 ) -> dict[str, Any]:
-    context = needs_context(
-        check=check, implement=update_branch, implement_result=update_branch_result
+    return needs_context(
+        "update-branch",
+        check=check,
+        agent=update_branch,
+        agent_result=update_branch_result,
     )
-    context["update-branch"] = context.pop("implement")
-    return context
 
 
 class TestPlan:

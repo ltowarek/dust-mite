@@ -51,9 +51,9 @@ def ending(
     check_result: str = "success",
     implement_result: str = "success",
 ) -> Ending:
-    return Ending.parse(
-        needs_context(check, implement, publish, check_result, implement_result)
-    )
+    context = needs_context("implement", check, implement, publish, implement_result)
+    context["check"]["result"] = check_result
+    return Ending.parse(context)
 
 
 class TestPlan:
@@ -417,12 +417,13 @@ class TestEnding:
             self,
         ) -> None:
             context = needs_context(
+                "implement",
                 publish={
                     "outcome": "done",
                     "pr-url": "https://github.com/owner/repo/pull/40",
                     "sha": "abc123",
                     "needs-car-reason": "",
-                }
+                },
             )
 
             parsed = Ending.parse(context)
@@ -521,7 +522,7 @@ class TestRun:
         self, tmp_path: Path
     ) -> None:
         gh, git = GhSpy(), GitSpy()
-        env = env_for(needs_context(publish=DONE), dry_run=True)
+        env = env_for(needs_context("implement", publish=DONE), dry_run=True)
         output = tmp_path / "output"
         writer = Writer(gh, git, env, output)
 
@@ -563,7 +564,7 @@ class TestRun:
             }
         )
         git = GitSpy()
-        env = env_for(needs_context(implement_result="failure"), dry_run=True)
+        env = env_for(needs_context("implement", agent_result="failure"), dry_run=True)
         output = tmp_path / "output"
         writer = Writer(gh, git, env, output)
 
@@ -587,7 +588,7 @@ class TestRun:
         eyes = [{"id": 30, "user": {"id": 1}}, {"id": 31, "user": {"id": 900}}]
         gh, git = GhSpy({EYES_READ: json.dumps(eyes)}), GitSpy()
         env = {
-            **env_for(needs_context(publish=DONE), dry_run=True),
+            **env_for(needs_context("implement", publish=DONE), dry_run=True),
             "AFK_COMMENT_ID": "555",
         }
         output = tmp_path / "output"
@@ -607,7 +608,9 @@ class TestRun:
         close = ("issue", "close", "14", "--comment", "Implemented in abc123")
         gh, git = GhSpy(failing=close), GitSpy()
         env = env_for(
-            needs_context(check={**SPEC_RUN, "last-run": "true"}, publish=DONE)
+            needs_context(
+                "implement", check={**SPEC_RUN, "last-run": "true"}, publish=DONE
+            )
         )
 
         with pytest.raises(subprocess.CalledProcessError):
@@ -633,7 +636,7 @@ class TestRun:
         self, tmp_path: Path
     ) -> None:
         gh, git = GhSpy(failing=("api",)), GitSpy()
-        env = env_for(needs_context(implement_result="failure"))
+        env = env_for(needs_context("implement", agent_result="failure"))
 
         with pytest.raises(subprocess.CalledProcessError):
             run_finish.run(gh, env, Writer(gh, git, env, tmp_path / "output"))

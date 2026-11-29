@@ -15,18 +15,18 @@ RELEASE = EditLabels(number=12, remove=("afk:in-progress",))
 
 
 def needs_context(
+    agent_job: str,
     check: dict[str, str] | None = None,
-    implement: dict[str, str] | None = None,
+    agent: dict[str, str] | None = None,
     publish: dict[str, str] | None = None,
-    check_result: str = "success",
-    implement_result: str = "success",
+    agent_result: str = "success",
 ) -> dict[str, Any]:
-    """Return a finish job's `needs` context, whose `implement` job runs the agent."""
-    # The publish job runs only after the implement job succeeds.
-    publish_result = "success" if implement_result == "success" else "skipped"
+    """Return a finish job's `needs` context, whose `agent_job` runs the agent."""
+    # The publish job runs only after the agent's job succeeds.
+    publish_result = "success" if agent_result == "success" else "skipped"
     return {
-        "check": {"result": check_result, "outputs": check or {}},
-        "implement": {"result": implement_result, "outputs": implement or {}},
+        "check": {"result": "success", "outputs": check or {}},
+        agent_job: {"result": agent_result, "outputs": agent or {}},
         "publish": {"result": publish_result, "outputs": publish or {}},
     }
 
