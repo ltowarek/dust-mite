@@ -5,8 +5,6 @@ from collections.abc import Mapping, Sequence
 
 from afk.runner import Runner
 
-MAIN = "origin/main"
-
 
 def _authorization(token: str) -> dict[str, str]:
     # Keyed to github.com, so a URL rewrite in the agent's config sends it nowhere else.
