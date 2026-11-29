@@ -41,7 +41,6 @@ runs:
       run: |
         "$AFK_PYTHON" -m afk hand-over
 
-    # A failed agent leaves nothing to publish.
     - name: Upload the agent's work
       if: inputs.agent-outcome != 'failure'
       uses: actions/upload-artifact@v7.0.2

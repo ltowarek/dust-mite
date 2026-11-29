@@ -1032,7 +1032,7 @@ jobs:
   afk-run-publish:
     name: afk-run-publish (${{ matrix.case }})
 
-    # The production implement job's permissions; the App's token does the reads, and a dry run skips the writes.
+    # The production job's permissions; the App's token does the reads, and a dry run skips the writes.
     permissions:
       contents: read
 
@@ -1126,7 +1126,7 @@ jobs:
   afk-run-pr-publish:
     name: afk-run-pr-publish (${{ matrix.case }})
 
-    # The production implement job's permissions; publish reads only the checkout, and a dry run skips the writes.
+    # The production job's permissions; publish reads only the checkout, and a dry run skips the writes.
     permissions:
       contents: read
 

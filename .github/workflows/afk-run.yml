@@ -67,7 +67,6 @@ on:
 
 permissions: {}
 
-# A dry run stays out of the AFK run queue.
 concurrency:
   group: ${{ inputs.dry-run && format('afk-run-dry-run-{0}', github.run_id) || 'afk-run' }}
   queue: max
@@ -115,7 +114,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
 
-    # The agent's reads, through claude-code-action's github_token.
     permissions:
       contents: read
       issues: read
@@ -135,7 +133,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # The afk-run-receive action expects the agent's commits on the same commit.
+      # afk-run-receive takes the agent's commits on this base: the branch's tip when it exists, else the checkout.
       - name: Switch to the branch
         run: git switch "$BRANCH" || git switch -c "$BRANCH"
 
@@ -157,7 +155,6 @@ jobs:
           github_token: ${{ github.token }}
           bot_name: ${{ vars.AFK_APP_SLUG }}[bot]
           bot_id: ${{ vars.AFK_APP_BOT_ID }}
-          # The AFK dispatcher's GITHUB_TOKEN starts a run as github-actions; a dry run starts as whoever last pushed to the pull request, such as Dependabot or the AFK App.
           allowed_bots: ${{ inputs.dry-run && format('github-actions,dependabot,{0}', vars.AFK_APP_SLUG) || 'github-actions' }}
           plugin_marketplaces: https://github.com/anthropics/claude-plugins-official.git
           plugins: mattpocock-skills@claude-plugins-official
@@ -179,7 +176,6 @@ jobs:
             --allowedTools Bash,Read,Edit,Write,Glob,Grep,Skill,Task,TodoWrite
             --json-schema ${{ steps.schema.outputs.json }}
 
-      # Also after a failed agent, so that the action sets the agent's error for finish.
       - name: Hand the agent's commits and output to the publish job
         id: hand-over
         if: '!cancelled()'

@@ -65,7 +65,6 @@ on:
 
 permissions: {}
 
-# Shares the AFK queue with afk-run.yml; a dry run stays out of it.
 concurrency:
   group: ${{ inputs.dry-run && format('afk-update-branch-dry-run-{0}', github.run_id) || 'afk-run' }}
   queue: max
@@ -110,7 +109,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
 
-    # The agent's reads, through claude-code-action's github_token.
     permissions:
       contents: read
       issues: read
@@ -158,7 +156,6 @@ jobs:
           github_token: ${{ github.token }}
           bot_name: ${{ vars.AFK_APP_SLUG }}[bot]
           bot_id: ${{ vars.AFK_APP_BOT_ID }}
-          # The AFK dispatcher's GITHUB_TOKEN starts a run as github-actions; a dry run starts as whoever last pushed to the pull request, such as Dependabot or the AFK App.
           allowed_bots: ${{ inputs.dry-run && format('github-actions,dependabot,{0}', vars.AFK_APP_SLUG) || 'github-actions' }}
           prompt: |
             ${{ needs.check.outputs.url }} (branch `${{ needs.check.outputs.branch }}`) conflicts with `main`. `git merge --no-edit origin/main` has already run and left its conflicts in the working tree.
@@ -177,7 +174,6 @@ jobs:
             --allowedTools Bash,Read,Edit,Write,Glob,Grep,Task,TodoWrite
             --json-schema ${{ steps.schema.outputs.json }}
 
-      # Also after a failed agent, so that the action sets the agent's error for finish.
       - name: Hand the merge and the agent's output to the publish job
         id: hand-over
         if: "!cancelled() && steps.merge.outcome == 'success'"

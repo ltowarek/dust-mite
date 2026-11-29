@@ -8,12 +8,10 @@ permissions: {}
 
 jobs:
   dispatch:
-    # Only the owner, by account id, since a login can change hands.
     if: github.event.comment.user.id == github.repository_owner_id && startsWith(github.event.comment.body, '/afk')
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    # One command at a time, so two commands can't both pass the afk:in-progress check.
     concurrency:
       group: afk-dispatch
       queue: max
