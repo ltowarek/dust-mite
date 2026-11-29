@@ -46,6 +46,16 @@ RENDERED_PR_BODY = (
 )
 
 
+RUN_LINK = "[AFK run](https://github.com/owner/repo/actions/runs/100)\n"
+PUSH = PushBranch(repository="owner/repo", branch="afk/issue-7-100")
+PR_TEXT = f"Closes #7\n\n{RENDERED_PR_BODY}\n\n{RUN_LINK}"
+CREATE_PR = CreatePullRequest(
+    branch="afk/issue-7-100", title="feat: add a thing", body=PR_TEXT
+)
+READY = MarkPullRequestReady(branch="afk/issue-7-100")
+TRIAGE = EditLabels(number=8, add=("needs-triage",), remove=("ready-for-agent",))
+
+
 def make_output(**fields: object) -> dict[str, Any]:
     return {
         "outcome": "done",
@@ -63,15 +73,7 @@ class TestPlan:
         ) -> None:
             effects = plan(make_output(), RUN, open_pr=None)
 
-            assert effects[:2] == [
-                PushBranch(repository="owner/repo", branch="afk/issue-7-100"),
-                CreatePullRequest(
-                    branch="afk/issue-7-100",
-                    title="feat: add a thing",
-                    body=f"Closes #7\n\n{RENDERED_PR_BODY}\n\n"
-                    "[AFK run](https://github.com/owner/repo/actions/runs/100)\n",
-                ),
-            ]
+            assert effects == [PUSH, CREATE_PR, READY]
 
         def test_gives_an_open_pr_the_agent_s_title_and_body_on_the_last_run(
             self,
@@ -80,12 +82,13 @@ class TestPlan:
                 make_output(), RUN, open_pr="https://github.com/owner/repo/pull/9"
             )
 
-            assert effects[1] == EditPullRequest(
-                branch="afk/issue-7-100",
-                title="feat: add a thing",
-                body=f"Closes #7\n\n{RENDERED_PR_BODY}\n\n"
-                "[AFK run](https://github.com/owner/repo/actions/runs/100)\n",
-            )
+            assert effects == [
+                PUSH,
+                EditPullRequest(
+                    branch="afk/issue-7-100", title="feat: add a thing", body=PR_TEXT
+                ),
+                READY,
+            ]
 
         def test_writes_each_merge_danger_note_under_its_line(self) -> None:
             merge_danger = {
@@ -98,12 +101,18 @@ class TestPlan:
 
             effects = plan(output, RUN, open_pr=None)
 
-            assert isinstance(effects[1], CreatePullRequest)
-            assert effects[1].body.endswith(
-                "## Merge Danger\n\n**Door:** one-way\n\nDrops a table.\n\n"
-                "**Blast Radius:** data\n\nOld rows are lost.\n\n"
-                "[AFK run](https://github.com/owner/repo/actions/runs/100)\n"
-            )
+            assert effects == [
+                PUSH,
+                CreatePullRequest(
+                    branch="afk/issue-7-100",
+                    title="feat: add a thing",
+                    body="Closes #7\n\n## Summary\n\nAdds a thing.\n\n"
+                    "## Evidence\n\n**Before:** No thing.\n\n**After:** A thing.\n\n"
+                    "## Merge Danger\n\n**Door:** one-way\n\nDrops a table.\n\n"
+                    f"**Blast Radius:** data\n\nOld rows are lost.\n\n{RUN_LINK}",
+                ),
+                READY,
+            ]
 
         def test_leaves_an_open_pr_as_it_is_before_the_last_run(self) -> None:
             effects = plan(
@@ -112,16 +121,14 @@ class TestPlan:
                 open_pr="https://github.com/owner/repo/pull/9",
             )
 
-            assert effects == [
-                PushBranch(repository="owner/repo", branch="afk/issue-7-100")
-            ]
+            assert effects == [PUSH]
 
         @pytest.mark.parametrize(
             ("output", "last"),
             [
                 pytest.param(
                     make_output(),
-                    MarkPullRequestReady(branch="afk/issue-7-100"),
+                    READY,
                     id="marks the PR ready when it needs no DUT run",
                 ),
                 pytest.param(
@@ -136,15 +143,12 @@ class TestPlan:
         def test_hands_the_pr_on_after_the_last_run(
             self, output: dict[str, Any], last: Effect
         ) -> None:
-            assert plan(output, RUN, open_pr=None)[-1] == last
+            assert plan(output, RUN, open_pr=None) == [PUSH, CREATE_PR, last]
 
         def test_leaves_a_new_pr_a_draft_before_the_last_run(self) -> None:
             effects = plan(make_output(), replace(RUN, last_run=False), open_pr=None)
 
-            assert [type(effect) for effect in effects] == [
-                PushBranch,
-                CreatePullRequest,
-            ]
+            assert effects == [PUSH, CREATE_PR]
 
     class TestNeedsCar:
         def test_labels_the_worked_ticket_for_the_car_and_comments_the_reason(
@@ -170,14 +174,15 @@ class TestPlan:
         def test_comments_an_empty_reason_when_the_agent_gives_none(self) -> None:
             output = {"outcome": "needs_car", "needs_dut_run": False}
 
-            comment = plan(output, RUN, open_pr=None)[1]
-
-            assert comment == Comment(
-                number=8,
-                body="Finding the fix needs the car, so this AFK run pushed nothing."
-                "\n\n**Reason:** \n\n"
-                "**Run:** https://github.com/owner/repo/actions/runs/100\n",
-            )
+            assert plan(output, RUN, open_pr=None) == [
+                EditLabels(number=8, add=("needs-car:",)),
+                Comment(
+                    number=8,
+                    body="Finding the fix needs the car, so this AFK run pushed "
+                    "nothing.\n\n**Reason:** \n\n"
+                    "**Run:** https://github.com/owner/repo/actions/runs/100\n",
+                ),
+            ]
 
     class TestSpecGap:
         def test_hands_the_worked_ticket_back_to_triage_with_the_gaps(self) -> None:
@@ -188,9 +193,7 @@ class TestPlan:
             }
 
             assert plan(output, RUN, open_pr=None) == [
-                EditLabels(
-                    number=8, add=("needs-triage",), remove=("ready-for-agent",)
-                ),
+                TRIAGE,
                 Comment(
                     number=8,
                     body="> *Spec gap found by an AFK agent session while working "
@@ -208,14 +211,15 @@ class TestPlan:
                 "already_covered": None,
             }
 
-            comment = plan(output, RUN, open_pr=None)[1]
-
-            assert comment == Comment(
-                number=8,
-                body="> *Spec gap found by an AFK agent session while working this "
-                "ticket.* ([run](https://github.com/owner/repo/actions/runs/100))"
-                "\n\n\n",
-            )
+            assert plan(output, RUN, open_pr=None) == [
+                TRIAGE,
+                Comment(
+                    number=8,
+                    body="> *Spec gap found by an AFK agent session while working "
+                    "this ticket.* ([run](https://github.com/owner/repo/actions/runs"
+                    "/100))\n\n\n",
+                ),
+            ]
 
         def test_lists_the_follow_ups_already_covered_on_one_line_each(
             self,
@@ -230,16 +234,17 @@ class TestPlan:
                 ],
             }
 
-            comment = plan(output, RUN, open_pr=None)[1]
-
-            assert comment == Comment(
-                number=8,
-                body="> *Spec gap found by an AFK agent session while working this "
-                "ticket.* ([run](https://github.com/owner/repo/actions/runs/100))"
-                "\n\nWhich port?\n\n## Follow-ups already covered\n\n"
-                "- The log is noisy. Covered by #12.\n"
-                "- The test is slow. Covered by #13.\n",
-            )
+            assert plan(output, RUN, open_pr=None) == [
+                TRIAGE,
+                Comment(
+                    number=8,
+                    body="> *Spec gap found by an AFK agent session while working "
+                    "this ticket.* ([run](https://github.com/owner/repo/actions/runs"
+                    "/100))\n\nWhich port?\n\n## Follow-ups already covered\n\n"
+                    "- The log is noisy. Covered by #12.\n"
+                    "- The test is slow. Covered by #13.\n",
+                ),
+            ]
 
 
 PR_URL = "https://github.com/owner/repo/pull/9"

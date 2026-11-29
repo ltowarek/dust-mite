@@ -42,6 +42,19 @@ DONE = {
     "pr-url": "https://github.com/owner/repo/pull/40",
     "sha": "abc123",
 }
+ROCKET = React(comment_id=555, content="rocket")
+CONFUSED = React(comment_id=555, content="confused")
+UNREACT_EYES = Unreact(comment_id=555, reaction_id=31)
+
+
+def make_spec_stop(reason: str) -> Comment:
+    return Comment(
+        number=12,
+        body="AFK spec implementation stopped at child ticket #14.\n\n"
+        f"**Reason:** {reason}\n\n"
+        f"**Run:** {RUN_URL}\n\n"
+        "Comment `/afk implement` to resume it.\n",
+    )
 
 
 def from_needs(
@@ -70,66 +83,81 @@ class TestPlan:
             check={"refusal": "Refused.", "block": "true"}, implement_result="skipped"
         )
 
-        assert plan(RUN, refused, None)[:2] == [
+        assert plan(RUN, refused, None) == [
             BLOCK,
             Comment(number=12, body="Refused."),
+            RELEASE,
         ]
 
     def test_clears_afk_blocked_then_releases_after_its_work(self) -> None:
         assert plan(RUN, from_needs(publish=DONE), None) == [UNBLOCK, RELEASE]
 
     @pytest.mark.parametrize(
-        ("finished", "content"),
+        ("finished", "effects"),
         [
-            pytest.param(from_needs(publish=DONE), "rocket", id="rocket when done"),
+            pytest.param(
+                from_needs(publish=DONE),
+                [UNBLOCK, RELEASE, ROCKET],
+                id="rocket when done",
+            ),
             pytest.param(
                 from_needs(check={"refusal": "Refused."}, implement_result="skipped"),
-                "confused",
+                [Comment(number=12, body="Refused."), RELEASE, CONFUSED],
                 id="confused when refused",
             ),
             pytest.param(
                 from_needs(publish={"outcome": "spec_gap"}),
-                "confused",
+                [UNBLOCK, RELEASE, CONFUSED],
                 id="confused at a spec gap",
             ),
             pytest.param(
                 from_needs(publish={"outcome": "needs_car"}),
-                "confused",
+                [UNBLOCK, RELEASE, CONFUSED],
                 id="confused when the fix needs the car",
             ),
             pytest.param(
                 from_needs(implement_result="failure"),
-                "confused",
+                [
+                    BLOCK,
+                    failure_report("The AFK run failed", "`unknown step` failed."),
+                    RELEASE,
+                    CONFUSED,
+                ],
                 id="confused when the implement job failed",
             ),
         ],
     )
     def test_reacts_to_the_afk_command_last(
-        self, finished: RunFinish, content: str
+        self, finished: RunFinish, effects: list[Effect]
     ) -> None:
-        effects = plan(replace(RUN, comment_id=555), finished, None)
-
-        assert effects[-1] == React(comment_id=555, content=content)
+        assert plan(replace(RUN, comment_id=555), finished, None) == effects
 
     def test_removes_the_app_s_eyes_after_its_end_reaction(self) -> None:
         effects = plan(
             replace(RUN, comment_id=555, eyes=31), from_needs(publish=DONE), None
         )
 
-        assert effects[-2:] == [
-            React(comment_id=555, content="rocket"),
-            Unreact(comment_id=555, reaction_id=31),
-        ]
+        assert effects == [UNBLOCK, RELEASE, ROCKET, UNREACT_EYES]
 
     @pytest.mark.parametrize(
-        ("check", "worked"),
+        ("check", "worked", "then"),
         [
-            pytest.param({}, 12, id="on the ticket"),
-            pytest.param(SPEC_RUN, 14, id="on a spec's child ticket"),
+            pytest.param({}, 12, [UNBLOCK, RELEASE], id="on the ticket"),
+            pytest.param(
+                SPEC_RUN,
+                14,
+                [
+                    UNBLOCK,
+                    BLOCK,
+                    make_spec_stop("It has a spec gap, whose questions are on it."),
+                    RELEASE,
+                ],
+                id="on a spec's child ticket",
+            ),
         ],
     )
     def test_files_each_follow_up_ticket_from_the_worked_ticket(
-        self, check: dict[str, str], worked: int
+        self, check: dict[str, str], worked: int, then: list[Effect]
     ) -> None:
         output = {
             "outcome": "spec_gap",
@@ -160,7 +188,7 @@ class TestPlan:
             f"> *Follow-up ticket filed by an AFK agent session while working "
             f"#{worked}.* ([run]({RUN_URL}))\n\n"
         )
-        assert effects[:2] == [
+        assert effects == [
             CreateIssue(
                 title="Fix the camera",
                 body=f"{header}It breaks.\n",
@@ -171,6 +199,7 @@ class TestPlan:
                 body=f"{header}It is undocumented.\n",
                 labels=("needs-triage", "source:follow-up", "documentation", "drive"),
             ),
+            *then,
         ]
 
     def test_comments_the_follow_ups_already_covered_on_its_branch_s_pr(
@@ -189,12 +218,16 @@ class TestPlan:
             publish=DONE,
         )
 
-        assert plan(RUN, finished, None)[0] == CommentPullRequest(
-            branch=BRANCH,
-            body="## Follow-ups already covered\n\n"
-            "- The camera breaks. Covered by #30.\n"
-            "- The drive stalls. Covered by #31.\n",
-        )
+        assert plan(RUN, finished, None) == [
+            CommentPullRequest(
+                branch=BRANCH,
+                body="## Follow-ups already covered\n\n"
+                "- The camera breaks. Covered by #30.\n"
+                "- The drive stalls. Covered by #31.\n",
+            ),
+            UNBLOCK,
+            RELEASE,
+        ]
 
     @pytest.mark.parametrize(
         ("implement", "publish"),
@@ -228,9 +261,11 @@ class TestPlan:
     def test_closes_the_spec_s_child_ticket_with_the_pushed_commit(self) -> None:
         finished = from_needs(check={**SPEC_RUN, "last-run": "true"}, publish=DONE)
 
-        assert plan(RUN, finished, None)[0] == CloseIssue(
-            number=14, comment="Implemented in abc123"
-        )
+        assert plan(RUN, finished, None) == [
+            CloseIssue(number=14, comment="Implemented in abc123"),
+            UNBLOCK,
+            RELEASE,
+        ]
 
     @pytest.mark.parametrize(
         ("publish", "reason"),
@@ -250,17 +285,11 @@ class TestPlan:
     def test_stops_the_spec_s_implementation(
         self, publish: dict[str, str], reason: str
     ) -> None:
-        effects = plan(RUN, from_needs(check=SPEC_RUN, publish=publish), None)
-
-        assert effects[1:3] == [
+        assert plan(RUN, from_needs(check=SPEC_RUN, publish=publish), None) == [
+            UNBLOCK,
             BLOCK,
-            Comment(
-                number=12,
-                body="AFK spec implementation stopped at child ticket #14.\n\n"
-                f"**Reason:** {reason}\n\n"
-                f"**Run:** {RUN_URL}\n\n"
-                "Comment `/afk implement` to resume it.\n",
-            ),
+            make_spec_stop(reason),
+            RELEASE,
         ]
 
     @pytest.mark.parametrize(
@@ -445,7 +474,7 @@ class TestPlanFailure:
             BLOCK,
             failure_report("The AFK run failed", f"`finish{SEP}CloseIssue` failed."),
             RELEASE,
-            React(comment_id=555, content="confused"),
+            CONFUSED,
         ]
 
     def test_removes_the_app_s_eyes_after_reacting_confused(self) -> None:
@@ -455,9 +484,12 @@ class TestPlanFailure:
             "CloseIssue",
         )
 
-        assert effects[-2:] == [
-            React(comment_id=555, content="confused"),
-            Unreact(comment_id=555, reaction_id=31),
+        assert effects == [
+            BLOCK,
+            failure_report("The AFK run failed", f"`finish{SEP}CloseIssue` failed."),
+            RELEASE,
+            CONFUSED,
+            UNREACT_EYES,
         ]
 
     def test_names_the_spec_s_child_ticket_and_the_agent_s_error(self) -> None:
@@ -465,10 +497,14 @@ class TestPlanFailure:
             check=SPEC_RUN, implement={"agent-error": "Oops."}, publish=DONE
         )
 
-        assert plan_failure(RUN, failed, "CloseIssue")[1] == failure_report(
-            "The AFK run failed on child ticket #14",
-            f"`finish{SEP}CloseIssue` failed. The agent reported: Oops.",
-        )
+        assert plan_failure(RUN, failed, "CloseIssue") == [
+            BLOCK,
+            failure_report(
+                "The AFK run failed on child ticket #14",
+                f"`finish{SEP}CloseIssue` failed. The agent reported: Oops.",
+            ),
+            RELEASE,
+        ]
 
 
 FAILED_STEP_READ = (
@@ -491,6 +527,20 @@ EYES_READ = (
     "api",
     "repos/owner/repo/issues/comments/555/reactions?content=eyes&per_page=100",
 )
+
+
+UNBLOCK_JSON = {
+    "type": "EditLabels",
+    "number": 12,
+    "add": [],
+    "remove": ["afk:blocked"],
+}
+RELEASE_JSON = {
+    "type": "EditLabels",
+    "number": 12,
+    "add": [],
+    "remove": ["afk:in-progress"],
+}
 
 
 def env_for(finished: dict[str, Any], *, dry_run: bool = False) -> dict[str, str]:
@@ -533,20 +583,7 @@ class TestRun:
 
         assert (gh.calls, written(read_outputs(output)["effects"])) == (
             [],
-            [
-                {
-                    "type": "EditLabels",
-                    "number": 12,
-                    "add": [],
-                    "remove": ["afk:blocked"],
-                },
-                {
-                    "type": "EditLabels",
-                    "number": 12,
-                    "add": [],
-                    "remove": ["afk:in-progress"],
-                },
-            ],
+            [UNBLOCK_JSON, RELEASE_JSON],
         )
 
     def test_reads_the_failed_step_and_its_job_s_errors_with_the_workflow_token(
@@ -573,15 +610,25 @@ class TestRun:
         run_finish.run(gh, env, writer)
         writer.report()
 
-        assert (gh.calls, written(read_outputs(output)["effects"])[1]["body"]) == (
+        report = failure_report(
+            "The AFK run failed",
+            f"`implement{SEP}Agent` failed. Its job reported:\n\n> Add the bot.",
+        )
+        assert (gh.calls, written(read_outputs(output)["effects"])) == (
             [
                 GhCall(list(FAILED_STEP_READ), "workflow-token", "owner/repo"),
                 GhCall(list(JOB_ERRORS_READ), "workflow-token", "owner/repo"),
             ],
-            failure_report(
-                "The AFK run failed",
-                f"`implement{SEP}Agent` failed. Its job reported:\n\n> Add the bot.",
-            ).body,
+            [
+                {
+                    "type": "EditLabels",
+                    "number": 12,
+                    "add": ["afk:blocked"],
+                    "remove": [],
+                },
+                {"type": "Comment", "number": 12, "body": report.body},
+                RELEASE_JSON,
+            ],
         )
 
     def test_reads_the_app_s_eyes_on_the_afk_command_with_the_app_s_token(
@@ -599,9 +646,14 @@ class TestRun:
         run_finish.run(gh, env, writer)
         writer.report()
 
-        assert (gh.calls, written(read_outputs(output)["effects"])[-1]) == (
+        assert (gh.calls, written(read_outputs(output)["effects"])) == (
             [gh_call(*EYES_READ)],
-            {"type": "Unreact", "comment_id": 555, "reaction_id": 31},
+            [
+                UNBLOCK_JSON,
+                RELEASE_JSON,
+                {"type": "React", "comment_id": 555, "content": "rocket"},
+                {"type": "Unreact", "comment_id": 555, "reaction_id": 31},
+            ],
         )
 
     def test_reports_and_releases_after_a_failed_write_then_fails(

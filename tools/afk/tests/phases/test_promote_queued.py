@@ -175,9 +175,15 @@ class TestPlan:
     ) -> None:
         effects = plan([Promotion(number=7)], {7: None}, blocking_ticket=12)
 
-        assert effects[0] == DispatchWorkflow(
-            workflow="afk-run.yml", inputs={"number": "7"}
-        )
+        assert effects == [
+            DispatchWorkflow(workflow="afk-run.yml", inputs={"number": "7"}),
+            EditLabels(number=7, add=("afk:in-progress",), remove=("afk:queued",)),
+            Comment(
+                number=7,
+                body="Unblocked by #12 closing; promoted from `afk:queued` to "
+                "`afk:in-progress`.",
+            ),
+        ]
 
     def test_plans_nothing_for_an_empty_selection(self) -> None:
         assert plan([], {}, blocking_ticket=12) == []

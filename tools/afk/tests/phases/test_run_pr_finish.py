@@ -54,12 +54,17 @@ class TestPlan:
             needs_context("implement", agent={"agent-output": json.dumps(output)})
         )
 
-        assert plan(RUN, finished, None)[0] == Comment(
-            number=12,
-            body="## Follow-ups already covered\n\n"
-            "- The camera breaks. Covered by #30.\n"
-            "- The drive stalls. Covered by #31.\n",
-        )
+        assert plan(RUN, finished, None) == [
+            Comment(
+                number=12,
+                body="## Follow-ups already covered\n\n"
+                "- The camera breaks. Covered by #30.\n"
+                "- The drive stalls. Covered by #31.\n",
+            ),
+            UNBLOCK,
+            RELEASE,
+            React(comment_id=555, content="rocket"),
+        ]
 
     def test_reports_a_failed_implement_job_then_reacts_confused(self) -> None:
         failed = RunPrFinish.parse(

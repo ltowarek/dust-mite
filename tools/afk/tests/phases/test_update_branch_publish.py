@@ -70,9 +70,15 @@ class TestPlan:
         merged = replace(MERGED, merge=Merge.CONFLICT)
         output = conflict_output(needs_dut_run=True, car_variant="copper")
 
-        assert plan(output, PR, merged, repository="owner/repo")[-1] == EditLabels(
-            number=9, add=("needs-car:copper",)
-        )
+        assert plan(output, PR, merged, repository="owner/repo") == [
+            PUSH,
+            Comment(
+                number=9,
+                body="> *Conflicts with `main` (main456) resolved by an AFK agent "
+                f"session.* ([run]({RUN_URL}))\n\nKept both lines.\n",
+            ),
+            EditLabels(number=9, add=("needs-car:copper",)),
+        ]
 
 
 ENV = {
@@ -121,10 +127,17 @@ class TestRun:
         _, effects = publish(git, tmp_path)
 
         assert git.calls == []
-        assert effects[0] == {
-            "type": "PushBranch",
-            "repository": "owner/repo",
-            "branch": "feature",
-            "lease": "head123",
-        }
-        assert effects[1]["body"].startswith("> *Conflicts with `main` (main456)")
+        assert effects == [
+            {
+                "type": "PushBranch",
+                "repository": "owner/repo",
+                "branch": "feature",
+                "lease": "head123",
+            },
+            {
+                "type": "Comment",
+                "number": 9,
+                "body": "> *Conflicts with `main` (main456) resolved by an AFK agent "
+                f"session.* ([run]({RUN_URL}))\n\nKept both lines.\n",
+            },
+        ]
