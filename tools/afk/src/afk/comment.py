@@ -1,39 +1,40 @@
 """Build the text of an AFK App comment in its fixed format."""
 
-from collections.abc import Sequence
+from dataclasses import dataclass
 from itertools import dropwhile
-from typing import TypedDict, Unpack
 
 
-class Sections(TypedDict, total=False):
+@dataclass(frozen=True)
+class CommentBody:
     """A comment's optional sections; it needs a summary or details."""
 
-    summary: str
-    reason: str
-    details: str
-    covered: Sequence[str]
-    next_step: str
-    marker: str
+    summary: str = ""
+    reason: str = ""
+    details: str = ""
+    covered: tuple[str, ...] = ()
+    next_step: str = ""
+    marker: str = ""
 
+    def __post_init__(self) -> None:
+        """Refuse a comment with neither a summary nor details."""
+        if not (_trim(self.summary) or _trim(self.details)):
+            msg = "A comment needs a summary or details."
+            raise ValueError(msg)
 
-def comment(**sections: Unpack[Sections]) -> str:
-    """Return the given sections in their fixed order, separated by blank lines."""
-    summary = _trim(sections.get("summary", ""))
-    details = _trim(sections.get("details", ""))
-    if not (summary or details):
-        msg = "A comment needs a summary or details."
-        raise ValueError(msg)
-    reason = _trim(sections.get("reason", ""))
-    covered = sections.get("covered", ())
-    parts = [
-        summary,
-        f"**Reason:** {reason}" if reason else "",
-        details,
-        "## Follow-ups already covered\n\n" + "\n".join(covered) if covered else "",
-        _trim(sections.get("next_step", "")),
-        _trim(sections.get("marker", "")),
-    ]
-    return "\n\n".join(part for part in parts if part)
+    def render(self) -> str:
+        """Return the sections in their fixed order, separated by blank lines."""
+        reason = _trim(self.reason)
+        parts = [
+            _trim(self.summary),
+            f"**Reason:** {reason}" if reason else "",
+            _trim(self.details),
+            "## Follow-ups already covered\n\n" + "\n".join(self.covered)
+            if self.covered
+            else "",
+            _trim(self.next_step),
+            _trim(self.marker),
+        ]
+        return "\n\n".join(part for part in parts if part)
 
 
 def _trim(section: str) -> str:

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from afk import finish
-from afk.comment import comment
+from afk.comment import CommentBody
 from afk.effects import (
     CloseIssue,
     Comment,
@@ -81,7 +81,7 @@ class RunFinish:
         if body and self.pr_url:
             effects.append(CommentPullRequest(branch=self.branch, body=body))
         if self.spec and self.sha:
-            text = comment(summary=f"Implemented in {self.sha}")
+            text = CommentBody(summary=f"Implemented in {self.sha}").render()
             effects.append(CloseIssue(number=self.worked(run), comment=text))
         return effects
 
@@ -117,11 +117,11 @@ class RunFinish:
             EditLabels(number=run.number, add=(Label.QUEUED,)),
             Comment(
                 number=run.number,
-                body=comment(
+                body=CommentBody(
                     summary=f"Queued (`{Label.QUEUED}`) until one of its child "
                     "tickets is unblocked.",
                     marker=marker,
-                ),
+                ).render(),
             ),
         ]
 

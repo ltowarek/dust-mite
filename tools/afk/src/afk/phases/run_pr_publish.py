@@ -4,7 +4,7 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from afk.comment import comment
+from afk.comment import CommentBody
 from afk.effects import (
     Comment,
     CreateReviewComment,
@@ -43,7 +43,7 @@ def plan(
             ReplyToReviewComment(
                 number=pr.number,
                 comment_id=reply["comment_id"],
-                body=comment(details=reply["body"]),
+                body=CommentBody(details=reply["body"]).render(),
             )
             for reply in output["thread_replies"]
         ),
@@ -53,12 +53,12 @@ def plan(
                 commit=head,
                 path=c["path"],
                 line=c["line"],
-                body=comment(details=c["body"]),
+                body=CommentBody(details=c["body"]).render(),
             )
             for c in output["inline_comments"]
         ),
         *(
-            Comment(number=pr.number, body=comment(details=body))
+            Comment(number=pr.number, body=CommentBody(details=body).render())
             for body in output["top_level_comments"]
         ),
         *([car] if commits and output["needs_dut_run"] else []),

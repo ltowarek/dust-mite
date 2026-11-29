@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from afk.agent import already_covered
-from afk.comment import comment
+from afk.comment import CommentBody
 from afk.effects import (
     Comment,
     CreatePullRequest,
@@ -78,11 +78,11 @@ def _done(
 
 
 def _needs_car(output: Mapping[str, Any], run: PublishedAfkRun) -> list[Effect]:
-    body = comment(
+    body = CommentBody(
         summary="Finding the fix needs the car, so this AFK run pushed nothing.",
         reason=output.get("needs_car_reason", ""),
         covered=already_covered(output),
-    )
+    ).render()
     return [
         EditLabels(
             number=run.worked_ticket,
@@ -93,11 +93,11 @@ def _needs_car(output: Mapping[str, Any], run: PublishedAfkRun) -> list[Effect]:
 
 
 def _spec_gap(output: Mapping[str, Any], run: PublishedAfkRun) -> list[Effect]:
-    body = comment(
+    body = CommentBody(
         summary="Spec gap found by an AFK agent session while working this ticket.",
         details=output.get("spec_gaps", ""),
         covered=already_covered(output),
-    )
+    ).render()
     return [
         EditLabels(
             number=run.worked_ticket,

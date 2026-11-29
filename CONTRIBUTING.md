@@ -1316,7 +1316,7 @@ Every action that writes takes a `dry-run` input. In a dry run, the action repor
 
 #### AFK comment format
 
-Every AFK App comment follows one format: a fixed order of sections, separated by blank lines, in which every section but the run line is optional. The `comment` function in [tools/afk/src/afk/comment.py](tools/afk/src/afk/comment.py) takes the sections as keyword-only arguments and returns them as text in this order:
+Every AFK App comment follows one format: a fixed order of sections, separated by blank lines, in which every section but the run line is optional. The `CommentBody` dataclass in [tools/afk/src/afk/comment.py](tools/afk/src/afk/comment.py) takes the sections as optional fields, and its `render()` returns them as text in this order:
 
 1. **Summary**: what happened, in the AFK App's words.
 2. **Reason**: `**Reason:** …`.
