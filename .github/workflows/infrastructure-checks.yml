@@ -13,6 +13,10 @@ on:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
 
+env:
+  # Every AFK App comment that a dry run plans ends with this line.
+  RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
 jobs:
   actionlint:
     permissions:
@@ -341,7 +345,6 @@ jobs:
         env:
           EFFECTS: ${{ steps.dispatch.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
-          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: jq -e --arg run "$RUN_LINE" "$ASSERTION" <<<"$EFFECTS"
 
   afk-dispatch-release:
@@ -1021,7 +1024,6 @@ jobs:
           MAIN: ${{ steps.merge.outputs.main-sha }}
           EFFECTS: ${{ steps.publish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
-          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
           jq -e -n --arg head "$HEAD" --arg main "$MAIN" --arg run "$RUN_LINE" --argjson effects "$EFFECTS" \
             "{head: \$head, effects: \$effects} | $ASSERTION"
@@ -1219,7 +1221,6 @@ jobs:
           OUTCOME: ${{ steps.publish.outcome }}
           EFFECTS: ${{ steps.publish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
-          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
           jq -e -n --arg base "$BASE" --arg outcome "$OUTCOME" --arg run "$RUN_LINE" --argjson effects "${EFFECTS:-null}" \
             "{base: \$base, outcome: \$outcome, effects: \$effects} | $ASSERTION"
@@ -1345,7 +1346,6 @@ jobs:
         env:
           EFFECTS: ${{ steps.finish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
-          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: jq -e --arg run "$RUN_LINE" "$ASSERTION" <<<"$EFFECTS"
 
   afk-run-pr-finish:
@@ -1443,7 +1443,6 @@ jobs:
         env:
           EFFECTS: ${{ steps.finish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
-          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: jq -e --arg run "$RUN_LINE" "$ASSERTION" <<<"$EFFECTS"
 
   afk-update-branch-finish:
@@ -1520,7 +1519,6 @@ jobs:
         env:
           EFFECTS: ${{ steps.finish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
-          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: jq -e --arg run "$RUN_LINE" "$ASSERTION" <<<"$EFFECTS"
 
   # The canary ticket is closed, and asks to create docs/afk-canary.md holding the line `canary`.
