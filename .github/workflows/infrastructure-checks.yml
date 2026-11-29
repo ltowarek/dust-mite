@@ -422,7 +422,7 @@ jobs:
           # #239 is a closed child ticket of #217.
           - case: refuses and blocks a child ticket
             number: 239
-            assertion: '.refusal == "Refused to run: this ticket is a child ticket of #217. Child tickets run only through their spec; comment `/afk implement` on #217 instead." and .block == "true"'
+            assertion: '.refusal == "Refused to run: this ticket is a child ticket of #217, and child tickets run only through their spec.\n\nComment `/afk implement` on #217 instead." and .block == "true"'
           # #253 is closed and has no parent, child tickets, blocking tickets or open PR.
           - case: runs a plain ticket on its own branch in one run
             number: 253
@@ -1392,7 +1392,7 @@ jobs:
                 outputs:
                   agent-output: '{"thread_replies": [], "inline_comments": [], "top_level_comments": [], "needs_dut_run": false, "already_covered": [{"problem": "The camera breaks.", "covered_by": 363}]}'
             assertion: >-
-              .[0] == {"type": "Comment", "number": 391, "body": ("## Follow-ups already covered\n\n- The camera breaks. Covered by #363.\n\n" + $run)}
+              .[0] == {"type": "Comment", "number": 391, "body": ("Follow-ups this AFK run found are already covered.\n\n## Follow-ups already covered\n\n- The camera breaks. Covered by #363.\n\n" + $run)}
           # #375's second AFK command, of a finished run, holds the App's 👀.
           - case: replaces the App's eyes with the end reaction
             ticket: 391

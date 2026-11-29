@@ -34,7 +34,7 @@ An AFK run on a pull request does not stop at a spec gap that a review comment r
 ## Comment format
 
 ```markdown
-> *Spec gap found by an AFK agent session while working this ticket.*
+Spec gap found by an AFK agent session while working this ticket.
 
 ## What the run established
 

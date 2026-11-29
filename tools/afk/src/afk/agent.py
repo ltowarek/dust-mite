@@ -28,15 +28,12 @@ def agent_error(execution: list[dict[str, Any]]) -> str:
     return str(last.get("result") or "")
 
 
-def already_covered(output: Mapping[str, Any]) -> str:
-    """Return the comment section that lists the follow-ups already covered, if any."""
-    lines = [
+def already_covered(output: Mapping[str, Any]) -> list[str]:
+    """Return one list item per follow-up already covered, if any."""
+    return [
         f"- {_LINE_BREAK.sub(' ', item['problem'])} Covered by #{item['covered_by']}."
         for item in output.get("already_covered") or []
     ]
-    if not lines:
-        return ""
-    return "\n## Follow-ups already covered\n\n" + "\n".join(lines) + "\n"
 
 
 def read_agent_error(env: Mapping[str, str]) -> str:

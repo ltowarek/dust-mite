@@ -1314,6 +1314,20 @@ The AFK loop's decisions live in the `afk` package in [tools/afk/](tools/afk/), 
 
 Every action that writes takes a `dry-run` input. In a dry run, the action reports each write as JSON in its `effects` output, for example `[{"type": "Comment", "number": 7, "body": "…"}]`, and calls neither `gh` nor `git` for it. Every read, token mint and output stays real. Every AFK App token that a dry run mints has read permissions only. Every AFK action takes the App's token in its `app-token` input, never the App's private key, so that an action can use only the permissions that its caller requested. The caller mints the token with `actions/create-github-app-token`, in the step before the action's. Each run workflow requests write permissions only when its `dry-run` input is `false`, with `${{ inputs.dry-run && 'read' || 'write' }}`, and the action tests request read permissions. Each mint sets every permission that it requests to `read` or `write`, never to an empty value, because a token that requests no permission gets every permission of the App's installation. A dry run that tries to write therefore fails with a 403 instead of writing; the fix belongs in the action, not in a wider token.
 
+#### AFK comment format
+
+Every AFK App comment follows one format: a fixed order of sections, separated by blank lines, in which every section but the run line is optional. The `comment` function in [tools/afk/src/afk/comment.py](tools/afk/src/afk/comment.py) takes the sections as keyword-only arguments and returns them as text in this order:
+
+1. **Summary**: what happened, in the AFK App's words.
+2. **Reason**: `**Reason:** …`.
+3. **Details**: text that the agent wrote, such as spec gaps or a conflict summary.
+4. **Follow-ups already covered**: the `## Follow-ups already covered` heading and its list.
+5. **Next step**: what the maintainer does now.
+6. **Marker**: the hidden AFK command marker, which the maintainer never sees.
+7. **Run**: `**Run:** <url>`, always present and always last.
+
+A comment has at least a Summary or Details. The check phases build a refusal's full text, its Summary and any Next step, in their `refusal` output, and finish posts it unchanged.
+
 Every AFK App comment, from any workflow, ends with `**Run:** <url>`, a link to the workflow run that posted it: the AFK run for an AFK run's comments, and their own workflow run for the comments of [afk-dispatch.yml](.github/workflows/afk-dispatch.yml) and [afk-promote-queued.yml](.github/workflows/afk-promote-queued.yml). The writer appends the line to each write that posts a comment before it records or carries out the write, so a dry run's `effects` hold the final text, and no phase writes a run link into a comment itself. Follow-up ticket bodies and pull request bodies are not comments and keep their own run links.
 
 #### AFK unit tests

@@ -29,10 +29,12 @@ def _comment(output: Mapping[str, Any], merged: Merged) -> str:
         case Merge.CLEAN:
             text = f"Merged {main} into the branch with no conflicts."
         case Merge.CONFLICT:
+            covered = already_covered(output)
+            section = "\n## Follow-ups already covered\n\n" + "\n".join(covered) + "\n"
             return (
                 f"> *Conflicts with {main} resolved by an AFK agent session.*\n\n"
                 f"{output['conflict_summary']}\n"
-                f"{already_covered(output)}"
+                f"{section if covered else ''}"
             )
     return text
 

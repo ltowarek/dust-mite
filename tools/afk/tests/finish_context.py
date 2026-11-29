@@ -38,10 +38,10 @@ def make_failure_report(
     """Return the comment that reports a failure on #12."""
     return Comment(
         number=12,
-        body=f"{text}.\n\n**Reason:** {reason}\n\nComment `{command}` to retry.\n",
+        body=f"{text}.\n\n**Reason:** {reason}\n\nComment `{command}` to retry.",
     )
 
 
 def make_posted_body(comment: Comment) -> str:
     """Return the body that the writer posts for `comment`, with its run line."""
-    return comment.body.removesuffix("\n") + RUN_LINE
+    return comment.body + RUN_LINE

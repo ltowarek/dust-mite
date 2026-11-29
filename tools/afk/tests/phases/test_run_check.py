@@ -60,7 +60,7 @@ PR_URL = "https://github.com/owner/repo/pull"
 
 def make_pr_refusal(number: int) -> str:
     return (
-        f"Refused to run: PR {PR_URL}/{number} already targets this ticket. "
+        f"Refused to run: PR {PR_URL}/{number} already targets this ticket.\n\n"
         "Close it first, then comment `/afk implement` again."
     )
 
@@ -79,7 +79,7 @@ class TestCheck:
                 CheckResult(
                     url=f"{URL}/7",
                     refusal="Refused to run: this ticket has an open blocking "
-                    "ticket. Comment `/afk implement` to queue it until its last "
+                    "ticket.\n\nComment `/afk implement` to queue it until its last "
                     "blocking ticket closes.",
                 ),
                 id="refuses a ticket with an open blocking ticket",
@@ -89,9 +89,9 @@ class TestCheck:
                 CheckResult(
                     url=f"{URL}/7",
                     refusal=(
-                        "Refused to run: this ticket is a child ticket of #3. Child "
-                        "tickets run only through their spec; comment "
-                        "`/afk implement` on #3 instead."
+                        "Refused to run: this ticket is a child ticket of #3, and "
+                        "child tickets run only through their spec.\n\n"
+                        "Comment `/afk implement` on #3 instead."
                     ),
                     block=True,
                     branch="afk/issue-7-4242",
@@ -155,8 +155,9 @@ class TestCheck:
                 CheckResult(
                     url=f"{URL}/7",
                     refusal="Refused to run: the open child tickets of this spec "
-                    "block only each other, so none can start. Remove a blocking link "
-                    "from the loop, then comment `/afk implement` again.",
+                    "block only each other, so none can start.\n\n"
+                    "Remove a blocking link from the loop, then comment "
+                    "`/afk implement` again.",
                     block=True,
                 ),
                 id="refuses and blocks a spec whose open child tickets block only "

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from afk import finish
-from afk.agent import already_covered
+from afk.comment import comment
 from afk.effects import (
     CloseIssue,
     Comment,
@@ -77,12 +77,12 @@ class RunFinish:
     def published(self, run: AfkRun) -> list[Effect]:
         """Comment the follow-ups already covered on the PR; close a child ticket."""
         effects: list[Effect] = []
-        body = already_covered(self.needs.agent_output).lstrip()
+        body = finish.covered_follow_ups(self.needs)
         if body and self.pr_url:
             effects.append(CommentPullRequest(branch=self.branch, body=body))
         if self.spec and self.sha:
-            comment = f"Implemented in {self.sha}"
-            effects.append(CloseIssue(number=self.worked(run), comment=comment))
+            text = comment(summary=f"Implemented in {self.sha}")
+            effects.append(CloseIssue(number=self.worked(run), comment=text))
         return effects
 
     def ended(self, run: AfkRun) -> list[Effect]:
@@ -117,8 +117,11 @@ class RunFinish:
             EditLabels(number=run.number, add=(Label.QUEUED,)),
             Comment(
                 number=run.number,
-                body=f"Queued (`{Label.QUEUED}`) until one of its child tickets is "
-                f"unblocked. {marker}",
+                body=comment(
+                    summary=f"Queued (`{Label.QUEUED}`) until one of its child "
+                    "tickets is unblocked.",
+                    marker=marker,
+                ),
             ),
         ]
 

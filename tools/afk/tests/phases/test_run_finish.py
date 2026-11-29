@@ -54,7 +54,7 @@ def make_spec_stop(reason: str) -> Comment:
         number=12,
         body="AFK spec implementation stopped at child ticket #14.\n\n"
         f"**Reason:** {reason}\n\n"
-        "Comment `/afk implement` to resume it.\n",
+        "Comment `/afk implement` to resume it.",
     )
 
 
@@ -228,9 +228,10 @@ class TestPlan:
         assert plan(RUN, finished, None) == [
             CommentPullRequest(
                 branch=BRANCH,
-                body="## Follow-ups already covered\n\n"
+                body="Follow-ups this AFK run found are already covered.\n\n"
+                "## Follow-ups already covered\n\n"
                 "- The camera breaks. Covered by #30.\n"
-                "- The drive stalls. Covered by #31.\n",
+                "- The drive stalls. Covered by #31.",
             ),
             UNBLOCK,
             RELEASE,
@@ -419,7 +420,7 @@ class TestPlan:
             Comment(
                 number=12,
                 body="Queued (`afk:queued`) until one of its child tickets is "
-                "unblocked. <!-- afk-command: 555 -->",
+                "unblocked.\n\n<!-- afk-command: 555 -->",
             ),
             RELEASE,
         ]

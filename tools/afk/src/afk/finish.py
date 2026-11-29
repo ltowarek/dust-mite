@@ -7,6 +7,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
+from afk.agent import already_covered
+from afk.comment import comment
 from afk.effects import (
     Comment,
     CreateIssue,
@@ -147,7 +149,7 @@ def job_errors(annotations: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:
 
 def stop(run: AfkRun, text: str, reason: str, then: str) -> list[Effect]:
     """Return the writes that block the run's ticket or PR and say why it stopped."""
-    body = f"{text}.\n\n**Reason:** {reason}\n\n{then}\n"
+    body = comment(summary=f"{text}.", reason=reason, next_step=then)
     return [
         EditLabels(number=run.number, add=(Label.BLOCKED,)),
         Comment(number=run.number, body=body),
@@ -196,6 +198,16 @@ def _follow_ups(run: AfkRun, workflow: WorkflowFinish) -> list[Effect]:
         )
         for follow_up in workflow.needs.agent_output.get("follow_ups", [])
     ]
+
+
+def covered_follow_ups(needs: Needs) -> str:
+    """Return the comment that lists the follow-ups already covered, if any."""
+    covered = already_covered(needs.agent_output)
+    if not covered:
+        return ""
+    return comment(
+        summary="Follow-ups this AFK run found are already covered.", covered=covered
+    )
 
 
 def _clear_blocked(run: AfkRun, needs: Needs) -> list[Effect]:
