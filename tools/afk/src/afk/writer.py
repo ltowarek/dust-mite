@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import TextIO, assert_never
 
+from afk.comment import end_with_run_line
 from afk.effects import (
     CloseIssue,
     Comment,
@@ -99,9 +100,9 @@ def _with_run_line(effect: Effect, url: str) -> Effect:
             | ReplyToReviewComment(body=text)
             | CreateReviewComment(body=text)
         ):
-            return replace(effect, body=_end_with_run_line(text, url))
+            return replace(effect, body=end_with_run_line(text, url))
         case CloseIssue(comment=text):
-            return replace(effect, comment=_end_with_run_line(text, url))
+            return replace(effect, comment=end_with_run_line(text, url))
         case (
             DispatchWorkflow()
             | PushBranch()
@@ -117,10 +118,6 @@ def _with_run_line(effect: Effect, url: str) -> Effect:
             return effect
         case _:
             assert_never(effect)
-
-
-def _end_with_run_line(text: str, url: str) -> str:
-    return f"{text.rstrip()}\n\n**Run:** {url}"
 
 
 def write_outputs(output: TextIO, outputs: Mapping[str, str]) -> None:
