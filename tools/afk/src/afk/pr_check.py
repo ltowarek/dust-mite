@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, assert_never
 
+from afk.comment import comment
 from afk.github import PullRequest
 
 VIEW_FIELDS = (
@@ -35,16 +36,23 @@ class Target:
 def check(view: Mapping[str, Any], head_sha: str) -> Target | Refusal:
     """Return the PR from `gh pr view` at `head_sha` or its head, or the refusal."""
     if view["state"] != "OPEN":
-        return Refusal(f"Refused to run: this PR is {view['state'].lower()}.")
+        return Refusal(
+            comment(summary=f"Refused to run: this PR is {view['state'].lower()}.")
+        )
     if view["autoMergeRequest"] is not None:
         return Refusal(
-            "Refused to run: this PR has auto-merge on, so an AFK push would "
-            "merge without review. Turn auto-merge off and send the command again."
+            comment(
+                summary="Refused to run: this PR has auto-merge on, so an AFK push "
+                "would merge without review.",
+                next_step="Turn auto-merge off and send the command again.",
+            )
         )
     if view["isCrossRepository"]:
         return Refusal(
-            "Refused to run: this PR's branch is in a fork, and an AFK run "
-            "never runs a fork's code with the repository's secrets."
+            comment(
+                summary="Refused to run: this PR's branch is in a fork, and an AFK "
+                "run never runs a fork's code with the repository's secrets."
+            )
         )
     return Target(
         url=view["url"],

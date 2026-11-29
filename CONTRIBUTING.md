@@ -1273,7 +1273,7 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - Runs the agent in its `implement` job and publishes from its `publish` job, as [afk-run.yml](.github/workflows/afk-run.yml) does
   - Refuses to publish, and fails the run, when any of the agent's own commits, those after `head-sha`, changes a file under `.github/` or `tools/`, as [afk-run.yml](.github/workflows/afk-run.yml) does, and when the agent neither commits nor comments
   - Then mints one write token of the App in the `publish` job, and passes it and the agent's structured output to the [afk-run-pr-publish](.github/actions/afk-run-pr-publish/action.yml) action, which runs `python -m afk run-pr-publish` from the workflow's commit
-  - Otherwise pushes the agent's commits to the pull request's branch with a lease on `head-sha`, and posts the agent's thread replies, inline comments and top-level comments, in that order; the run fails at the first write that fails, such as an inline comment that GitHub rejects because its line is outside the pull request's diff, after the earlier writes are made
+  - Otherwise pushes the agent's commits to the pull request's branch with a lease on `head-sha`, and posts the agent's thread replies, inline comments and top-level comments, in that order, each with the agent's text as its Details and no Summary; the run fails at the first write that fails, such as an inline comment that GitHub rejects because its line is outside the pull request's diff, after the earlier writes are made
   - Labels the pull request `needs-car:<variant>` when the agent judges that its commits need a DUT run, and leaves the draft or ready state untouched
   - Files follow-up tickets and comments the follow-ups already covered, as [afk-run.yml](.github/workflows/afk-run.yml) does
   - Removes `afk:in-progress` when the run ends; after a failure, labels the pull request `afk:blocked` and comments the failed step, the agent's error when it reports one, the errors that the failed job's annotations report and the command that retries
@@ -1295,7 +1295,7 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - Refuses to publish, and fails the run, when any of the agent's own commits, those in `HEAD` but in neither `head-sha` nor `main`, changes a file under `.github/` or `tools/`, as [afk-run.yml](.github/workflows/afk-run.yml) does; it lists them with `git log --diff-merges=remerge`, so the merge commit shows only what differs from git's own re-merge of its parents, and files that the merge brings in from `main` are not refused; a conflict in a file under `.github/` or `tools/` is therefore always refused, so a human updates such a pull request
   - Then mints one write token of the App in the `publish` job, and passes it, the merge result and the agent's structured output to the [afk-update-branch-publish](.github/actions/afk-update-branch-publish/action.yml) action, which runs `python -m afk update-branch-publish` from the workflow's commit
   - Otherwise pushes to the pull request's branch with a lease on `head-sha`
-  - Comments the merge on the pull request; after conflicts, the comment is the agent's explanation of each resolution, with the follow-ups already covered under their own heading
+  - Comments the merge on the pull request; after conflicts, the comment's Summary names the merged `main` commit, its Details are the agent's explanation of each resolution, and the follow-ups already covered follow them
   - Labels the pull request `needs-car:<variant>` when the agent judges that its resolutions need a DUT run, and leaves its draft or ready state unchanged
   - Files the follow-up tickets that the agent lists, as [docs/agents/follow-up-tickets.md](docs/agents/follow-up-tickets.md) describes
   - Grants its own `GITHUB_TOKEN` no write permission
@@ -1320,7 +1320,7 @@ Every AFK App comment follows one format: a fixed order of sections, separated b
 
 1. **Summary**: what happened, in the AFK App's words.
 2. **Reason**: `**Reason:** …`.
-3. **Details**: text that the agent wrote, such as spec gaps or a conflict summary.
+3. **Details**: text that the agent wrote, such as spec gaps, a conflict summary or a reply on a pull request.
 4. **Follow-ups already covered**: the `## Follow-ups already covered` heading and its list.
 5. **Next step**: what the maintainer does now.
 6. **Marker**: the hidden AFK command marker, which the maintainer never sees.

@@ -117,8 +117,8 @@ class TestRun:
 
         assert read_outputs(output) == {
             "refusal": "Refused to run: this PR has auto-merge on, so an AFK push "
-            "would merge without review. Turn auto-merge off and send the command "
-            "again.",
+            "would merge without review.\n\n"
+            "Turn auto-merge off and send the command again.",
             "effects": '[{"type": "EditLabels", "number": 9, '
             '"add": ["afk:in-progress"], "remove": []}]',
         }

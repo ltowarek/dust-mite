@@ -933,11 +933,11 @@ jobs:
         include:
           - case: comments that an up-to-date branch needs no push
             branch-change: docs/afk-canary.md
-            assertion: '(.effects | map(.type)) == ["Comment"] and (.effects[0].body | startswith("The branch already contains `main`"))'
+            assertion: '(.effects | map(.type)) == ["Comment"] and .effects[0].body == ("The branch already contains `main` (\($main)); this AFK run pushed nothing.\n\n" + $run)'
           - case: pushes a clean merge with a lease on the PR's head
             main-change: docs/afk-canary-main.md
             branch-change: docs/afk-canary.md
-            assertion: '(.effects | map(.type)) == ["PushBranch","Comment"] and .effects[0].lease == .head and (.effects[1].body | startswith("Merged `main`"))'
+            assertion: '(.effects | map(.type)) == ["PushBranch","Comment"] and .effects[0].lease == .head and .effects[1].body == ("Merged `main` (\($main)) into the branch with no conflicts.\n\n" + $run)'
           - case: pushes the agent's resolution, comments it and labels the PR for the car
             main-change: docs/afk-canary.md
             branch-change: docs/afk-canary.md
@@ -946,7 +946,7 @@ jobs:
               conflict_summary: Kept both lines.
               needs_dut_run: true
               car_variant: copper
-            assertion: '(.effects | map(.type)) == ["PushBranch","Comment","EditLabels"] and (.effects[1].body | endswith("\n\nKept both lines.\n\n" + $run)) and .effects[2].add == ["needs-car:copper"]'
+            assertion: '(.effects | map(.type)) == ["PushBranch","Comment","EditLabels"] and .effects[1].body == ("Conflicts with `main` (\($main)) resolved by an AFK agent session.\n\nKept both lines.\n\n" + $run) and .effects[2].add == ["needs-car:copper"]'
 
     steps:
       - name: Checkout
@@ -1018,11 +1018,12 @@ jobs:
         shell: bash
         env:
           HEAD: ${{ steps.commits.outputs.head }}
+          MAIN: ${{ steps.merge.outputs.main-sha }}
           EFFECTS: ${{ steps.publish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
           RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
-          jq -e -n --arg head "$HEAD" --arg run "$RUN_LINE" --argjson effects "$EFFECTS" \
+          jq -e -n --arg head "$HEAD" --arg main "$MAIN" --arg run "$RUN_LINE" --argjson effects "$EFFECTS" \
             "{head: \$head, effects: \$effects} | $ASSERTION"
 
   afk-run-publish:
@@ -1688,7 +1689,7 @@ jobs:
 
       - name: Assert that publish comments the merge on the canary PR
         run: |
-          jq -e 'any(.[]; .type == "Comment" and .number == (env.CANARY_PR | tonumber) and (.body | startswith("Merged `main`") or startswith("> *Conflicts with `main`")))' <<<"$PUBLISH_EFFECTS"
+          jq -e 'any(.[]; .type == "Comment" and .number == (env.CANARY_PR | tonumber) and (.body | startswith("Merged `main`") or startswith("Conflicts with `main`")))' <<<"$PUBLISH_EFFECTS"
 
       - name: Assert that finish clears afk:in-progress
         run: |

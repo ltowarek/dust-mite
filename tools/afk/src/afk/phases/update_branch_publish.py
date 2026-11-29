@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from afk.agent import already_covered
+from afk.comment import comment
 from afk.effects import Comment, EditLabels, Effect, PushBranch
 from afk.github import PullRequest
 from afk.labels import needs_car
@@ -25,18 +26,18 @@ def _comment(output: Mapping[str, Any], merged: Merged) -> str:
     main = f"`main` ({merged.main})"
     match merged.merge:
         case Merge.UP_TO_DATE:
-            text = f"The branch already contains {main}; this AFK run pushed nothing."
-        case Merge.CLEAN:
-            text = f"Merged {main} into the branch with no conflicts."
-        case Merge.CONFLICT:
-            covered = already_covered(output)
-            section = "\n## Follow-ups already covered\n\n" + "\n".join(covered) + "\n"
-            return (
-                f"> *Conflicts with {main} resolved by an AFK agent session.*\n\n"
-                f"{output['conflict_summary']}\n"
-                f"{section if covered else ''}"
+            return comment(
+                summary=f"The branch already contains {main}; this AFK run pushed "
+                "nothing."
             )
-    return text
+        case Merge.CLEAN:
+            return comment(summary=f"Merged {main} into the branch with no conflicts.")
+        case Merge.CONFLICT:
+            return comment(
+                summary=f"Conflicts with {main} resolved by an AFK agent session.",
+                details=output["conflict_summary"],
+                covered=already_covered(output),
+            )
 
 
 def plan(

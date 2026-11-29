@@ -56,10 +56,10 @@ class TestPlan:
             PUSH,
             Comment(
                 number=9,
-                body="> *Conflicts with `main` (main456) resolved by an AFK agent "
-                "session.*\n\nKept both lines.\n"
-                "\n## Follow-ups already covered\n\n"
-                "- The camera breaks. Covered by #30.\n",
+                body="Conflicts with `main` (main456) resolved by an AFK agent "
+                "session.\n\nKept both lines.\n\n"
+                "## Follow-ups already covered\n\n"
+                "- The camera breaks. Covered by #30.",
             ),
         ]
 
@@ -73,8 +73,8 @@ class TestPlan:
             PUSH,
             Comment(
                 number=9,
-                body="> *Conflicts with `main` (main456) resolved by an AFK agent "
-                "session.*\n\nKept both lines.\n",
+                body="Conflicts with `main` (main456) resolved by an AFK agent "
+                "session.\n\nKept both lines.",
             ),
             EditLabels(number=9, add=("needs-car:copper",)),
         ]
@@ -136,7 +136,7 @@ class TestRun:
             {
                 "type": "Comment",
                 "number": 9,
-                "body": "> *Conflicts with `main` (main456) resolved by an AFK agent "
-                f"session.*\n\nKept both lines.\n\n**Run:** {RUN_URL}",
+                "body": "Conflicts with `main` (main456) resolved by an AFK agent "
+                f"session.\n\nKept both lines.\n\n**Run:** {RUN_URL}",
             },
         ]
