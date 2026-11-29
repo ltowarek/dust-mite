@@ -21,7 +21,7 @@ from afk.writer import Writer
 
 
 @dataclass(frozen=True)
-class Ending:
+class RunEnding:
     """How an AFK run on a ticket or spec ended."""
 
     needs: Needs
@@ -38,7 +38,7 @@ class Ending:
     command = "/afk implement"
 
     @classmethod
-    def parse(cls, needs: Mapping[str, Any]) -> "Ending":
+    def parse(cls, needs: Mapping[str, Any]) -> "RunEnding":
         """Read the finish job's `needs` context; its `implement` job runs the agent."""
         check = needs["check"]["outputs"]
         publish = needs["publish"]["outputs"]
@@ -132,4 +132,4 @@ class Ending:
 
 def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
     """Make the run's last writes; after a failed one, report and release the ticket."""
-    finish.run(gh, env, writer, Ending.parse)
+    finish.run(gh, env, writer, RunEnding.parse)

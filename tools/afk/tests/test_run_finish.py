@@ -21,7 +21,7 @@ from afk.effects import (
     Unreact,
 )
 from afk.finish import FailedStep, Run, plan, plan_failure
-from afk.run_finish import Ending
+from afk.run_finish import RunEnding
 from afk.writer import Writer
 from tests.finish_context import (
     BLOCK,
@@ -50,10 +50,10 @@ def ending(
     publish: dict[str, str] | None = None,
     check_result: str = "success",
     implement_result: str = "success",
-) -> Ending:
+) -> RunEnding:
     context = needs_context("implement", check, implement, publish, implement_result)
     context["check"]["result"] = check_result
-    return Ending.parse(context)
+    return RunEnding.parse(context)
 
 
 class TestPlan:
@@ -105,7 +105,7 @@ class TestPlan:
         ],
     )
     def test_reacts_to_the_afk_command_last(
-        self, finished: Ending, content: str
+        self, finished: RunEnding, content: str
     ) -> None:
         effects = plan(replace(RUN, comment_id=555), finished, None)
 
@@ -360,7 +360,7 @@ class TestPlan:
         ],
     )
     def test_reports_a_failed_job_then_releases(
-        self, failed: Ending, step: FailedStep | None, effects: list[Effect]
+        self, failed: RunEnding, step: FailedStep | None, effects: list[Effect]
     ) -> None:
         assert plan(RUN, failed, step) == effects
 
@@ -426,7 +426,7 @@ class TestEnding:
                 },
             )
 
-            parsed = Ending.parse(context)
+            parsed = RunEnding.parse(context)
 
             assert (parsed.outcome, parsed.pr_url, parsed.sha) == (
                 "done",
