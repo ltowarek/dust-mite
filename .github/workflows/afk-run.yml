@@ -251,9 +251,8 @@ jobs:
     steps:
       - name: Report how the run ended, and release or continue its ticket
         id: finish
-        uses: $/.github/actions/afk-finish
+        uses: $/.github/actions/afk-run-finish
         with:
-          workflow: afk-run
           ticket: ${{ inputs.number }}
           comment-id: ${{ inputs.comment-id }}
           needs: ${{ toJSON(needs) }}

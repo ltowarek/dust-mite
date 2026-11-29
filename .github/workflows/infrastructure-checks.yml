@@ -1177,8 +1177,8 @@ jobs:
           jq -e -n --arg base "$BASE" --arg outcome "$OUTCOME" --argjson effects "${EFFECTS:-null}" \
             "{base: \$base, outcome: \$outcome, effects: \$effects} | $ASSERTION"
 
-  afk-finish:
-    name: afk-finish (${{ matrix.case }})
+  afk-run-finish:
+    name: afk-run-finish (${{ matrix.case }})
 
     # The production job's read permissions; its Actions write only dispatches, which a dry run skips.
     permissions:
@@ -1188,7 +1188,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    # The action reads no ticket, so each case names a closed one: #331 is the spec of the closed #363, and #391 is a merged PR.
+    # The action reads no ticket, so each case names a closed one: #331 is the spec of the closed #363.
     strategy:
       fail-fast: false
       matrix:
@@ -1270,8 +1270,44 @@ jobs:
                 and .[0].title == "Fix the camera"
                 and .[0].labels == ["needs-triage", "source:follow-up", "bug", "camera"]
                 and (.[0].body | startswith("> *Follow-up ticket filed by an AFK agent session while working #363.*"))
+
+    steps:
+      - name: Finish the AFK run as a dry run
+        id: finish
+        uses: $/.github/actions/afk-run-finish
+        with:
+          ticket: ${{ matrix.ticket }}
+          needs: ${{ toJSON(matrix.needs) }}
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          workflow-token: ${{ github.token }}
+          bot-id: ${{ vars.AFK_APP_BOT_ID }}
+          dry-run: true
+
+      - name: Assert on the planned effects
+        shell: bash
+        env:
+          EFFECTS: ${{ steps.finish.outputs.effects }}
+          ASSERTION: ${{ matrix.assertion }}
+        run: jq -e "$ASSERTION" <<<"$EFFECTS"
+
+  afk-run-pr-finish:
+    name: afk-run-pr-finish (${{ matrix.case }})
+
+    # The production job's permissions.
+    permissions:
+      actions: read
+      checks: read
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    # The action reads no PR, so each case names the merged #391.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           - case: reports a failed implement job on a PR
-            workflow: afk-run-pr
             ticket: 391
             needs:
               check:
@@ -1288,7 +1324,6 @@ jobs:
               any(.[]; .type == "Comment" and .number == 391
                 and (.body | startswith("The AFK run on this PR failed.\n\n**Reason:** ")))
           - case: comments the follow-ups already covered on the PR
-            workflow: afk-run-pr
             ticket: 391
             needs:
               check:
@@ -1305,7 +1340,6 @@ jobs:
               .[0] == {"type": "Comment", "number": 391, "body": "## Follow-ups already covered\n\n- The camera breaks. Covered by #363.\n"}
           # #375's second AFK command, of a finished run, holds the App's 👀.
           - case: replaces the App's eyes with the end reaction
-            workflow: afk-run-pr
             ticket: 391
             comment-id: 7229559029
             needs:
@@ -1323,8 +1357,45 @@ jobs:
                 {"type": "React", "comment_id": 7229559029, "content": "rocket"},
                 {"type": "Unreact", "comment_id": 7229559029, "reaction_id": 486277175}
               ]
+
+    steps:
+      - name: Finish the AFK run as a dry run
+        id: finish
+        uses: $/.github/actions/afk-run-pr-finish
+        with:
+          ticket: ${{ matrix.ticket }}
+          comment-id: ${{ matrix.comment-id }}
+          needs: ${{ toJSON(matrix.needs) }}
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          workflow-token: ${{ github.token }}
+          bot-id: ${{ vars.AFK_APP_BOT_ID }}
+          dry-run: true
+
+      - name: Assert on the planned effects
+        shell: bash
+        env:
+          EFFECTS: ${{ steps.finish.outputs.effects }}
+          ASSERTION: ${{ matrix.assertion }}
+        run: jq -e "$ASSERTION" <<<"$EFFECTS"
+
+  afk-update-branch-finish:
+    name: afk-update-branch-finish (${{ matrix.case }})
+
+    # The production job's permissions.
+    permissions:
+      actions: read
+      checks: read
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    # The action reads no PR, so each case names the merged #391.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           - case: reports a failed branch update on the PR
-            workflow: afk-update-branch
             ticket: 391
             needs:
               check:
@@ -1341,7 +1412,6 @@ jobs:
                 and (.body | startswith("The AFK run that updates this PR's branch failed.\n\n**Reason:** "))
                 and (.body | endswith("Comment `/afk update-branch` to retry.\n")))
           - case: leaves the follow-ups already covered to the merge comment
-            workflow: afk-update-branch
             ticket: 391
             needs:
               check:
@@ -1360,11 +1430,9 @@ jobs:
     steps:
       - name: Finish the AFK run as a dry run
         id: finish
-        uses: $/.github/actions/afk-finish
+        uses: $/.github/actions/afk-update-branch-finish
         with:
-          workflow: ${{ matrix.workflow || 'afk-run' }}
           ticket: ${{ matrix.ticket }}
-          comment-id: ${{ matrix.comment-id }}
           needs: ${{ toJSON(matrix.needs) }}
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}

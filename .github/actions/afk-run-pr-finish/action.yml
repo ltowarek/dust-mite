@@ -1,0 +1,67 @@
+name: AFK run PR finish
+description: Report how an AFK run on a PR ended, file its follow-up tickets, and release the PR
+
+inputs:
+  ticket:
+    description: The PR that the AFK run runs on
+    required: true
+  comment-id:
+    description: The AFK command's comment; empty when the run started from the Actions tab
+    required: false
+    default: ""
+  needs:
+    description: The finish job's needs context as JSON, with how each earlier job ended and its outputs
+    required: true
+  client-id:
+    description: The AFK App's Client ID
+    required: true
+  private-key:
+    description: The AFK App's private key, from which the action mints a token with Issues and Pull requests write for tickets, labels, comments and reactions
+    required: true
+  workflow-token:
+    description: A token with Actions read for the failed step
+    required: true
+  bot-id:
+    description: The account id of the AFK App's bot, whose 👀 on the command the end reaction replaces
+    required: true
+  dry-run:
+    description: Report the writes in the effects output instead of making them, with a read-only token
+    required: false
+    default: "false"
+
+outputs:
+  effects:
+    description: The planned writes as a JSON array, set only in a dry run
+    value: ${{ steps.finish.outputs.effects }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up afk
+      id: afk
+      uses: $/.github/actions/setup-afk
+
+    - name: Mint the App's token for tickets, labels and comments, read-only in a dry run
+      id: app-token
+      uses: actions/create-github-app-token@v3.3.0
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        permission-issues: ${{ inputs.dry-run == 'false' && 'write' || 'read' }}
+        permission-pull-requests: ${{ inputs.dry-run == 'false' && 'write' || 'read' }}
+
+    - name: Report how the run ended, and release the PR
+      id: finish
+      shell: bash
+      env:
+        AFK_PYTHON: ${{ steps.afk.outputs.python }}
+        AFK_TICKET: ${{ inputs.ticket }}
+        AFK_COMMENT_ID: ${{ inputs.comment-id }}
+        AFK_NEEDS: ${{ inputs.needs }}
+        AFK_APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        AFK_BOT_ID: ${{ inputs.bot-id }}
+        AFK_WORKFLOW_TOKEN: ${{ inputs.workflow-token }}
+        AFK_DRY_RUN: ${{ inputs.dry-run }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        "$AFK_PYTHON" -m afk run-pr-finish

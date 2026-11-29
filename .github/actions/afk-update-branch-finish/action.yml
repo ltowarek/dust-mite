@@ -1,12 +1,9 @@
-name: AFK finish
-description: Report how an AFK run ended, file its follow-up tickets, and release or continue its ticket
+name: AFK update-branch finish
+description: Report how an AFK update-branch run ended, file its follow-up tickets, and release the PR
 
 inputs:
-  workflow:
-    description: The AFK run workflow that ends, without .yml; afk-run, afk-run-pr or afk-update-branch
-    required: true
   ticket:
-    description: The ticket or spec that the AFK run runs on
+    description: The PR that the AFK run runs on
     required: true
   comment-id:
     description: The AFK command's comment; empty when the run started from the Actions tab
@@ -22,7 +19,7 @@ inputs:
     description: The AFK App's private key, from which the action mints a token with Issues and Pull requests write for tickets, labels, comments and reactions
     required: true
   workflow-token:
-    description: A token with Actions read for the failed step, and Actions write for dispatching a spec's next run
+    description: A token with Actions read for the failed step
     required: true
   bot-id:
     description: The account id of the AFK App's bot, whose 👀 on the command the end reaction replaces
@@ -53,12 +50,11 @@ runs:
         permission-issues: ${{ inputs.dry-run == 'false' && 'write' || 'read' }}
         permission-pull-requests: ${{ inputs.dry-run == 'false' && 'write' || 'read' }}
 
-    - name: Report how the run ended, and release or continue its ticket
+    - name: Report how the run ended, and release the PR
       id: finish
       shell: bash
       env:
         AFK_PYTHON: ${{ steps.afk.outputs.python }}
-        AFK_WORKFLOW: ${{ inputs.workflow }}
         AFK_TICKET: ${{ inputs.ticket }}
         AFK_COMMENT_ID: ${{ inputs.comment-id }}
         AFK_NEEDS: ${{ inputs.needs }}
@@ -68,4 +64,4 @@ runs:
         AFK_DRY_RUN: ${{ inputs.dry-run }}
         GH_REPO: ${{ github.repository }}
       run: |
-        "$AFK_PYTHON" -m afk finish
+        "$AFK_PYTHON" -m afk update-branch-finish
