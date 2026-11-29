@@ -14,7 +14,6 @@ on:
         required: true
 
 env:
-  # Every AFK App comment that a dry run plans ends with this line.
   RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
 jobs:

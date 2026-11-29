@@ -37,7 +37,6 @@ def comment(**sections: Unpack[Sections]) -> str:
 
 
 def _trim(section: str) -> str:
-    """Return `section` without its surrounding blank lines, keeping its indent."""
     lines = section.rstrip().splitlines()
     return "\n".join(dropwhile(lambda line: not line.strip(), lines))
 

@@ -92,7 +92,6 @@ def command_for(effect: Effect) -> Command:
 
 
 def _with_run_line(effect: Effect, url: str) -> Effect:
-    """Return `effect` with `**Run:** <url>` ending the comment it posts, if any."""
     match effect:
         case (
             Comment(body=text)
