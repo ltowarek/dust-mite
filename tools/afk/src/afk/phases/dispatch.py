@@ -106,15 +106,6 @@ class Accept:
     head_sha: str | None
 
 
-UNKNOWN_COMMAND = CommandRefusal(
-    comment(
-        summary="Unknown AFK command.",
-        next_step="Comment again with `/afk implement` or `/afk update-branch` as "
-        "the first line.",
-    )
-)
-
-
 def issue(response: dict[str, Any]) -> Issue:
     """Return the target's kind and labels from the issues API."""
     kind = Kind.PR if "pull_request" in response else Kind.ISSUE
@@ -268,7 +259,16 @@ def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
         case None:
             pass
         case Verb.UNKNOWN:
-            effects = plan(target, UNKNOWN_COMMAND)
+            effects = plan(
+                target,
+                CommandRefusal(
+                    comment(
+                        summary="Unknown AFK command.",
+                        next_step="Comment again with `/afk implement` or "
+                        "`/afk update-branch` as the first line.",
+                    )
+                ),
+            )
         case verb:
             target_issue = _read_issue(gh, env)
             kind = target_issue.kind

@@ -17,7 +17,6 @@ from afk.effects import (
 )
 from afk.phases import dispatch
 from afk.phases.dispatch import (
-    UNKNOWN_COMMAND,
     Accept,
     CommandRefusal,
     CommandTarget,
@@ -167,18 +166,6 @@ class TestPlan:
                 id="plans a refusal as a reply and a confused reaction",
             ),
             pytest.param(
-                UNKNOWN_COMMAND,
-                [
-                    Comment(
-                        number=7,
-                        body="Unknown AFK command.\n\nComment again with "
-                        "`/afk implement` or `/afk update-branch` as the first line.",
-                    ),
-                    React(comment_id=555, content="confused"),
-                ],
-                id="plans the unknown command's refusal with the commands to use",
-            ),
-            pytest.param(
                 Queue(blockers=(4, 9)),
                 [
                     React(comment_id=555, content="eyes"),
@@ -319,6 +306,31 @@ EYES_READ = (
 
 
 class TestRun:
+    def test_refuses_an_unknown_command_with_the_commands_to_use(
+        self, tmp_path: Path
+    ) -> None:
+        gh = GhSpy({})
+        env = {**ENV, "AFK_BODY": "/afk frobnicate", "AFK_DRY_RUN": "true"}
+        output = tmp_path / "output"
+        writer = Writer(gh, GitSpy(), env, output)
+
+        dispatch.run(gh, env, writer)
+        writer.report()
+
+        assert (gh.calls, json.loads(read_outputs(output)["effects"])) == (
+            [],
+            [
+                {
+                    "type": "Comment",
+                    "number": 7,
+                    "body": "Unknown AFK command.\n\nComment again with "
+                    "`/afk implement` or `/afk update-branch` as the first line."
+                    "\n\n**Run:** https://github.com/owner/repo/actions/runs/99",
+                },
+                {"type": "React", "comment_id": 555, "content": "confused"},
+            ],
+        )
+
     def test_reads_only_the_labels_of_a_refused_target(self, tmp_path: Path) -> None:
         gh = GhSpy({ISSUE_READ: json.dumps({"labels": [{"name": "afk:in-progress"}]})})
         env = {**ENV, "AFK_DRY_RUN": "true"}
