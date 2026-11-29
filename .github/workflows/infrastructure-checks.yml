@@ -656,7 +656,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    # Each case hands over from the checkout, then resets it to the agent's base, as the publish job's fresh checkout starts.
     strategy:
       fail-fast: false
       matrix:
@@ -707,7 +706,6 @@ jobs:
 
       - name: Take in the agent's work
         id: receive
-        # A refusal fails the step; the assertion checks its outcome.
         continue-on-error: true
         uses: $/.github/actions/afk-run-receive
         with:
@@ -736,7 +734,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    # Each case hands over from the checkout, then resets it to the PR's head, as the publish job's fresh checkout starts.
     strategy:
       fail-fast: false
       matrix:
@@ -784,7 +781,6 @@ jobs:
 
       - name: Take in the agent's work
         id: receive
-        # A refusal fails the step; the assertion checks its outcome.
         continue-on-error: true
         uses: $/.github/actions/afk-run-pr-receive
         with:
@@ -811,7 +807,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    # Each case hands over from the checkout, then resets it to the PR's head, as the publish job's fresh checkout starts.
     strategy:
       fail-fast: false
       matrix:
@@ -903,7 +898,6 @@ jobs:
 
       - name: Take in the agent's work
         id: receive
-        # A refusal fails the step; the assertion checks its outcome.
         continue-on-error: true
         uses: $/.github/actions/afk-update-branch-receive
         with:
@@ -1205,7 +1199,6 @@ jobs:
 
       - name: Publish the agent's work as a dry run
         id: publish
-        # A refusal fails the step; the assertion checks its outcome.
         continue-on-error: true
         uses: $/.github/actions/afk-run-pr-publish
         with:
