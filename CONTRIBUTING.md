@@ -1210,8 +1210,8 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - Triggers on each new issue or pull request conversation comment, and acts only on an [AFK command](#afk-commands) whose author's account id is the repository owner's; it ignores every other comment without a reply or a reaction
   - Triggers on `issue_comment`, which runs on a pull request that conflicts with `main`, with a `zizmor: ignore[dangerous-triggers]` comment whose reason [ADR 0007](docs/adr/0007-start-afk-runs-by-comment-command.md) gives
   - Handles one command at a time in the `afk-dispatch` concurrency group with `queue: max`, so that two commands posted together cannot both pass the `afk:in-progress` check
-  - Replies and reacts 😕 to an unknown verb, and to a command on a target labelled `afk:in-progress` or `afk:queued`
-  - Labels a ticket or spec with open blocking tickets `afk:queued` for `/afk implement`, replies with the blocking tickets and the command's id in a hidden marker, and reacts 👀
+  - Replies and reacts 😕 to an unknown verb, and to a command on a target labelled `afk:in-progress` or `afk:queued`; the reply to an unknown verb gives the known commands as its Next step
+  - Labels a ticket or spec with open blocking tickets `afk:queued` for `/afk implement`, replies with a Summary that names the blocking tickets and a Marker that holds the command's id, and reacts 👀
   - Otherwise reacts 👀, replaces `afk:blocked` with `afk:in-progress`, and dispatches [afk-run.yml](.github/workflows/afk-run.yml) for `/afk implement` on an issue, [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) for `/afk implement` on a pull request, or [afk-update-branch.yml](.github/workflows/afk-update-branch.yml) for `/afk update-branch`, with the comment's id and, on a pull request, its head commit
   - When the job fails, reacts 😕 in place of the App's 👀 through the [afk-dispatch-release](.github/actions/afk-dispatch-release/action.yml) action, which also removes `afk:in-progress` if the command was accepted; the afk-dispatch action sets its `accepted` output before its first write, so that a failed write still releases the target
   - Labels, reacts and replies as the [AFK GitHub App](#afk-github-app); only the dispatch uses its own `GITHUB_TOKEN`, which has `actions: write`
@@ -1256,7 +1256,7 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - Counts a blocking ticket closed for any reason, including as not planned, as no longer blocking
   - Dispatches [afk-run.yml](.github/workflows/afk-run.yml) with its `GITHUB_TOKEN`, which has `actions: write`, passing the AFK command's id from the hidden marker in the App's latest queued comment, so that the run reacts to the command that queued the ticket or spec
   - Then replaces `afk:queued` with `afk:in-progress` as the [AFK GitHub App](#afk-github-app) and comments the blocking ticket that unblocked the ticket or spec
-  - Refuses a child ticket with a comment; it replaces the child ticket's `afk:queued` label with `afk:blocked`
+  - Refuses a child ticket with a comment whose Next step is to comment `/afk implement` on its spec; it replaces the child ticket's `afk:queued` label with `afk:blocked`
   - Skips a ticket or spec that still has `afk:in-progress`
   - Runs one promotion at a time, so that two blocking tickets closing together promote a ticket or spec once
   - Times out after 5 minutes

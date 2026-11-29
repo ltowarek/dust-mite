@@ -17,6 +17,7 @@ from afk.effects import (
 )
 from afk.phases import dispatch
 from afk.phases.dispatch import (
+    UNKNOWN_COMMAND,
     Accept,
     CommandRefusal,
     CommandTarget,
@@ -166,6 +167,18 @@ class TestPlan:
                 id="plans a refusal as a reply and a confused reaction",
             ),
             pytest.param(
+                UNKNOWN_COMMAND,
+                [
+                    Comment(
+                        number=7,
+                        body="Unknown AFK command.\n\nComment again with "
+                        "`/afk implement` or `/afk update-branch` as the first line.",
+                    ),
+                    React(comment_id=555, content="confused"),
+                ],
+                id="plans the unknown command's refusal with the commands to use",
+            ),
+            pytest.param(
                 Queue(blockers=(4, 9)),
                 [
                     React(comment_id=555, content="eyes"),
@@ -173,7 +186,7 @@ class TestPlan:
                     Comment(
                         number=7,
                         body="Queued (`afk:queued`) until its blocking tickets close: "
-                        "#4, #9. The AFK run starts when the last one closes. "
+                        "#4, #9. The AFK run starts when the last one closes.\n\n"
                         "<!-- afk-command: 555 -->",
                     ),
                 ],

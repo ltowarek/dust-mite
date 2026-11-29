@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, assert_never
 
+from afk.comment import comment
 from afk.effects import (
     Comment,
     DispatchWorkflow,
@@ -105,6 +106,15 @@ class Accept:
     head_sha: str | None
 
 
+UNKNOWN_COMMAND = CommandRefusal(
+    comment(
+        summary="Unknown AFK command.",
+        next_step="Comment again with `/afk implement` or `/afk update-branch` as "
+        "the first line.",
+    )
+)
+
+
 def issue(response: dict[str, Any]) -> Issue:
     """Return the target's kind and labels from the issues API."""
     kind = Kind.PR if "pull_request" in response else Kind.ISSUE
@@ -127,13 +137,17 @@ def refusal(labels: frozenset[str]) -> CommandRefusal | None:
     """Refuse a target that is in progress or queued, before any other read."""
     if Label.IN_PROGRESS in labels:
         return CommandRefusal(
-            "Refused: an AFK run is already queued or running here "
-            f"(`{Label.IN_PROGRESS}`)."
+            comment(
+                summary="Refused: an AFK run is already queued or running here "
+                f"(`{Label.IN_PROGRESS}`)."
+            )
         )
     if Label.QUEUED in labels:
         return CommandRefusal(
-            f"Refused: this ticket is waiting (`{Label.QUEUED}`) and starts when it "
-            "is unblocked."
+            comment(
+                summary=f"Refused: this ticket is waiting (`{Label.QUEUED}`) and "
+                "starts when it is unblocked."
+            )
         )
     return None
 
@@ -166,9 +180,11 @@ def _queue(target: CommandTarget, queue: Queue) -> list[Effect]:
         EditLabels(number=target.number, add=(Label.QUEUED,), remove=(Label.BLOCKED,)),
         Comment(
             number=target.number,
-            body=f"Queued (`{Label.QUEUED}`) until its blocking tickets close: "
-            f"{blockers}. The AFK run starts when the last one closes. "
-            f"<!-- afk-command: {target.comment_id} -->",
+            body=comment(
+                summary=f"Queued (`{Label.QUEUED}`) until its blocking tickets "
+                f"close: {blockers}. The AFK run starts when the last one closes.",
+                marker=f"<!-- afk-command: {target.comment_id} -->",
+            ),
         ),
     ]
 
@@ -252,11 +268,7 @@ def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
         case None:
             pass
         case Verb.UNKNOWN:
-            unknown = (
-                "Unknown AFK command. The first line of the comment must be "
-                "`/afk implement` or `/afk update-branch`."
-            )
-            effects = plan(target, CommandRefusal(unknown))
+            effects = plan(target, UNKNOWN_COMMAND)
         case verb:
             target_issue = _read_issue(gh, env)
             kind = target_issue.kind

@@ -284,22 +284,22 @@ jobs:
           - case: refuses an unknown verb
             number: 317
             body: '/afk deploy'
-            assertion: '.[0].body | startswith("Unknown AFK command.") and endswith("\n\n" + $run)'
+            assertion: '.[0].body == "Unknown AFK command.\n\nComment again with `/afk implement` or `/afk update-branch` as the first line.\n\n" + $run'
           # #383, an AFK fixture, is closed and labelled afk:in-progress.
           - case: refuses a target in progress
             number: 383
             body: '/afk implement'
-            assertion: '.[0].body | startswith("Refused: an AFK run is already queued or running here")'
+            assertion: '.[0].body == "Refused: an AFK run is already queued or running here (`afk:in-progress`).\n\n" + $run'
           # #384, an AFK fixture, is closed and labelled afk:queued.
           - case: refuses a queued target
             number: 384
             body: '/afk implement'
-            assertion: '.[0].body | startswith("Refused: this ticket is waiting")'
+            assertion: '.[0].body == "Refused: this ticket is waiting (`afk:queued`) and starts when it is unblocked.\n\n" + $run'
           # #385, an AFK fixture, is closed, has no AFK label, and is blocked by #382, which stays open.
           - case: queues a ticket with open blockers
             number: 385
             body: '/afk implement'
-            assertion: '.[1] == {"type":"EditLabels","number":385,"add":["afk:queued"],"remove":["afk:blocked"]}'
+            assertion: '.[1] == {"type":"EditLabels","number":385,"add":["afk:queued"],"remove":["afk:blocked"]} and .[2].body == "Queued (`afk:queued`) until its blocking tickets close: #382. The AFK run starts when the last one closes.\n\n<!-- afk-command: 1 -->\n\n" + $run'
           - case: dispatches an issue's AFK run
             number: 317
             body: '/afk implement'
