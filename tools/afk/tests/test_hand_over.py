@@ -1,13 +1,9 @@
 """Guards what an AFK agent's job hands to its publish job."""
 
 import json
-import subprocess
 from pathlib import Path
 
-import pytest
-
 from afk import hand_over
-from afk.hand_over import unfinished
 from afk.writer import Writer
 from tests.git_repository import GIT, Repository, make_origin
 from tests.test_doubles import GhSpy, read_outputs
@@ -72,50 +68,10 @@ class TestRun:
 
         assert (outputs, work.exists()) == ({"agent-error": "Stuck."}, False)
 
-    def test_fails_a_conflicted_merge_that_the_agent_left_unfinished(
-        self, tmp_path: Path
-    ) -> None:
-        origin = make_origin(tmp_path)
-        origin.git("switch", "--quiet", "-c", "feature")
-        origin.commit("docs/a.md", text="branch\n")
-        origin.git("switch", "--quiet", "main")
-        origin.commit("docs/a.md", text="main\n")
-        agent = origin.clone("agent")
-        agent.git("switch", "--quiet", "feature")
-        with pytest.raises(subprocess.CalledProcessError):
-            agent.git("merge", "--quiet", "--no-edit", "origin/main")
-
-        with pytest.raises(SystemExit, match="uncommitted changes"):
-            run_hand_over(agent, tmp_path, AFK_MERGE="conflict")
-
-    def test_leaves_uncommitted_changes_out_of_a_run_on_a_ticket(
-        self, tmp_path: Path
-    ) -> None:
+    def test_leaves_uncommitted_changes_out(self, tmp_path: Path) -> None:
         agent = make_origin(tmp_path).clone("agent")
         (agent.path / "docs" / "a.md").write_text("uncommitted\n")
 
         work, _ = run_hand_over(agent, tmp_path)
 
         assert sorted(path.name for path in work.iterdir()) == ["agent-output.json"]
-
-
-class TestUnfinished:
-    @pytest.mark.parametrize(
-        ("dirty", "merging", "error"),
-        [
-            pytest.param(
-                True,
-                False,
-                "The working tree has uncommitted changes.",
-                id="fails on uncommitted changes",
-            ),
-            pytest.param(
-                False, True, "The merge is not committed.", id="fails mid-merge"
-            ),
-            pytest.param(False, False, None, id="passes a committed merge"),
-        ],
-    )
-    def test_says_why_the_merge_is_unfinished(
-        self, *, dirty: bool, merging: bool, error: str | None
-    ) -> None:
-        assert unfinished(dirty=dirty, merging=merging) == error

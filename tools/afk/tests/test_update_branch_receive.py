@@ -18,6 +18,13 @@ def make_diverged(tmp_path: Path) -> tuple[Repository, str]:
     return origin, head
 
 
+def uncommitted(main: str) -> str:
+    return (
+        "Refused to publish: the agent's commits do not contain the merged commit "
+        f"`{main}` of main, so the merge is not committed."
+    )
+
+
 class TestRun:
     def test_takes_a_merge_that_brings_protected_changes_from_main(
         self, tmp_path: Path
@@ -83,7 +90,7 @@ class TestRun:
         agent.git("switch", "--quiet", "feature")
         agent.commit("docs/c.md")
 
-        with pytest.raises(SystemExit, match=f"do not sit on {origin.head()}"):
+        with pytest.raises(SystemExit) as refusal:
             receive_in(
                 update_branch_receive.run,
                 publish,
@@ -92,6 +99,28 @@ class TestRun:
                 AFK_HEAD_SHA=head,
                 AFK_MAIN_SHA=origin.head(),
             )
+
+        assert str(refusal.value) == uncommitted(origin.head())
+
+    def test_refuses_a_merge_that_the_agent_left_uncommitted(
+        self, tmp_path: Path
+    ) -> None:
+        origin, head = make_diverged(tmp_path)
+        publish, agent = origin.clone("publish"), origin.clone("agent")
+        agent.git("switch", "--quiet", "feature")
+        agent.git("merge", "--quiet", "--no-commit", "origin/main")
+
+        with pytest.raises(SystemExit) as refusal:
+            receive_in(
+                update_branch_receive.run,
+                publish,
+                agent,
+                tmp_path,
+                AFK_HEAD_SHA=head,
+                AFK_MAIN_SHA=origin.head(),
+            )
+
+        assert str(refusal.value) == uncommitted(origin.head())
 
     def test_leaves_head_on_the_pr_s_head_when_it_already_holds_main(
         self, tmp_path: Path

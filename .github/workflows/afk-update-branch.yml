@@ -178,7 +178,7 @@ jobs:
             --json-schema ${{ steps.schema.outputs.json }}
 
       # Also after a failed agent, so that the action sets the agent's error for finish.
-      - name: Check that the agent committed its merge, and hand it to the publish job
+      - name: Hand the merge and the agent's output to the publish job
         id: hand-over
         if: "!cancelled() && steps.merge.outcome == 'success'"
         uses: $/.github/actions/afk-hand-over
@@ -187,7 +187,6 @@ jobs:
           agent-outcome: ${{ steps.agent.outcome }}
           agent-output: ${{ steps.agent.outputs.structured_output }}
           execution-file: ${{ steps.agent.outputs.execution_file }}
-          merge: ${{ steps.merge.outputs.merge }}
 
   publish:
     needs: [check, update-branch]

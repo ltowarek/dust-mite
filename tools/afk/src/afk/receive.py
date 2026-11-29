@@ -14,11 +14,10 @@ def _not_on(base: str) -> SystemExit:
     return SystemExit(f"Refused to publish: the agent's commits do not sit on {base}.")
 
 
-def refuse_unless_on(git: Runner, env: Mapping[str, str], *bases: str) -> None:
-    """Fail unless HEAD holds each of `bases`."""
-    for base in bases:
-        if not head_contains(git, env, base):
-            raise _not_on(base)
+def refuse_unless_on(git: Runner, env: Mapping[str, str], base: str) -> None:
+    """Fail unless HEAD holds `base`."""
+    if not head_contains(git, env, base):
+        raise _not_on(base)
 
 
 def _fetch(git: Runner, env: Mapping[str, str], work: Path, base: str) -> str:

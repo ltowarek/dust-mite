@@ -16,10 +16,6 @@ inputs:
     description: The agent's execution file, read for its error when the agent step failed
     required: false
     default: ""
-  merge:
-    description: The afk-update-branch-merge action's merge output, set only in an update-branch run; after a conflict, the agent must have committed the merge
-    required: false
-    default: ""
 
 outputs:
   agent-error:
@@ -42,7 +38,6 @@ runs:
         AFK_AGENT_OUTCOME: ${{ inputs.agent-outcome }}
         AFK_AGENT_OUTPUT: ${{ inputs.agent-output }}
         AFK_EXECUTION_FILE: ${{ inputs.execution-file }}
-        AFK_MERGE: ${{ inputs.merge }}
       run: |
         "$AFK_PYTHON" -m afk hand-over
 

@@ -640,10 +640,10 @@ jobs:
         include:
           - case: takes in a run's commit on the checkout
             changed-file: docs/afk-canary.md
-            assertion: '.hand_over == "success" and .receive == "success" and .head == .agent and .agent_output == .output'
+            assertion: '.receive == "success" and .head == .agent and .agent_output == .output'
           - case: refuses a run's commit that changes .github/
             changed-file: .github/afk-canary.md
-            assertion: '.hand_over == "success" and .receive == "failure"'
+            assertion: '.receive == "failure"'
 
     env:
       AGENT_OUTPUT: '{"outcome": "done"}'
@@ -668,9 +668,6 @@ jobs:
           git -c user.name=afk-test -c user.email=afk-test@users.noreply.github.com commit --quiet -m "docs: append canary"
 
       - name: Hand the agent's work over
-        id: hand-over
-        # A refusal fails the step; the assertion checks its outcome.
-        continue-on-error: true
         uses: $/.github/actions/afk-hand-over
         with:
           artifact: afk-test-run-agent-work-${{ strategy.job-index }}
@@ -687,7 +684,7 @@ jobs:
 
       - name: Take in the agent's work
         id: receive
-        if: steps.hand-over.outcome == 'success'
+        # A refusal fails the step; the assertion checks its outcome.
         continue-on-error: true
         uses: $/.github/actions/afk-run-receive
         with:
@@ -697,15 +694,14 @@ jobs:
       - name: Assert on the outcomes, HEAD and the agent's output
         shell: bash
         env:
-          HAND_OVER: ${{ steps.hand-over.outcome }}
           RECEIVE: ${{ steps.receive.outcome }}
           AGENT: ${{ steps.agent.outputs.head }}
           RECEIVED_OUTPUT: ${{ steps.receive.outputs.agent-output }}
           ASSERTION: ${{ matrix.assertion }}
         run: |
-          jq -e -n --arg hand_over "$HAND_OVER" --arg receive "$RECEIVE" --arg head "$(git rev-parse HEAD)" \
+          jq -e -n --arg receive "$RECEIVE" --arg head "$(git rev-parse HEAD)" \
             --arg agent "$AGENT" --arg agent_output "$RECEIVED_OUTPUT" --arg output "$AGENT_OUTPUT" \
-            "{hand_over: \$hand_over, receive: \$receive, head: \$head, agent: \$agent, agent_output: \$agent_output, output: \$output} | $ASSERTION"
+            "{receive: \$receive, head: \$head, agent: \$agent, agent_output: \$agent_output, output: \$output} | $ASSERTION"
 
   afk-hand-over-run-pr-receive:
     name: afk-hand-over-run-pr-receive (${{ matrix.case }})
@@ -724,7 +720,7 @@ jobs:
         include:
           - case: refuses a commit of an AFK run on a PR that changes tools/
             changed-file: tools/afk-canary.md
-            assertion: '.hand_over == "success" and .receive == "failure"'
+            assertion: '.receive == "failure"'
 
     env:
       AGENT_OUTPUT: '{"outcome": "done"}'
@@ -749,9 +745,6 @@ jobs:
           git -c user.name=afk-test -c user.email=afk-test@users.noreply.github.com commit --quiet -m "docs: append canary"
 
       - name: Hand the agent's work over
-        id: hand-over
-        # A refusal fails the step; the assertion checks its outcome.
-        continue-on-error: true
         uses: $/.github/actions/afk-hand-over
         with:
           artifact: afk-test-run-pr-agent-work-${{ strategy.job-index }}
@@ -768,7 +761,7 @@ jobs:
 
       - name: Take in the agent's work
         id: receive
-        if: steps.hand-over.outcome == 'success'
+        # A refusal fails the step; the assertion checks its outcome.
         continue-on-error: true
         uses: $/.github/actions/afk-run-pr-receive
         with:
@@ -778,13 +771,12 @@ jobs:
       - name: Assert on the outcomes and HEAD
         shell: bash
         env:
-          HAND_OVER: ${{ steps.hand-over.outcome }}
           RECEIVE: ${{ steps.receive.outcome }}
           AGENT: ${{ steps.agent.outputs.head }}
           ASSERTION: ${{ matrix.assertion }}
         run: |
-          jq -e -n --arg hand_over "$HAND_OVER" --arg receive "$RECEIVE" --arg head "$(git rev-parse HEAD)" --arg agent "$AGENT" \
-            "{hand_over: \$hand_over, receive: \$receive, head: \$head, agent: \$agent} | $ASSERTION"
+          jq -e -n --arg receive "$RECEIVE" --arg head "$(git rev-parse HEAD)" --arg agent "$AGENT" \
+            "{receive: \$receive, head: \$head, agent: \$agent} | $ASSERTION"
 
   afk-hand-over-update-branch-receive:
     name: afk-hand-over-update-branch-receive (${{ matrix.case }})
@@ -806,17 +798,17 @@ jobs:
             main-change: docs/afk-canary.md tools/afk-canary.md
             branch-change: docs/afk-canary.md
             resolve: true
-            assertion: '.hand_over == "success" and .receive == "success" and .head == .agent'
+            assertion: '.receive == "success" and .head == .agent'
           - case: refuses an agent resolution that changes tools/
             main-change: docs/afk-canary.md
             branch-change: docs/afk-canary.md
             resolve: true
             agent-change: tools/afk-canary.md
-            assertion: '.hand_over == "success" and .receive == "failure"'
-          - case: fails when the agent leaves the merge unfinished
+            assertion: '.receive == "failure"'
+          - case: refuses a merge that the agent left uncommitted
             main-change: docs/afk-canary.md
             branch-change: docs/afk-canary.md
-            assertion: '.hand_over == "failure" and .receive == "skipped"'
+            assertion: '.receive == "failure"'
 
     env:
       AGENT_OUTPUT: '{"outcome": "done"}'
@@ -872,15 +864,11 @@ jobs:
           git commit --quiet --no-edit
 
       - name: Hand the agent's work over
-        id: hand-over
-        # A refusal fails the step; the assertion checks its outcome.
-        continue-on-error: true
         uses: $/.github/actions/afk-hand-over
         with:
           artifact: afk-test-update-branch-agent-work-${{ strategy.job-index }}
           agent-outcome: success
           agent-output: ${{ env.AGENT_OUTPUT }}
-          merge: ${{ steps.merge.outputs.merge }}
 
       - name: Record the agent's commit, and reset the checkout to the PR's head
         id: agent
@@ -892,7 +880,7 @@ jobs:
 
       - name: Take in the agent's work
         id: receive
-        if: steps.hand-over.outcome == 'success'
+        # A refusal fails the step; the assertion checks its outcome.
         continue-on-error: true
         uses: $/.github/actions/afk-update-branch-receive
         with:
@@ -903,13 +891,12 @@ jobs:
       - name: Assert on the outcomes and HEAD
         shell: bash
         env:
-          HAND_OVER: ${{ steps.hand-over.outcome }}
           RECEIVE: ${{ steps.receive.outcome }}
           AGENT: ${{ steps.agent.outputs.head }}
           ASSERTION: ${{ matrix.assertion }}
         run: |
-          jq -e -n --arg hand_over "$HAND_OVER" --arg receive "$RECEIVE" --arg head "$(git rev-parse HEAD)" --arg agent "$AGENT" \
-            "{hand_over: \$hand_over, receive: \$receive, head: \$head, agent: \$agent} | $ASSERTION"
+          jq -e -n --arg receive "$RECEIVE" --arg head "$(git rev-parse HEAD)" --arg agent "$AGENT" \
+            "{receive: \$receive, head: \$head, agent: \$agent} | $ASSERTION"
 
   afk-update-branch-publish:
     name: afk-update-branch-publish (${{ matrix.case }})
