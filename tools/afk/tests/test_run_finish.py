@@ -21,7 +21,7 @@ from afk.effects import (
     Unreact,
 )
 from afk.finish import FailedStep, Run, plan, plan_failure
-from afk.run_finish import RunEnding
+from afk.run_finish import RunFinish
 from afk.writer import Writer
 from tests.finish_context import (
     BLOCK,
@@ -44,21 +44,21 @@ DONE = {
 }
 
 
-def ending(
+def from_needs(
     check: dict[str, str] | None = None,
     implement: dict[str, str] | None = None,
     publish: dict[str, str] | None = None,
     check_result: str = "success",
     implement_result: str = "success",
-) -> RunEnding:
+) -> RunFinish:
     context = needs_context("implement", check, implement, publish, implement_result)
     context["check"]["result"] = check_result
-    return RunEnding.parse(context)
+    return RunFinish.parse(context)
 
 
 class TestPlan:
     def test_refuses_with_the_check_jobs_reason_then_releases(self) -> None:
-        refused = ending(check={"refusal": "Refused."}, implement_result="skipped")
+        refused = from_needs(check={"refusal": "Refused."}, implement_result="skipped")
 
         assert plan(RUN, refused, None) == [
             Comment(number=12, body="Refused."),
@@ -66,7 +66,7 @@ class TestPlan:
         ]
 
     def test_labels_a_blocked_refusal_afk_blocked_before_commenting(self) -> None:
-        refused = ending(
+        refused = from_needs(
             check={"refusal": "Refused.", "block": "true"}, implement_result="skipped"
         )
 
@@ -76,36 +76,36 @@ class TestPlan:
         ]
 
     def test_clears_afk_blocked_then_releases_after_its_work(self) -> None:
-        assert plan(RUN, ending(publish=DONE), None) == [UNBLOCK, RELEASE]
+        assert plan(RUN, from_needs(publish=DONE), None) == [UNBLOCK, RELEASE]
 
     @pytest.mark.parametrize(
         ("finished", "content"),
         [
-            pytest.param(ending(publish=DONE), "rocket", id="rocket when done"),
+            pytest.param(from_needs(publish=DONE), "rocket", id="rocket when done"),
             pytest.param(
-                ending(check={"refusal": "Refused."}, implement_result="skipped"),
+                from_needs(check={"refusal": "Refused."}, implement_result="skipped"),
                 "confused",
                 id="confused when refused",
             ),
             pytest.param(
-                ending(publish={"outcome": "spec_gap"}),
+                from_needs(publish={"outcome": "spec_gap"}),
                 "confused",
                 id="confused at a spec gap",
             ),
             pytest.param(
-                ending(publish={"outcome": "needs_car"}),
+                from_needs(publish={"outcome": "needs_car"}),
                 "confused",
                 id="confused when the fix needs the car",
             ),
             pytest.param(
-                ending(implement_result="failure"),
+                from_needs(implement_result="failure"),
                 "confused",
                 id="confused when the implement job failed",
             ),
         ],
     )
     def test_reacts_to_the_afk_command_last(
-        self, finished: RunEnding, content: str
+        self, finished: RunFinish, content: str
     ) -> None:
         effects = plan(replace(RUN, comment_id=555), finished, None)
 
@@ -113,7 +113,7 @@ class TestPlan:
 
     def test_removes_the_app_s_eyes_after_its_end_reaction(self) -> None:
         effects = plan(
-            replace(RUN, comment_id=555, eyes=31), ending(publish=DONE), None
+            replace(RUN, comment_id=555, eyes=31), from_needs(publish=DONE), None
         )
 
         assert effects[-2:] == [
@@ -148,7 +148,7 @@ class TestPlan:
                 },
             ],
         }
-        finished = ending(
+        finished = from_needs(
             check=check,
             implement={"agent-output": json.dumps(output)},
             publish={"outcome": "spec_gap"},
@@ -183,7 +183,7 @@ class TestPlan:
                 {"problem": "The drive stalls.", "covered_by": 31},
             ],
         }
-        finished = ending(
+        finished = from_needs(
             check={"branch": BRANCH},
             implement={"agent-output": json.dumps(output)},
             publish=DONE,
@@ -221,12 +221,12 @@ class TestPlan:
     def test_comments_nothing_on_a_pr(
         self, implement: dict[str, str], publish: dict[str, str]
     ) -> None:
-        finished = ending(implement=implement, publish=publish)
+        finished = from_needs(implement=implement, publish=publish)
 
         assert plan(RUN, finished, None) == [UNBLOCK, RELEASE]
 
     def test_closes_the_spec_s_child_ticket_with_the_pushed_commit(self) -> None:
-        finished = ending(check={**SPEC_RUN, "last-run": "true"}, publish=DONE)
+        finished = from_needs(check={**SPEC_RUN, "last-run": "true"}, publish=DONE)
 
         assert plan(RUN, finished, None)[0] == CloseIssue(
             number=14, comment="Implemented in abc123"
@@ -250,7 +250,7 @@ class TestPlan:
     def test_stops_the_spec_s_implementation(
         self, publish: dict[str, str], reason: str
     ) -> None:
-        effects = plan(RUN, ending(check=SPEC_RUN, publish=publish), None)
+        effects = plan(RUN, from_needs(check=SPEC_RUN, publish=publish), None)
 
         assert effects[1:3] == [
             BLOCK,
@@ -267,7 +267,7 @@ class TestPlan:
         ("failed", "step", "effects"),
         [
             pytest.param(
-                ending(implement_result="failure"),
+                from_needs(implement_result="failure"),
                 FailedStep(f"implement{SEP}Run the AFK agent session"),
                 [
                     BLOCK,
@@ -280,7 +280,7 @@ class TestPlan:
                 id="names the failed step",
             ),
             pytest.param(
-                ending(
+                from_needs(
                     implement={"agent-error": "Out of turns."},
                     implement_result="failure",
                 ),
@@ -297,7 +297,7 @@ class TestPlan:
                 id="adds the agent's error",
             ),
             pytest.param(
-                ending(implement_result="failure"),
+                from_needs(implement_result="failure"),
                 FailedStep(
                     f"implement{SEP}Run the AFK agent session",
                     errors=("Action failed.\n\nAdd the bot.", "Disk full."),
@@ -315,7 +315,7 @@ class TestPlan:
                 id="quotes each error that its job reported",
             ),
             pytest.param(
-                ending(
+                from_needs(
                     implement={"agent-error": "Out of turns."},
                     implement_result="failure",
                 ),
@@ -335,7 +335,7 @@ class TestPlan:
                 id="leaves out a job error that repeats the agent's error",
             ),
             pytest.param(
-                ending(implement_result="failure"),
+                from_needs(implement_result="failure"),
                 None,
                 [
                     BLOCK,
@@ -345,7 +345,7 @@ class TestPlan:
                 id="names an unknown step when no step failed",
             ),
             pytest.param(
-                ending(check=SPEC_RUN, implement_result="failure"),
+                from_needs(check=SPEC_RUN, implement_result="failure"),
                 FailedStep(f"implement{SEP}Run the AFK agent session"),
                 [
                     BLOCK,
@@ -360,12 +360,12 @@ class TestPlan:
         ],
     )
     def test_reports_a_failed_job_then_releases(
-        self, failed: RunEnding, step: FailedStep | None, effects: list[Effect]
+        self, failed: RunFinish, step: FailedStep | None, effects: list[Effect]
     ) -> None:
         assert plan(RUN, failed, step) == effects
 
     def test_reports_a_cancelled_check_job(self) -> None:
-        cancelled = ending(check_result="cancelled", implement_result="skipped")
+        cancelled = from_needs(check_result="cancelled", implement_result="skipped")
 
         assert plan(RUN, cancelled, FailedStep("check")) == [
             BLOCK,
@@ -374,7 +374,7 @@ class TestPlan:
         ]
 
     def test_queues_the_spec_with_the_afk_command_in_a_marker(self) -> None:
-        queued = ending(check={"queue": "true"}, implement_result="skipped")
+        queued = from_needs(check={"queue": "true"}, implement_result="skipped")
 
         assert plan(replace(RUN, comment_id=555, eyes=31), queued, None) == [
             EditLabels(number=12, add=("afk:queued",)),
@@ -400,7 +400,7 @@ class TestPlan:
     def test_dispatches_the_spec_s_next_run_and_keeps_it_in_progress(
         self, comment_id: int | None, inputs: dict[str, str]
     ) -> None:
-        continued = ending(check={**SPEC_RUN, "last-run": "false"}, publish=DONE)
+        continued = from_needs(check={**SPEC_RUN, "last-run": "false"}, publish=DONE)
 
         run = replace(RUN, comment_id=comment_id, eyes=31)
 
@@ -411,7 +411,7 @@ class TestPlan:
         ]
 
 
-class TestEnding:
+class TestRunFinish:
     class TestParse:
         def test_reads_the_outcome_the_pr_and_the_head_from_the_publish_job(
             self,
@@ -426,7 +426,7 @@ class TestEnding:
                 },
             )
 
-            parsed = RunEnding.parse(context)
+            parsed = RunFinish.parse(context)
 
             assert (parsed.outcome, parsed.pr_url, parsed.sha) == (
                 "done",
@@ -438,7 +438,7 @@ class TestEnding:
 class TestPlanFailure:
     def test_reports_the_failed_write_then_releases_the_ticket(self) -> None:
         effects = plan_failure(
-            replace(RUN, comment_id=555), ending(publish=DONE), "CloseIssue"
+            replace(RUN, comment_id=555), from_needs(publish=DONE), "CloseIssue"
         )
 
         assert effects == [
@@ -450,7 +450,9 @@ class TestPlanFailure:
 
     def test_removes_the_app_s_eyes_after_reacting_confused(self) -> None:
         effects = plan_failure(
-            replace(RUN, comment_id=555, eyes=31), ending(publish=DONE), "CloseIssue"
+            replace(RUN, comment_id=555, eyes=31),
+            from_needs(publish=DONE),
+            "CloseIssue",
         )
 
         assert effects[-2:] == [
@@ -459,7 +461,7 @@ class TestPlanFailure:
         ]
 
     def test_names_the_spec_s_child_ticket_and_the_agent_s_error(self) -> None:
-        failed = ending(
+        failed = from_needs(
             check=SPEC_RUN, implement={"agent-error": "Oops."}, publish=DONE
         )
 

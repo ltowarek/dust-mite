@@ -20,9 +20,9 @@ class PrWorkflow:
     failure: str
     published: Callable[[Run, Needs], list[Effect]]
 
-    def parse(self, needs: Mapping[str, Any]) -> "PrEnding":
+    def parse(self, needs: Mapping[str, Any]) -> "PrFinish":
         """Read the finish job's `needs` context."""
-        return PrEnding(workflow=self, needs=Needs.parse(needs, self.agent_job))
+        return PrFinish(workflow=self, needs=Needs.parse(needs, self.agent_job))
 
     def run(self, gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
         """Make the run's last writes; after a failed one, report and release the PR."""
@@ -30,8 +30,8 @@ class PrWorkflow:
 
 
 @dataclass(frozen=True)
-class PrEnding:
-    """How an AFK run on a PR ended."""
+class PrFinish:
+    """A PR run workflow's part of the finish phase."""
 
     workflow: PrWorkflow
     needs: Needs

@@ -80,8 +80,8 @@ class Needs:
         return not self.refusal and self.implemented
 
 
-class Ending(Protocol):
-    """How one AFK run workflow's run ended, with the writes that only it plans."""
+class WorkflowFinish(Protocol):
+    """One AFK run workflow's part of the finish phase: its needs and its own writes."""
 
     @property
     def needs(self) -> Needs:
@@ -178,10 +178,10 @@ def refuse(run: Run, needs: Needs) -> list[Effect]:
     return [Comment(number=run.number, body=needs.refusal)] if needs.refusal else []
 
 
-def _follow_ups(run: Run, ending: Ending) -> list[Effect]:
+def _follow_ups(run: Run, workflow: WorkflowFinish) -> list[Effect]:
     header = (
         "> *Follow-up ticket filed by an AFK agent session while working "
-        f"#{ending.worked(run)}.* ([run]({run.url}))"
+        f"#{workflow.worked(run)}.* ([run]({run.url}))"
     )
     return [
         CreateIssue(
@@ -194,7 +194,7 @@ def _follow_ups(run: Run, ending: Ending) -> list[Effect]:
                 *follow_up["components"],
             ),
         )
-        for follow_up in ending.needs.agent_output.get("follow_ups", [])
+        for follow_up in workflow.needs.agent_output.get("follow_ups", [])
     ]
 
 
@@ -208,36 +208,38 @@ def _quote(text: str) -> str:
     return "\n".join(f"> {line}".rstrip() for line in text.splitlines())
 
 
-def _report_failure(run: Run, ending: Ending, step: FailedStep) -> list[Effect]:
-    agent_error = ending.needs.agent_error
+def _report_failure(
+    run: Run, workflow: WorkflowFinish, step: FailedStep
+) -> list[Effect]:
+    agent_error = workflow.needs.agent_error
     reason = f"`{step.name}` failed."
     if agent_error:
         reason = f"{reason} The agent reported: {agent_error}"
     errors = [error for error in step.errors if error != agent_error]
     if errors:
         reason = f"{reason} Its job reported:\n\n" + "\n\n".join(map(_quote, errors))
-    then = f"Comment `{ending.command}` to retry."
-    return stop(run, ending.failure(run), reason, then)
+    then = f"Comment `{workflow.command}` to retry."
+    return stop(run, workflow.failure(run), reason, then)
 
 
-def plan(run: Run, ending: Ending, step: FailedStep | None) -> list[Effect]:
+def plan(run: Run, workflow: WorkflowFinish, step: FailedStep | None) -> list[Effect]:
     """Return the run's last writes, given the failed step when a job failed."""
-    needs = ending.needs
+    needs = workflow.needs
     effects = [
-        *ending.refused(run),
-        *_follow_ups(run, ending),
-        *ending.published(run),
+        *workflow.refused(run),
+        *_follow_ups(run, workflow),
+        *workflow.published(run),
         *_clear_blocked(run, needs),
     ]
     if needs.failed:
-        effects += _report_failure(run, ending, step or FailedStep("unknown step"))
-    return [*effects, *ending.ended(run)]
+        effects += _report_failure(run, workflow, step or FailedStep("unknown step"))
+    return [*effects, *workflow.ended(run)]
 
 
-def plan_failure(run: Run, ending: Ending, failed: str) -> list[Effect]:
+def plan_failure(run: Run, workflow: WorkflowFinish, failed: str) -> list[Effect]:
     """Return the writes that report and release the run after `failed` failed."""
     step = FailedStep(f"finish{_STEP_SEPARATOR}{failed}")
-    return [*_report_failure(run, ending, step), *end(run, done=False)]
+    return [*_report_failure(run, workflow, step), *end(run, done=False)]
 
 
 def _finished(env: Mapping[str, str]) -> Run:
@@ -271,22 +273,22 @@ def run(
     gh: Runner,
     env: Mapping[str, str],
     writer: Writer,
-    parse: Callable[[Mapping[str, Any]], Ending],
+    parse: Callable[[Mapping[str, Any]], WorkflowFinish],
 ) -> None:
     """Make the run's last writes; after a failed one, report and release the run."""
     finished = _finished(env)
-    ending = parse(json.loads(env["AFK_NEEDS"]))
+    workflow = parse(json.loads(env["AFK_NEEDS"]))
     doing = "Read the failed step"
     try:
-        step = _read_failed_step(gh, env) if ending.needs.failed else None
+        step = _read_failed_step(gh, env) if workflow.needs.failed else None
         if finished.comment_id is not None:
             doing = "Read the App's eyes reaction"
             eyes = read_own_reaction(gh, env, finished.comment_id, Reaction.EYES)
             finished = replace(finished, eyes=eyes)
-        for effect in plan(finished, ending, step):
+        for effect in plan(finished, workflow, step):
             doing = type(effect).__name__
             writer.write(effect)
     except subprocess.CalledProcessError:
-        for effect in plan_failure(finished, ending, doing):
+        for effect in plan_failure(finished, workflow, doing):
             writer.write(effect)
         raise
