@@ -110,7 +110,7 @@ class Ending(Protocol):
         ...
 
     def ended(self, run: Run) -> list[Effect]:
-        """Return the run's last writes, which `end` makes unless the run goes on."""
+        """Return the writes that end the run, after any failure report."""
         ...
 
 

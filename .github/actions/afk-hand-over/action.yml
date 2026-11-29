@@ -6,7 +6,7 @@ inputs:
     description: The artifact's name, unique within the workflow run
     required: true
   agent-outcome:
-    description: The outcome of the agent step; skipped when the run needed no agent
+    description: The outcome of the agent step, such as success, failure or skipped
     required: true
   agent-output:
     description: The agent's structured output
