@@ -294,6 +294,8 @@ ENV = {
     "AFK_COMMENT_ID": "555",
     "AFK_BODY": "/afk implement",
     "GH_REPO": "owner/repo",
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_RUN_ID": "99",
     "AFK_BOT_ID": "900",
 }
 ISSUE_READ = ("api", "repos/owner/repo/issues/7")

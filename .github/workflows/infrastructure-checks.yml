@@ -284,7 +284,7 @@ jobs:
           - case: refuses an unknown verb
             number: 317
             body: '/afk deploy'
-            assertion: '.[0].body | startswith("Unknown AFK command.")'
+            assertion: '.[0].body | startswith("Unknown AFK command.") and endswith("\n\n" + $run)'
           # #383, an AFK fixture, is closed and labelled afk:in-progress.
           - case: refuses a target in progress
             number: 383
@@ -341,7 +341,8 @@ jobs:
         env:
           EFFECTS: ${{ steps.dispatch.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
-        run: jq -e "$ASSERTION" <<<"$EFFECTS"
+          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: jq -e --arg run "$RUN_LINE" "$ASSERTION" <<<"$EFFECTS"
 
   afk-dispatch-release:
     name: afk-dispatch-release (${{ matrix.case }})
@@ -945,7 +946,7 @@ jobs:
               conflict_summary: Kept both lines.
               needs_dut_run: true
               car_variant: copper
-            assertion: '(.effects | map(.type)) == ["PushBranch","Comment","EditLabels"] and (.effects[1].body | endswith("\n\nKept both lines.\n")) and .effects[2].add == ["needs-car:copper"]'
+            assertion: '(.effects | map(.type)) == ["PushBranch","Comment","EditLabels"] and (.effects[1].body | endswith("\n\nKept both lines.\n\n" + $run)) and .effects[2].add == ["needs-car:copper"]'
 
     steps:
       - name: Checkout
@@ -1019,8 +1020,9 @@ jobs:
           HEAD: ${{ steps.commits.outputs.head }}
           EFFECTS: ${{ steps.publish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
+          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
-          jq -e -n --arg head "$HEAD" --argjson effects "$EFFECTS" \
+          jq -e -n --arg head "$HEAD" --arg run "$RUN_LINE" --argjson effects "$EFFECTS" \
             "{head: \$head, effects: \$effects} | $ASSERTION"
 
   afk-run-publish:
@@ -1155,7 +1157,7 @@ jobs:
               inline_comments: []
               top_level_comments: [Nothing to change.]
               needs_dut_run: false
-            assertion: '.effects == [{"type":"Comment","number":391,"body":"Nothing to change."}]'
+            assertion: '.effects == [{"type":"Comment","number":391,"body":("Nothing to change.\n\n" + $run)}]'
           - case: fails when the agent neither committed nor commented
             output:
               thread_replies: []
@@ -1216,8 +1218,9 @@ jobs:
           OUTCOME: ${{ steps.publish.outcome }}
           EFFECTS: ${{ steps.publish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
+          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
-          jq -e -n --arg base "$BASE" --arg outcome "$OUTCOME" --argjson effects "${EFFECTS:-null}" \
+          jq -e -n --arg base "$BASE" --arg outcome "$OUTCOME" --arg run "$RUN_LINE" --argjson effects "${EFFECTS:-null}" \
             "{base: \$base, outcome: \$outcome, effects: \$effects} | $ASSERTION"
 
   afk-run-finish:
@@ -1253,7 +1256,7 @@ jobs:
             assertion: >-
               .[0:2] == [
                 {"type": "EditLabels", "number": 363, "add": ["afk:blocked"], "remove": []},
-                {"type": "Comment", "number": 363, "body": "Refused to run."}
+                {"type": "Comment", "number": 363, "body": ("Refused to run.\n\n" + $run)}
               ]
           - case: reports a failed implement job
             ticket: 363
@@ -1292,7 +1295,7 @@ jobs:
                   sha: 4b3c8bcbe47ce60c5ec577bcc251031b44d50c63
             assertion: >-
               map(.type) == ["CloseIssue", "EditLabels", "DispatchWorkflow"]
-                and .[0] == {"type": "CloseIssue", "number": 363, "comment": "Implemented in 4b3c8bcbe47ce60c5ec577bcc251031b44d50c63"}
+                and .[0] == {"type": "CloseIssue", "number": 363, "comment": ("Implemented in 4b3c8bcbe47ce60c5ec577bcc251031b44d50c63\n\n" + $run)}
                 and .[2].inputs == {"number": "331"}
           - case: files the follow-up tickets
             ticket: 363
@@ -1340,7 +1343,8 @@ jobs:
         env:
           EFFECTS: ${{ steps.finish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
-        run: jq -e "$ASSERTION" <<<"$EFFECTS"
+          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: jq -e --arg run "$RUN_LINE" "$ASSERTION" <<<"$EFFECTS"
 
   afk-run-pr-finish:
     name: afk-run-pr-finish (${{ matrix.case }})
@@ -1388,7 +1392,7 @@ jobs:
                 outputs:
                   agent-output: '{"thread_replies": [], "inline_comments": [], "top_level_comments": [], "needs_dut_run": false, "already_covered": [{"problem": "The camera breaks.", "covered_by": 363}]}'
             assertion: >-
-              .[0] == {"type": "Comment", "number": 391, "body": "## Follow-ups already covered\n\n- The camera breaks. Covered by #363.\n"}
+              .[0] == {"type": "Comment", "number": 391, "body": ("## Follow-ups already covered\n\n- The camera breaks. Covered by #363.\n\n" + $run)}
           # #375's second AFK command, of a finished run, holds the App's 👀.
           - case: replaces the App's eyes with the end reaction
             ticket: 391
@@ -1436,7 +1440,8 @@ jobs:
         env:
           EFFECTS: ${{ steps.finish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
-        run: jq -e "$ASSERTION" <<<"$EFFECTS"
+          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: jq -e --arg run "$RUN_LINE" "$ASSERTION" <<<"$EFFECTS"
 
   afk-update-branch-finish:
     name: afk-update-branch-finish (${{ matrix.case }})
@@ -1469,7 +1474,7 @@ jobs:
             assertion: >-
               any(.[]; .type == "Comment" and .number == 391
                 and (.body | startswith("The AFK run that updates this PR's branch failed.\n\n**Reason:** "))
-                and (.body | endswith("Comment `/afk update-branch` to retry.\n")))
+                and (.body | endswith("Comment `/afk update-branch` to retry.\n\n" + $run)))
           - case: leaves the follow-ups already covered to the merge comment
             ticket: 391
             needs:
@@ -1512,7 +1517,8 @@ jobs:
         env:
           EFFECTS: ${{ steps.finish.outputs.effects }}
           ASSERTION: ${{ matrix.assertion }}
-        run: jq -e "$ASSERTION" <<<"$EFFECTS"
+          RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: jq -e --arg run "$RUN_LINE" "$ASSERTION" <<<"$EFFECTS"
 
   # The canary ticket is closed, and asks to create docs/afk-canary.md holding the line `canary`.
   afk-run-workflow:

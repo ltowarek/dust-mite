@@ -7,7 +7,7 @@ from typing import Any
 
 from afk.agent import already_covered
 from afk.effects import Comment, EditLabels, Effect, PushBranch
-from afk.github import PullRequest, run_url
+from afk.github import PullRequest
 from afk.labels import needs_car
 from afk.phases.update_branch_merge import Merge
 from afk.writer import Writer
@@ -15,11 +15,10 @@ from afk.writer import Writer
 
 @dataclass(frozen=True)
 class Merged:
-    """How the run merged `main` into the PR's head, and the run's URL."""
+    """How the run merged `main` into the PR's head."""
 
     main: str
     merge: Merge
-    run_url: str
 
 
 def _comment(output: Mapping[str, Any], merged: Merged) -> str:
@@ -31,11 +30,11 @@ def _comment(output: Mapping[str, Any], merged: Merged) -> str:
             text = f"Merged {main} into the branch with no conflicts."
         case Merge.CONFLICT:
             return (
-                f"> *Conflicts with {main} resolved by an AFK agent session.* "
-                f"([run]({merged.run_url}))\n\n{output['conflict_summary']}\n"
+                f"> *Conflicts with {main} resolved by an AFK agent session.*\n\n"
+                f"{output['conflict_summary']}\n"
                 f"{already_covered(output)}"
             )
-    return f"{text}\n\n**Run:** {merged.run_url}\n"
+    return text
 
 
 def plan(
@@ -59,7 +58,8 @@ def run(env: Mapping[str, str], writer: Writer) -> None:
         head_sha=env["AFK_HEAD_SHA"],
     )
     merged = Merged(
-        main=env["AFK_MAIN_SHA"], merge=Merge(env["AFK_MERGE"]), run_url=run_url(env)
+        main=env["AFK_MAIN_SHA"],
+        merge=Merge(env["AFK_MERGE"]),
     )
     # Only a conflict runs the agent.
     output: Mapping[str, Any] = {}

@@ -181,6 +181,8 @@ ENV = {
     "AFK_APP_TOKEN": "app-token",
     "AFK_WORKFLOW_TOKEN": "workflow-token",
     "GH_REPO": "owner/repo",
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_RUN_ID": "99",
 }
 GH_READS = {
     (

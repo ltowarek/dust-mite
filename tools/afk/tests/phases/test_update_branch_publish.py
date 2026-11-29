@@ -15,7 +15,7 @@ from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 RUN_URL = "https://github.com/owner/repo/actions/runs/77"
 PR = PullRequest(number=9, branch="feature", head_sha="head123")
-MERGED = Merged(main="main456", merge=Merge.CLEAN, run_url=RUN_URL)
+MERGED = Merged(main="main456", merge=Merge.CLEAN)
 PUSH = PushBranch(repository="owner/repo", branch="feature", lease="head123")
 
 
@@ -31,7 +31,7 @@ class TestPlan:
             Comment(
                 number=9,
                 body="The branch already contains `main` (main456); this AFK run "
-                f"pushed nothing.\n\n**Run:** {RUN_URL}\n",
+                "pushed nothing.",
             )
         ]
 
@@ -40,8 +40,7 @@ class TestPlan:
             PUSH,
             Comment(
                 number=9,
-                body="Merged `main` (main456) into the branch with no conflicts."
-                f"\n\n**Run:** {RUN_URL}\n",
+                body="Merged `main` (main456) into the branch with no conflicts.",
             ),
         ]
 
@@ -58,7 +57,7 @@ class TestPlan:
             Comment(
                 number=9,
                 body="> *Conflicts with `main` (main456) resolved by an AFK agent "
-                f"session.* ([run]({RUN_URL}))\n\nKept both lines.\n"
+                "session.*\n\nKept both lines.\n"
                 "\n## Follow-ups already covered\n\n"
                 "- The camera breaks. Covered by #30.\n",
             ),
@@ -75,7 +74,7 @@ class TestPlan:
             Comment(
                 number=9,
                 body="> *Conflicts with `main` (main456) resolved by an AFK agent "
-                f"session.* ([run]({RUN_URL}))\n\nKept both lines.\n",
+                "session.*\n\nKept both lines.\n",
             ),
             EditLabels(number=9, add=("needs-car:copper",)),
         ]
@@ -138,6 +137,6 @@ class TestRun:
                 "type": "Comment",
                 "number": 9,
                 "body": "> *Conflicts with `main` (main456) resolved by an AFK agent "
-                f"session.* ([run]({RUN_URL}))\n\nKept both lines.\n",
+                f"session.*\n\nKept both lines.\n\n**Run:** {RUN_URL}",
             },
         ]

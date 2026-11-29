@@ -30,6 +30,9 @@ def _base_env(home: Path) -> dict[str, str]:
         "GIT_AUTHOR_EMAIL": "afk-test@users.noreply.github.com",
         "GIT_COMMITTER_NAME": "afk-test",
         "GIT_COMMITTER_EMAIL": "afk-test@users.noreply.github.com",
+        "GH_REPO": "owner/repo",
+        "GITHUB_SERVER_URL": "https://github.com",
+        "GITHUB_RUN_ID": "99",
     }
 
 

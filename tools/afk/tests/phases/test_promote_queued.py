@@ -224,6 +224,19 @@ class TestCommandId:
             pytest.param(
                 [
                     [
+                        make_comment(
+                            BOT_ID,
+                            "Queued. <!-- afk-command: 111 -->\n\n"
+                            "**Run:** https://github.com/owner/repo/actions/runs/99",
+                        )
+                    ]
+                ],
+                "111",
+                id="finds the command before the run line",
+            ),
+            pytest.param(
+                [
+                    [
                         make_comment(BOT_ID, "<!-- afk-command: 111 -->"),
                         make_comment(1, "<!-- afk-command: 333 -->"),
                     ]

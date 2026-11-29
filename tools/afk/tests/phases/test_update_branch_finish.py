@@ -17,6 +17,7 @@ from tests.finish_context import (
     UNBLOCK,
     make_failure_report,
     make_needs_context,
+    make_posted_body,
 )
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
@@ -121,10 +122,11 @@ class TestRun:
         update_branch_finish.run(gh, env, writer)
         writer.report()
 
-        assert json.loads(read_outputs(output)["effects"])[1]["body"] == (
+        body = json.loads(read_outputs(output)["effects"])[1]["body"]
+        assert body == make_posted_body(
             make_failure_report(
                 "The AFK run that updates this PR's branch failed",
                 "`unknown step` failed. The agent reported: Out of turns.",
                 "/afk update-branch",
-            ).body
+            )
         )

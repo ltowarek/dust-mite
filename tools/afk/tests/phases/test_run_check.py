@@ -361,6 +361,7 @@ ENV = {
     "AFK_APP_TOKEN": "app-token",
     "AFK_WORKFLOW_TOKEN": "workflow-token",
     "AFK_TICKET": "7",
+    "GITHUB_SERVER_URL": "https://github.com",
     "GITHUB_RUN_ID": RUN_ID,
     "GH_REPO": "owner/repo",
 }

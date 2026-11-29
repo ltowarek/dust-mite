@@ -23,6 +23,8 @@ class TestMain:
             "AFK_DRY_RUN": "true",
             "GH_REPO": "owner/repo",
             "GITHUB_OUTPUT": str(output),
+            "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_RUN_ID": "99",
         }
 
         main(
@@ -44,7 +46,13 @@ class TestMain:
 
     def test_runs_the_hand_over_phase(self, tmp_path: Path) -> None:
         output = tmp_path / "output"
-        env = {"AFK_AGENT_OUTCOME": "failure", "GITHUB_OUTPUT": str(output)}
+        env = {
+            "AFK_AGENT_OUTCOME": "failure",
+            "GH_REPO": "owner/repo",
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_RUN_ID": "99",
+        }
 
         main(["hand-over"], GhSpy(), GitSpy(), env)
 

@@ -9,6 +9,7 @@ __test__ = False
 # Joins a job and its step in a failure reason.
 SEP = " \N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK} "
 RUN_URL = "https://github.com/owner/repo/actions/runs/99"
+RUN_LINE = f"\n\n**Run:** {RUN_URL}"
 BLOCK = EditLabels(number=12, add=("afk:blocked",))
 UNBLOCK = EditLabels(number=12, remove=("afk:blocked",))
 RELEASE = EditLabels(number=12, remove=("afk:in-progress",))
@@ -37,6 +38,10 @@ def make_failure_report(
     """Return the comment that reports a failure on #12."""
     return Comment(
         number=12,
-        body=f"{text}.\n\n**Reason:** {reason}\n\n**Run:** {RUN_URL}\n\n"
-        f"Comment `{command}` to retry.\n",
+        body=f"{text}.\n\n**Reason:** {reason}\n\nComment `{command}` to retry.\n",
     )
+
+
+def make_posted_body(comment: Comment) -> str:
+    """Return the body that the writer posts for `comment`, with its run line."""
+    return comment.body.removesuffix("\n") + RUN_LINE

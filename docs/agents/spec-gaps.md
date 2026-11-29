@@ -22,7 +22,7 @@ The session discards its work: no commits, no branch and no PR. What the session
 
 ## The ticket
 
-- **AFK run:** the agent writes the comment in its structured output, from `## What the run established` to the end, and changes nothing on GitHub. The workflow adds the first line with the run link, posts the comment on the ticket, removes `ready-for-agent` and adds `needs-triage`.
+- **AFK run:** the agent writes the comment in its structured output, from `## What the run established` to the end, and changes nothing on GitHub. The workflow adds the first line before it and the run line after it, posts the comment on the ticket, removes `ready-for-agent` and adds `needs-triage`.
 - **Car agent session:** the session posts the comment without the run link and swaps the labels with `gh` itself, keeps `needs-car:<variant>` on the ticket, and moves on to the next item.
 
 The ticket is not picked again until the maintainer triages it. `/triage` posts a new full agent brief that supersedes the old one and applies `ready-for-agent` again. The latest agent brief is the contract.
@@ -34,7 +34,7 @@ An AFK run on a pull request does not stop at a spec gap that a review comment r
 ## Comment format
 
 ```markdown
-> *Spec gap found by an AFK agent session while working this ticket.* ([run](<url>))
+> *Spec gap found by an AFK agent session while working this ticket.*
 
 ## What the run established
 

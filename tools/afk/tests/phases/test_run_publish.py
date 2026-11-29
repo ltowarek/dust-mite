@@ -166,8 +166,7 @@ class TestPlan:
                 Comment(
                     number=8,
                     body="Finding the fix needs the car, so this AFK run pushed "
-                    "nothing.\n\n**Reason:** The motor stalls only on the car."
-                    "\n\n**Run:** https://github.com/owner/repo/actions/runs/100\n",
+                    "nothing.\n\n**Reason:** The motor stalls only on the car.\n",
                 ),
             ]
 
@@ -179,8 +178,7 @@ class TestPlan:
                 Comment(
                     number=8,
                     body="Finding the fix needs the car, so this AFK run pushed "
-                    "nothing.\n\n**Reason:** \n\n"
-                    "**Run:** https://github.com/owner/repo/actions/runs/100\n",
+                    "nothing.\n\n**Reason:** \n",
                 ),
             ]
 
@@ -197,8 +195,7 @@ class TestPlan:
                 Comment(
                     number=8,
                     body="> *Spec gap found by an AFK agent session while working "
-                    "this ticket.* ([run](https://github.com/owner/repo/actions/runs"
-                    "/100))\n\nWhich port?\n",
+                    "this ticket.*\n\nWhich port?\n",
                 ),
             ]
 
@@ -216,8 +213,7 @@ class TestPlan:
                 Comment(
                     number=8,
                     body="> *Spec gap found by an AFK agent session while working "
-                    "this ticket.* ([run](https://github.com/owner/repo/actions/runs"
-                    "/100))\n\n\n",
+                    "this ticket.*\n\n\n",
                 ),
             ]
 
@@ -239,8 +235,7 @@ class TestPlan:
                 Comment(
                     number=8,
                     body="> *Spec gap found by an AFK agent session while working "
-                    "this ticket.* ([run](https://github.com/owner/repo/actions/runs"
-                    "/100))\n\nWhich port?\n\n## Follow-ups already covered\n\n"
+                    "this ticket.*\n\nWhich port?\n\n## Follow-ups already covered\n\n"
                     "- The log is noisy. Covered by #12.\n"
                     "- The test is slow. Covered by #13.\n",
                 ),

@@ -148,7 +148,10 @@ ENV = {
     "AFK_HEAD_SHA": "head123",
     "AFK_PR": "9",
     "GH_REPO": "owner/repo",
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_RUN_ID": "99",
 }
+RUN_LINE = "\n\n**Run:** https://github.com/owner/repo/actions/runs/99"
 GIT_READS: dict[tuple[str, ...], str] = {
     ("rev-list", "--count", "head123..HEAD"): "1\n",
     ("rev-parse", "HEAD"): "abc123\n",
@@ -202,7 +205,7 @@ class TestRun:
                 "commit": "abc123",
                 "path": "docs/a.md",
                 "line": 4,
-                "body": "Note.",
+                "body": f"Note.{RUN_LINE}",
             },
             {
                 "type": "CreateReviewComment",
@@ -210,9 +213,9 @@ class TestRun:
                 "commit": "abc123",
                 "path": "docs/b.md",
                 "line": 2,
-                "body": "Other.",
+                "body": f"Other.{RUN_LINE}",
             },
-            {"type": "Comment", "number": 9, "body": "Summary."},
+            {"type": "Comment", "number": 9, "body": f"Summary.{RUN_LINE}"},
         ]
 
     def test_stops_at_the_first_write_that_fails(self, tmp_path: Path) -> None:

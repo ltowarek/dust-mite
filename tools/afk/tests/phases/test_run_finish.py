@@ -26,11 +26,13 @@ from afk.writer import Writer
 from tests.finish_context import (
     BLOCK,
     RELEASE,
+    RUN_LINE,
     RUN_URL,
     SEP,
     UNBLOCK,
     make_failure_report,
     make_needs_context,
+    make_posted_body,
 )
 from tests.test_doubles import GhCall, GhSpy, GitSpy, read_outputs
 
@@ -52,7 +54,6 @@ def make_spec_stop(reason: str) -> Comment:
         number=12,
         body="AFK spec implementation stopped at child ticket #14.\n\n"
         f"**Reason:** {reason}\n\n"
-        f"**Run:** {RUN_URL}\n\n"
         "Comment `/afk implement` to resume it.\n",
     )
 
@@ -642,7 +643,11 @@ class TestRun:
                     "add": ["afk:blocked"],
                     "remove": [],
                 },
-                {"type": "Comment", "number": 12, "body": report.body},
+                {
+                    "type": "Comment",
+                    "number": 12,
+                    "body": make_posted_body(report),
+                },
                 RELEASE_JSON,
             ],
         )
@@ -675,7 +680,13 @@ class TestRun:
     def test_reports_and_releases_after_a_failed_write_then_fails(
         self, tmp_path: Path
     ) -> None:
-        close = ("issue", "close", "14", "--comment", "Implemented in abc123")
+        close = (
+            "issue",
+            "close",
+            "14",
+            "--comment",
+            f"Implemented in abc123{RUN_LINE}",
+        )
         gh, git = GhSpy(failing=close), GitSpy()
         env = make_env(
             make_needs_context(
@@ -694,10 +705,12 @@ class TestRun:
                 "comment",
                 "12",
                 "--body",
-                make_failure_report(
-                    "The AFK run failed on child ticket #14",
-                    f"`finish{SEP}CloseIssue` failed.",
-                ).body,
+                make_posted_body(
+                    make_failure_report(
+                        "The AFK run failed on child ticket #14",
+                        f"`finish{SEP}CloseIssue` failed.",
+                    )
+                ),
             ),
             make_gh_call("issue", "edit", "12", "--remove-label", "afk:in-progress"),
         ]
@@ -716,7 +729,9 @@ class TestRun:
             "comment",
             "12",
             "--body",
-            make_failure_report(
-                "The AFK run failed", f"`finish{SEP}Read the failed step` failed."
-            ).body,
+            make_posted_body(
+                make_failure_report(
+                    "The AFK run failed", f"`finish{SEP}Read the failed step` failed."
+                )
+            ),
         )

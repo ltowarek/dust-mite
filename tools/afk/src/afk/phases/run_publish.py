@@ -79,7 +79,7 @@ def _done(
 def _needs_car(output: Mapping[str, Any], run: PublishedAfkRun) -> list[Effect]:
     body = (
         "Finding the fix needs the car, so this AFK run pushed nothing.\n\n"
-        f"**Reason:** {output.get('needs_car_reason', '')}\n\n**Run:** {run.url}\n"
+        f"**Reason:** {output.get('needs_car_reason', '')}\n"
         f"{already_covered(output)}"
     )
     return [
@@ -93,8 +93,8 @@ def _needs_car(output: Mapping[str, Any], run: PublishedAfkRun) -> list[Effect]:
 
 def _spec_gap(output: Mapping[str, Any], run: PublishedAfkRun) -> list[Effect]:
     body = (
-        "> *Spec gap found by an AFK agent session while working this ticket.* "
-        f"([run]({run.url}))\n\n{output.get('spec_gaps', '')}\n"
+        "> *Spec gap found by an AFK agent session while working this ticket.*\n\n"
+        f"{output.get('spec_gaps', '')}\n"
         f"{already_covered(output)}"
     )
     return [

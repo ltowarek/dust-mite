@@ -147,7 +147,7 @@ def job_errors(annotations: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:
 
 def stop(run: AfkRun, text: str, reason: str, then: str) -> list[Effect]:
     """Return the writes that block the run's ticket or PR and say why it stopped."""
-    body = f"{text}.\n\n**Reason:** {reason}\n\n**Run:** {run.url}\n\n{then}\n"
+    body = f"{text}.\n\n**Reason:** {reason}\n\n{then}\n"
     return [
         EditLabels(number=run.number, add=(Label.BLOCKED,)),
         Comment(number=run.number, body=body),
