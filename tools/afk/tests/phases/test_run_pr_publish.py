@@ -88,6 +88,12 @@ class TestPlan:
                 [Comment(number=9, body="Needs the car.")],
                 id="leaves the car label when there are no commits to run",
             ),
+            pytest.param(
+                make_output(top_level_comments=["\n    make check\n\nRan it.\n"]),
+                0,
+                [Comment(number=9, body="    make check\n\nRan it.")],
+                id="keeps the indent of a comment that opens with a code block",
+            ),
         ],
     )
     def test_plans_the_pushes_comments_and_label(
