@@ -1277,6 +1277,7 @@ jobs:
     with:
       number: ${{ fromJSON(vars.AFK_CANARY_TICKET) }}
       dry-run: true
+      comment-id: 7229559029
       model: claude-haiku-5-5
       effort: low
     secrets:
@@ -1311,6 +1312,10 @@ jobs:
         run: |
           jq -e 'any(.[]; . == {"type": "EditLabels", "number": (env.CANARY_TICKET | tonumber), "add": [], "remove": ["afk:in-progress"]})' <<<"$FINISH_EFFECTS"
 
+      - name: Assert that finish replaces the App's eyes with the end reaction
+        run: |
+          jq -e 'any(.[]; . == {"type": "Unreact", "comment_id": 7229559029, "reaction_id": 486277175})' <<<"$FINISH_EFFECTS"
+
       - name: Assert that finish plans no failure comment
         run: |
           jq -e 'all(.[]; .type != "Comment" or (.body | startswith("The AFK run failed") | not))' <<<"$FINISH_EFFECTS"
@@ -1328,6 +1333,7 @@ jobs:
     with:
       number: ${{ fromJSON(vars.AFK_CANARY_PR) }}
       dry-run: true
+      comment-id: 7229559029
       model: claude-haiku-5-5
       effort: low
     secrets:
@@ -1370,6 +1376,10 @@ jobs:
         run: |
           jq -e 'any(.[]; . == {"type": "EditLabels", "number": (env.CANARY_PR | tonumber), "add": [], "remove": ["afk:in-progress"]})' <<<"$FINISH_EFFECTS"
 
+      - name: Assert that finish replaces the App's eyes with the end reaction
+        run: |
+          jq -e 'any(.[]; . == {"type": "Unreact", "comment_id": 7229559029, "reaction_id": 486277175})' <<<"$FINISH_EFFECTS"
+
       - name: Assert that finish plans no failure comment
         run: |
           jq -e 'all(.[]; .type != "Comment" or (.body | startswith("The AFK run on this PR failed") | not))' <<<"$FINISH_EFFECTS"
@@ -1388,6 +1398,7 @@ jobs:
     with:
       number: ${{ fromJSON(vars.AFK_CANARY_PR) }}
       dry-run: true
+      comment-id: 7229559029
       model: claude-haiku-5-5
       effort: low
     secrets:
@@ -1424,6 +1435,10 @@ jobs:
       - name: Assert that finish clears afk:in-progress
         run: |
           jq -e 'any(.[]; . == {"type": "EditLabels", "number": (env.CANARY_PR | tonumber), "add": [], "remove": ["afk:in-progress"]})' <<<"$FINISH_EFFECTS"
+
+      - name: Assert that finish replaces the App's eyes with the end reaction
+        run: |
+          jq -e 'any(.[]; . == {"type": "Unreact", "comment_id": 7229559029, "reaction_id": 486277175})' <<<"$FINISH_EFFECTS"
 
       - name: Assert that finish plans no failure comment
         run: |
