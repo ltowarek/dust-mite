@@ -1511,6 +1511,7 @@ jobs:
       actions: read
       checks: read
       contents: read
+      issues: read
       pull-requests: read
 
     uses: $/.github/workflows/afk-run-pr.yml

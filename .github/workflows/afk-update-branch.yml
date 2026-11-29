@@ -102,8 +102,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
 
+    # The agent's reads, through claude-code-action's github_token.
     permissions:
       contents: read
+      issues: read
+      pull-requests: read
 
     outputs:
       agent-error: ${{ steps.hand-over.outputs.agent-error }}
@@ -138,24 +141,13 @@ jobs:
         with:
           schema: afk-update-branch-output.schema.json
 
-      - name: Mint the App's read-only token for the agent
-        id: read-token
-        if: steps.merge.outputs.merge == 'conflict'
-        uses: actions/create-github-app-token@v3.3.0
-        with:
-          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
-          permission-contents: read
-          permission-issues: read
-          permission-pull-requests: read
-
       - name: Run the AFK agent session
         id: agent
         if: steps.merge.outputs.merge == 'conflict'
         uses: anthropics/claude-code-action@v1.0.286
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ steps.read-token.outputs.token }}
+          github_token: ${{ github.token }}
           bot_name: ${{ vars.AFK_APP_SLUG }}[bot]
           bot_id: ${{ vars.AFK_APP_BOT_ID }}
           # The AFK dispatcher's GITHUB_TOKEN starts a run as github-actions; a dry run in a Dependabot pull request's CI starts as Dependabot.
