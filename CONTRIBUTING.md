@@ -1343,9 +1343,9 @@ Every workflow test, whether called or dispatched, is a dry run, so the action i
 
 `ci.yml` grants the infrastructure checks `actions: write` for two reasons. The `afk-dispatched-run-workflow` job dispatches with it, and the called workflow's `finish` job requests it to dispatch a spec's next run, which a dry run never does; GitHub refuses to start a nested job that requests more than its caller grants. It grants `checks: read` for the same reason: each `finish` job reads the failed job's annotations.
 
-`claude-code-action` refuses a run that a bot outside its `allowed_bots` list started. Each run workflow therefore allows `github-actions`, because [afk-dispatch.yml](.github/workflows/afk-dispatch.yml), [afk-promote-queued.yml](.github/workflows/afk-promote-queued.yml) and a spec's `finish` job dispatch runs with `GITHUB_TOKEN`, whose runs GitHub starts as `github-actions`. The AFK App, which has no Actions permission, cannot start a run, so the workflows never allow it.
+`claude-code-action` refuses a run that a bot outside its `allowed_bots` list started. Each run workflow therefore allows `github-actions`, because [afk-dispatch.yml](.github/workflows/afk-dispatch.yml), [afk-promote-queued.yml](.github/workflows/afk-promote-queued.yml) and a spec's `finish` job dispatch runs with `GITHUB_TOKEN`, whose runs GitHub starts as `github-actions`. The AFK App, which has no Actions permission, cannot start a run, so a real AFK run never allows it.
 
-Dependabot pull requests run the same tests. The AFK App's private key and `CLAUDE_CODE_OAUTH_TOKEN` are therefore also Dependabot secrets, and in a dry run each run workflow also allows `dependabot`; a real AFK run never does.
+A dry run in a pull request's CI starts as whoever last pushed to its branch. Dependabot pull requests run the same tests, so the AFK App's private key and `CLAUDE_CODE_OAUTH_TOKEN` are also Dependabot secrets, and in a dry run each run workflow also allows `dependabot`. The AFK App pushes every AFK pull request's branch, so in a dry run each run workflow also allows the App's slug, `vars.AFK_APP_SLUG`. A real AFK run allows neither.
 
 ### AFK publish job
 

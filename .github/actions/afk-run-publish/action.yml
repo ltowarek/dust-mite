@@ -55,7 +55,7 @@ runs:
 
     - name: Mint the App's token for the push, PR, labels and comments, read-only in a dry run
       id: app-token
-      uses: actions/create-github-app-token@v3.3.0
+      uses: actions/create-github-app-token@v3.4.0
       with:
         client-id: ${{ inputs.client-id }}
         private-key: ${{ inputs.private-key }}
