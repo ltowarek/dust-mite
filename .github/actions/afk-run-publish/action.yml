@@ -77,4 +77,4 @@ runs:
         AFK_DRY_RUN: ${{ inputs.dry-run }}
         GH_REPO: ${{ github.repository }}
       run: |
-        "$AFK_PYTHON" -m afk publish
+        "$AFK_PYTHON" -m afk run-publish

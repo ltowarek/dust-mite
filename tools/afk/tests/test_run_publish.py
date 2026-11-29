@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from afk import publish
+from afk import run_publish
 from afk.effects import (
     Comment,
     CreatePullRequest,
@@ -19,7 +19,7 @@ from afk.effects import (
     MarkPullRequestReady,
     PushBranch,
 )
-from afk.publish import Run, open_pull_request, plan
+from afk.run_publish import Run, open_pull_request, plan
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
@@ -284,7 +284,7 @@ class TestRun:
     def test_reads_the_open_pr_with_the_app_token(self, tmp_path: Path) -> None:
         gh, git = GhSpy(GH_READS), GitSpy(GIT_READS)
 
-        publish.run(gh, git, ENV, Writer(gh, git, ENV, tmp_path / "output"))
+        run_publish.run(gh, git, ENV, Writer(gh, git, ENV, tmp_path / "output"))
 
         assert {c.token for c in gh.calls if c.args[:2] == ["pr", "list"]} == {
             "app-token"
@@ -298,7 +298,7 @@ class TestRun:
         output = tmp_path / "output"
         writer = Writer(gh, git, env, output)
 
-        publish.run(gh, git, env, writer)
+        run_publish.run(gh, git, env, writer)
         writer.report()
 
         assert read_outputs(output) == {
@@ -331,7 +331,7 @@ class TestRun:
         output = tmp_path / "output"
 
         with pytest.raises(subprocess.CalledProcessError):
-            publish.run(gh, git, ENV, Writer(gh, git, ENV, output))
+            run_publish.run(gh, git, ENV, Writer(gh, git, ENV, output))
 
         assert read_outputs(output) == {"outcome": "done", "needs-car-reason": ""}
 
@@ -348,7 +348,7 @@ class TestRun:
         gh, git = GhSpy(), GitSpy()
         output = tmp_path / "output"
 
-        publish.run(gh, git, env, Writer(gh, git, env, output))
+        run_publish.run(gh, git, env, Writer(gh, git, env, output))
 
         assert (read_outputs(output), git.calls) == (
             {"outcome": "needs_car", "needs-car-reason": "Only on the car."},
