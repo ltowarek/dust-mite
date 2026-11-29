@@ -41,6 +41,12 @@ def run_gh(
     return gh(args, {**env, "GH_TOKEN": env[token]})
 
 
+def run_url(env: Mapping[str, str]) -> str:
+    """Return the link to the workflow run that runs this phase."""
+    server, repository = env["GITHUB_SERVER_URL"], env["GH_REPO"]
+    return f"{server}/{repository}/actions/runs/{env['GITHUB_RUN_ID']}"
+
+
 @dataclass(frozen=True)
 class PullRequest:
     """A pull request's number and branch, and the head that a run on it starts from."""

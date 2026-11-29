@@ -16,7 +16,7 @@ from afk.effects import (
     Reaction,
     Unreact,
 )
-from afk.github import Token, read_own_reaction, run_gh
+from afk.github import Token, read_own_reaction, run_gh, run_url
 from afk.labels import Label
 from afk.runner import Runner
 from afk.writer import Writer
@@ -241,13 +241,11 @@ def plan_failure(run: Run, ending: Ending, failed: str) -> list[Effect]:
 
 
 def _finished(env: Mapping[str, str]) -> Run:
-    repository = env["GH_REPO"]
     comment_id = env.get("AFK_COMMENT_ID", "")
     return Run(
         number=int(env["AFK_TICKET"]),
         comment_id=int(comment_id) if comment_id else None,
-        url=f"{env['GITHUB_SERVER_URL']}/{repository}/actions/runs/"
-        f"{env['GITHUB_RUN_ID']}",
+        url=run_url(env),
     )
 
 

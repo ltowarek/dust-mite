@@ -17,7 +17,7 @@ from afk.effects import (
     PushBranch,
 )
 from afk.git import read_head
-from afk.github import Token, run_gh
+from afk.github import Token, run_gh, run_url
 from afk.labels import needs_car
 from afk.runner import Runner
 from afk.writer import Writer
@@ -132,15 +132,13 @@ def _read_open_pull_request(
 
 
 def _published(env: Mapping[str, str]) -> Run:
-    repository = env["GH_REPO"]
     return Run(
-        repository=repository,
+        repository=env["GH_REPO"],
         ticket=int(env["AFK_TICKET"]),
         worked_ticket=int(env["AFK_WORKED_TICKET"]),
         branch=env["AFK_BRANCH"],
         last_run=env["AFK_LAST_RUN"] == "true",
-        url=f"{env['GITHUB_SERVER_URL']}/{repository}/actions/runs/"
-        f"{env['GITHUB_RUN_ID']}",
+        url=run_url(env),
     )
 
 

@@ -7,7 +7,7 @@ from typing import Any
 
 from afk.agent import already_covered
 from afk.effects import Comment, EditLabels, Effect, PushBranch
-from afk.github import PullRequest
+from afk.github import PullRequest, run_url
 from afk.labels import needs_car
 from afk.update_branch_merge import Merge
 from afk.writer import Writer
@@ -58,16 +58,12 @@ def run(env: Mapping[str, str], writer: Writer) -> None:
         branch=env["AFK_BRANCH"],
         head_sha=env["AFK_HEAD_SHA"],
     )
-    repository = env["GH_REPO"]
     merged = Merged(
-        main=env["AFK_MAIN_SHA"],
-        merge=Merge(env["AFK_MERGE"]),
-        run_url=f"{env['GITHUB_SERVER_URL']}/{repository}/actions/runs/"
-        f"{env['GITHUB_RUN_ID']}",
+        main=env["AFK_MAIN_SHA"], merge=Merge(env["AFK_MERGE"]), run_url=run_url(env)
     )
     # Only a conflict runs the agent.
     output: Mapping[str, Any] = {}
     if merged.merge == Merge.CONFLICT:
         output = json.loads(env["AFK_AGENT_OUTPUT"])
-    for effect in plan(output, pr, merged, repository=repository):
+    for effect in plan(output, pr, merged, repository=env["GH_REPO"]):
         writer.write(effect)
