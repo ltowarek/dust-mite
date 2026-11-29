@@ -20,6 +20,7 @@ from afk.effects import (
     EditLabels,
     Effect,
     React,
+    Unreact,
 )
 from afk.finish import (
     FailedStep,
@@ -180,10 +181,15 @@ class TestPlan:
 
         assert effects[-1] == React(comment_id=555, content=content)
 
-    def test_does_not_react_without_an_afk_command(self) -> None:
-        effects = plan(RUN, needs(implement=DONE), None)
+    def test_removes_the_app_s_eyes_after_its_end_reaction(self) -> None:
+        effects = plan(
+            replace(RUN, comment_id=555, eyes=31), needs(implement=DONE), None
+        )
 
-        assert not any(isinstance(effect, React) for effect in effects)
+        assert effects[-2:] == [
+            React(comment_id=555, content="rocket"),
+            Unreact(comment_id=555, reaction_id=31),
+        ]
 
     @pytest.mark.parametrize(
         ("check", "worked"),
@@ -299,9 +305,7 @@ class TestPlan:
         ],
     )
     def test_comments_nothing_on_a_pr(self, implement: dict[str, str]) -> None:
-        effects = plan(RUN, needs(implement=implement), None)
-
-        assert not any(isinstance(e, CommentPullRequest) for e in effects)
+        assert plan(RUN, needs(implement=implement), None) == [UNBLOCK, RELEASE]
 
     def test_closes_the_spec_s_child_ticket_with_the_pushed_commit(self) -> None:
         finished = needs(check={**SPEC_RUN, "last-run": "true"}, implement=DONE)
@@ -495,7 +499,7 @@ class TestPlan:
     def test_queues_the_spec_with_the_afk_command_in_a_marker(self) -> None:
         queued = needs(check={"queue": "true"}, implement_result="skipped")
 
-        assert plan(replace(RUN, comment_id=555), queued, None) == [
+        assert plan(replace(RUN, comment_id=555, eyes=31), queued, None) == [
             EditLabels(number=12, add=("afk:queued",)),
             Comment(
                 number=12,
@@ -521,7 +525,9 @@ class TestPlan:
     ) -> None:
         continued = needs(check={**SPEC_RUN, "last-run": "false"}, implement=DONE)
 
-        assert plan(replace(RUN, comment_id=comment_id), continued, None) == [
+        run = replace(RUN, comment_id=comment_id, eyes=31)
+
+        assert plan(run, continued, None) == [
             CloseIssue(number=14, comment="Implemented in abc123"),
             UNBLOCK,
             DispatchWorkflow(workflow="afk-run.yml", inputs=inputs),
@@ -558,6 +564,16 @@ class TestPlanFailure:
             failure_report("The AFK run failed", f"`finish{SEP}CloseIssue` failed."),
             RELEASE,
             React(comment_id=555, content="confused"),
+        ]
+
+    def test_removes_the_app_s_eyes_after_reacting_confused(self) -> None:
+        effects = plan_failure(
+            replace(RUN, comment_id=555, eyes=31), needs(implement=DONE), "CloseIssue"
+        )
+
+        assert effects[-2:] == [
+            React(comment_id=555, content="confused"),
+            Unreact(comment_id=555, reaction_id=31),
         ]
 
     def test_names_the_spec_s_child_ticket_and_the_agent_s_error(self) -> None:
@@ -696,7 +712,12 @@ ENV = {
     "AFK_WORKFLOW": "afk-run",
     "AFK_TICKET": "12",
     "AFK_COMMENT_ID": "",
+    "AFK_BOT_ID": "900",
 }
+EYES_READ = (
+    "api",
+    "repos/owner/repo/issues/comments/555/reactions?content=eyes&per_page=100",
+)
 
 
 def env_for(finished: dict[str, Any], *, dry_run: bool = False) -> dict[str, str]:
@@ -777,6 +798,26 @@ class TestRun:
                 "The AFK run failed",
                 f"`implement{SEP}Agent` failed. Its job reported:\n\n> Add the bot.",
             ).body,
+        )
+
+    def test_reads_the_app_s_eyes_on_the_afk_command_with_the_app_s_token(
+        self, tmp_path: Path
+    ) -> None:
+        eyes = [{"id": 30, "user": {"id": 1}}, {"id": 31, "user": {"id": 900}}]
+        gh, git = GhSpy({EYES_READ: json.dumps(eyes)}), GitSpy()
+        env = {
+            **env_for(needs_context(implement=DONE), dry_run=True),
+            "AFK_COMMENT_ID": "555",
+        }
+        output = tmp_path / "output"
+        writer = Writer(gh, git, env, output)
+
+        finish.run(gh, env, writer)
+        writer.report()
+
+        assert (gh.calls, written(read_outputs(output)["effects"])[-1]) == (
+            [gh_call(*EYES_READ)],
+            {"type": "Unreact", "comment_id": 555, "reaction_id": 31},
         )
 
     def test_reports_and_releases_after_a_failed_write_then_fails(

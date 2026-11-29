@@ -71,6 +71,7 @@ source scripts/load_env.sh && ./scripts/dump_env.sh
 - Hardware-affecting actions are manual-only unless explicitly requested by the user.
 - When implementation hits behaviour the spec or ticket does not decide, stop and ask the user; never guess. After the user decides, amend the spec and any affected tickets before continuing. An AFK agent session follows [docs/agents/spec-gaps.md](docs/agents/spec-gaps.md) instead.
 - Title every pull request as [CONTRIBUTING.md#pull-request-titles](CONTRIBUTING.md#pull-request-titles) describes.
+- Write every pull request body with the `mattpocock-skills:pr` skill, loaded before `gh pr create` or `gh pr edit --body`.
 - Open every pull request as a draft. CI runs on drafts too.
 
 ## Validation by Area

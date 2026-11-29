@@ -8,7 +8,7 @@ inputs:
 
 outputs:
   json:
-    description: The schema as one line of JSON, for claude-code-action's --json-schema
+    description: The schema as one line of JSON quoted for a shell, for claude-code-action's --json-schema in claude_args
     value: ${{ steps.read.outputs.json }}
 
 runs:
@@ -21,5 +21,5 @@ runs:
       env:
         SCHEMA: ${{ inputs.schema }}
       run: |
-        json=$(jq -c . "$GITHUB_ACTION_PATH/../../$SCHEMA")
+        json=$(jq -c . "$GITHUB_ACTION_PATH/../../$SCHEMA" | jq -Rr @sh)
         echo "json=$json" >> "$GITHUB_OUTPUT"
