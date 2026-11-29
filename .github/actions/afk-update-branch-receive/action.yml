@@ -1,0 +1,42 @@
+name: AFK update-branch receive
+description: Download an AFK update-branch run's agent artifact into the publish job, move HEAD to the agent's merge without writing its files, and refuse a merge that does not sit on the PR's head and on a commit of main, or in which the agent changes .github/ or tools/
+
+inputs:
+  artifact:
+    description: The name of the artifact that the afk-hand-over action uploaded
+    required: true
+  head-sha:
+    description: The PR's head that the agent started from
+    required: true
+  main-sha:
+    description: The main commit that the run merged, which must be on main
+    required: true
+
+outputs:
+  agent-output:
+    description: The agent's structured output from the artifact
+    value: ${{ steps.receive.outputs.agent-output }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download the agent's work
+      uses: actions/download-artifact@v8.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/afk-agent-work
+
+    - name: Set up afk
+      id: afk
+      uses: $/.github/actions/setup-afk
+
+    - name: Take in the merge and the agent's output
+      id: receive
+      shell: bash
+      env:
+        AFK_PYTHON: ${{ steps.afk.outputs.python }}
+        AFK_AGENT_WORK: ${{ runner.temp }}/afk-agent-work
+        AFK_HEAD_SHA: ${{ inputs.head-sha }}
+        AFK_MAIN_SHA: ${{ inputs.main-sha }}
+      run: |
+        "$AFK_PYTHON" -m afk update-branch-receive
