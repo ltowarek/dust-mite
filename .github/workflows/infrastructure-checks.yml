@@ -1728,8 +1728,8 @@ jobs:
           url=$(gh workflow run "$WORKFLOW" --ref "$REF" -f number="$NUMBER" -f dry-run=true -f model=claude-haiku-5-5 -f effort=low \
             | grep -o 'https://[^ ]*/actions/runs/[0-9]*')
           echo "Dispatched $url"
-          # The API returns 404 for a run for a few seconds after its dispatch.
-          for _ in {1..12}; do gh run view "${url##*/}" --json status >/dev/null 2>&1 && break; sleep 5; done
+          # The API returns 404 for a run's jobs for a few seconds after its dispatch, and gh run watch reads them.
+          for _ in {1..12}; do gh run view "${url##*/}" --json jobs >/dev/null 2>&1 && break; sleep 5; done
           if ! gh run watch "${url##*/}" --exit-status --interval 30 >/dev/null; then
             gh run view "${url##*/}"
             exit 1
