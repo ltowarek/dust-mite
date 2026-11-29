@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from afk.effects import Comment, DispatchWorkflow, EditLabels
-from afk.promote_queued import Promotion, Refusal, command_id, plan, select
+from afk.promote_queued import ChildTicketRefusal, Promotion, command_id, plan, select
 
 REPOSITORY = "owner/repo"
 
@@ -48,12 +48,12 @@ class TestSelect:
         [
             pytest.param(
                 Blocked(7, labels=("afk:queued",), parent=3),
-                [Refusal(number=7, parent=3)],
+                [ChildTicketRefusal(number=7, parent=3)],
                 id="refuses a queued child ticket",
             ),
             pytest.param(
                 Blocked(7, labels=("afk:queued",), parent=3, blocked_by=("OPEN",)),
-                [Refusal(number=7, parent=3)],
+                [ChildTicketRefusal(number=7, parent=3)],
                 id="refuses a queued child ticket that is still blocked",
             ),
             pytest.param(
@@ -106,7 +106,7 @@ class TestSelect:
         ],
     )
     def test_selects_one_blocked_ticket(
-        self, ticket: Blocked, selection: list[Promotion | Refusal]
+        self, ticket: Blocked, selection: list[Promotion | ChildTicketRefusal]
     ) -> None:
         assert select(make_response(ticket), REPOSITORY) == selection
 
@@ -137,7 +137,7 @@ class TestPlan:
     def test_plans_a_refusal_as_blocked_with_a_comment_that_names_the_spec(
         self,
     ) -> None:
-        effects = plan([Refusal(number=7, parent=3)], {}, blocking_ticket=12)
+        effects = plan([ChildTicketRefusal(number=7, parent=3)], {}, blocking_ticket=12)
 
         assert effects == [
             EditLabels(number=7, add=("afk:blocked",), remove=("afk:queued",)),

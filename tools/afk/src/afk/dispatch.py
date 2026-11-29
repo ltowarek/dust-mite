@@ -68,7 +68,7 @@ class Issue:
 
 
 @dataclass(frozen=True)
-class Target:
+class CommandTarget:
     """The issue or pull request that a command runs on, and the command's comment."""
 
     number: int
@@ -84,7 +84,7 @@ class State:
 
 
 @dataclass(frozen=True)
-class Refusal:
+class CommandRefusal:
     """Refuse the command with a reply."""
 
     body: str
@@ -123,15 +123,15 @@ def _workflow(verb: Verb, kind: Kind) -> str:
     return "afk-run-pr.yml" if kind is Kind.PR else "afk-run.yml"
 
 
-def refusal(labels: frozenset[str]) -> Refusal | None:
+def refusal(labels: frozenset[str]) -> CommandRefusal | None:
     """Refuse a target that is in progress or queued, before any other read."""
     if Label.IN_PROGRESS in labels:
-        return Refusal(
+        return CommandRefusal(
             "Refused: an AFK run is already queued or running here "
             f"(`{Label.IN_PROGRESS}`)."
         )
     if Label.QUEUED in labels:
-        return Refusal(
+        return CommandRefusal(
             f"Refused: this ticket is waiting (`{Label.QUEUED}`) and starts when it "
             "is unblocked."
         )
@@ -145,7 +145,7 @@ def decide(verb: Verb, kind: Kind, state: State) -> Queue | Accept:
     return Accept(workflow=_workflow(verb, kind), head_sha=state.head_sha)
 
 
-def _accept(target: Target, accept: Accept) -> list[Effect]:
+def _accept(target: CommandTarget, accept: Accept) -> list[Effect]:
     inputs = {"number": str(target.number), "comment-id": str(target.comment_id)}
     if accept.head_sha is not None:
         inputs["head-sha"] = accept.head_sha
@@ -158,7 +158,7 @@ def _accept(target: Target, accept: Accept) -> list[Effect]:
     ]
 
 
-def _queue(target: Target, queue: Queue) -> list[Effect]:
+def _queue(target: CommandTarget, queue: Queue) -> list[Effect]:
     blockers = ", ".join(f"#{number}" for number in queue.blockers)
     # The marker carries the command to the run that promote-queued dispatches.
     return [
@@ -173,10 +173,12 @@ def _queue(target: Target, queue: Queue) -> list[Effect]:
     ]
 
 
-def plan(target: Target, decision: Refusal | Queue | Accept) -> list[Effect]:
+def plan(
+    target: CommandTarget, decision: CommandRefusal | Queue | Accept
+) -> list[Effect]:
     """Return the writes that carry out a decision, in order."""
     match decision:
-        case Refusal(body=body):
+        case CommandRefusal(body=body):
             return [
                 Comment(number=target.number, body=body),
                 React(comment_id=target.comment_id, content=Reaction.CONFUSED),
@@ -187,7 +189,7 @@ def plan(target: Target, decision: Refusal | Queue | Accept) -> list[Effect]:
             return _accept(target, decision)
 
 
-def release(target: Target, *, accepted: bool, eyes: int | None) -> list[Effect]:
+def release(target: CommandTarget, *, accepted: bool, eyes: int | None) -> list[Effect]:
     """Return the writes that release a target after its job failed, 😕 replacing 👀."""
     # Only an accepted command added afk:in-progress; otherwise another run owns it.
     effects: list[Effect] = []
@@ -199,8 +201,10 @@ def release(target: Target, *, accepted: bool, eyes: int | None) -> list[Effect]
     return effects
 
 
-def _target(env: Mapping[str, str]) -> Target:
-    return Target(number=int(env["AFK_NUMBER"]), comment_id=int(env["AFK_COMMENT_ID"]))
+def _target(env: Mapping[str, str]) -> CommandTarget:
+    return CommandTarget(
+        number=int(env["AFK_NUMBER"]), comment_id=int(env["AFK_COMMENT_ID"])
+    )
 
 
 def _read_issue(gh: Runner, env: Mapping[str, str]) -> Issue:
@@ -252,7 +256,7 @@ def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
                 "Unknown AFK command. The first line of the comment must be "
                 "`/afk implement` or `/afk update-branch`."
             )
-            effects = plan(target, Refusal(unknown))
+            effects = plan(target, CommandRefusal(unknown))
         case verb:
             target_issue = _read_issue(gh, env)
             kind = target_issue.kind
@@ -263,7 +267,7 @@ def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
                 case Accept():
                     # Set before the writes, so the release step sees it if one fails.
                     writer.set_output("accepted", "true")
-                case Refusal() | Queue():
+                case CommandRefusal() | Queue():
                     pass
                 case _:
                     assert_never(decision)

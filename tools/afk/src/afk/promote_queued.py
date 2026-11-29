@@ -43,7 +43,7 @@ class Promotion:
 
 
 @dataclass(frozen=True)
-class Refusal:
+class ChildTicketRefusal:
     """A queued child ticket, which runs only through its spec."""
 
     number: int
@@ -58,22 +58,24 @@ def _waiting(labels: set[str]) -> bool:
     return Label.QUEUED in labels and Label.IN_PROGRESS not in labels
 
 
-def _decide(node: dict[str, Any]) -> Promotion | Refusal | None:
+def _decide(node: dict[str, Any]) -> Promotion | ChildTicketRefusal | None:
     unblocked = all(b["state"] != "OPEN" for b in node["blockedBy"]["nodes"])
     parent = node["parent"]
     if _waiting(_labels(node)):
         if parent is not None:
-            return Refusal(number=node["number"], parent=parent["number"])
+            return ChildTicketRefusal(number=node["number"], parent=parent["number"])
         return Promotion(number=node["number"]) if unblocked else None
     if parent is not None and _waiting(_labels(parent)) and unblocked:
         return Promotion(number=parent["number"])
     return None
 
 
-def select(response: dict[str, Any], repository: str) -> list[Promotion | Refusal]:
+def select(
+    response: dict[str, Any], repository: str
+) -> list[Promotion | ChildTicketRefusal]:
     """Return each queued ticket or spec that the blocking ticket unblocks, once."""
     nodes = response["data"]["repository"]["issue"]["blocking"]["nodes"]
-    selected: dict[int, Promotion | Refusal] = {}
+    selected: dict[int, Promotion | ChildTicketRefusal] = {}
     for node in nodes:
         if node["state"] != "OPEN" or node["repository"]["nameWithOwner"] != repository:
             continue
@@ -93,7 +95,7 @@ def command_id(pages: list[list[dict[str, Any]]], bot_id: int) -> str | None:
     return found
 
 
-def _refuse(refusal: Refusal) -> list[Effect]:
+def _refuse(refusal: ChildTicketRefusal) -> list[Effect]:
     parent = refusal.parent
     return [
         EditLabels(number=refusal.number, add=(Label.BLOCKED,), remove=(Label.QUEUED,)),
@@ -127,17 +129,19 @@ def _promote(
 
 
 def _effects(
-    selected: Promotion | Refusal, command_id: str | None, blocking_ticket: int
+    selected: Promotion | ChildTicketRefusal,
+    command_id: str | None,
+    blocking_ticket: int,
 ) -> list[Effect]:
     match selected:
-        case Refusal():
+        case ChildTicketRefusal():
             return _refuse(selected)
         case Promotion():
             return _promote(selected, command_id, blocking_ticket)
 
 
 def plan(
-    selection: list[Promotion | Refusal],
+    selection: list[Promotion | ChildTicketRefusal],
     command_ids: Mapping[int, str | None],
     blocking_ticket: int,
 ) -> list[Effect]:

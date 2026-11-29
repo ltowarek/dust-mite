@@ -10,12 +10,12 @@ import pytest
 from afk import dispatch
 from afk.dispatch import (
     Accept,
+    CommandRefusal,
+    CommandTarget,
     Issue,
     Kind,
     Queue,
-    Refusal,
     State,
-    Target,
     Verb,
     decide,
     issue,
@@ -125,7 +125,7 @@ class TestRefusal:
         [
             pytest.param(
                 {"afk:in-progress", "afk:queued"},
-                Refusal(
+                CommandRefusal(
                     "Refused: an AFK run is already queued or running here "
                     "(`afk:in-progress`)."
                 ),
@@ -133,7 +133,7 @@ class TestRefusal:
             ),
             pytest.param(
                 {"afk:queued"},
-                Refusal(
+                CommandRefusal(
                     "Refused: this ticket is waiting (`afk:queued`) and starts when "
                     "it is unblocked."
                 ),
@@ -145,12 +145,12 @@ class TestRefusal:
         ],
     )
     def test_refuses_a_target_by_its_labels(
-        self, labels: set[str], decision: Refusal | None
+        self, labels: set[str], decision: CommandRefusal | None
     ) -> None:
         assert refusal(frozenset(labels)) == decision
 
 
-TARGET = Target(number=7, comment_id=555)
+TARGET = CommandTarget(number=7, comment_id=555)
 
 
 class TestPlan:
@@ -158,7 +158,7 @@ class TestPlan:
         ("decision", "effects"),
         [
             pytest.param(
-                Refusal("Refused."),
+                CommandRefusal("Refused."),
                 [
                     Comment(number=7, body="Refused."),
                     React(comment_id=555, content="confused"),
@@ -214,7 +214,7 @@ class TestPlan:
         ],
     )
     def test_plans_the_writes_of_a_decision(
-        self, decision: Refusal | Queue | Accept, effects: list[Effect]
+        self, decision: CommandRefusal | Queue | Accept, effects: list[Effect]
     ) -> None:
         assert plan(TARGET, decision) == effects
 
