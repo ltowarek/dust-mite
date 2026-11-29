@@ -4,24 +4,24 @@
 version: 'v0.0.3'
 workflows:
     '.github/workflows/afk-dispatch.yml':
-        - 'actions/create-github-app-token@v3.3.0'
+        - 'actions/create-github-app-token@v3.4.0'
         - 'actions/setup-python@v7.1.0'
     '.github/workflows/afk-promote-queued.yml':
-        - 'actions/create-github-app-token@v3.3.0'
+        - 'actions/create-github-app-token@v3.4.0'
         - 'actions/setup-python@v7.1.0'
     '.github/workflows/afk-run-pr.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.3.0'
+        - 'actions/create-github-app-token@v3.4.0'
         - 'actions/setup-python@v7.1.0'
         - 'anthropics/claude-code-action@v1.0.286'
     '.github/workflows/afk-run.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.3.0'
+        - 'actions/create-github-app-token@v3.4.0'
         - 'actions/setup-python@v7.1.0'
         - 'anthropics/claude-code-action@v1.0.286'
     '.github/workflows/afk-update-branch.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.3.0'
+        - 'actions/create-github-app-token@v3.4.0'
         - 'actions/setup-python@v7.1.0'
         - 'anthropics/claude-code-action@v1.0.286'
     '.github/workflows/ci.yml': []
@@ -49,7 +49,7 @@ workflows:
         - 'docker/setup-buildx-action@v4.4.1'
     '.github/workflows/infrastructure-checks.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.3.0'
+        - 'actions/create-github-app-token@v3.4.0'
         - 'actions/setup-python@v7.1.0'
     '.github/workflows/infrastructure-tests.yml':
         - 'actions/checkout@v7.0.1'
@@ -86,9 +86,9 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
-    'actions/create-github-app-token@v3.3.0':
-        ref: 'v3.3.0'
-        commit: 'sha1-64ab729a6294000f5aa4a4bc0b73d1f32bc45510'
+    'actions/create-github-app-token@v3.4.0':
+        ref: 'v3.4.0'
+        commit: 'sha1-f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
         owner_id: 44036562
         repo_id: 642580244
     'actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd':
