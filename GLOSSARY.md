@@ -130,6 +130,12 @@ _Avoid_: DUT test
 Checking a change on the DUT: running every DUT-gated test and any check its PR asks for.
 _Avoid_: Car check, car test, hardware test, HIL test
 
+### CI
+
+**CI area**:
+A part of the repository that CI builds, checks and tests on its own, and runs on a pull request only when the pull request changes a file it depends on.
+_Avoid_: Component, job, workflow
+
 ### Agent workflow
 
 **AFK agent session**:
