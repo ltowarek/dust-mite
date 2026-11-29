@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 
-from afk import run_pr_publish
 from afk.effects import (
     Comment,
     CreateReviewComment,
@@ -17,7 +16,8 @@ from afk.effects import (
     ReplyToReviewComment,
 )
 from afk.github import PullRequest
-from afk.run_pr_publish import acted, plan
+from afk.phases import run_pr_publish
+from afk.phases.run_pr_publish import acted, plan
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitCall, GitSpy, read_outputs
 

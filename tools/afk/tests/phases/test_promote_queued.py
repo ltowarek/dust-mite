@@ -6,7 +6,13 @@ from typing import Any
 import pytest
 
 from afk.effects import Comment, DispatchWorkflow, EditLabels
-from afk.promote_queued import ChildTicketRefusal, Promotion, command_id, plan, select
+from afk.phases.promote_queued import (
+    ChildTicketRefusal,
+    Promotion,
+    command_id,
+    plan,
+    select,
+)
 
 REPOSITORY = "owner/repo"
 

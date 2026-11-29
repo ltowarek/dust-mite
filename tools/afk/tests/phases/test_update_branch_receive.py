@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from afk import update_branch_receive
+from afk.phases import update_branch_receive
 from tests.git_repository import Repository, make_origin, receive_in
 
 

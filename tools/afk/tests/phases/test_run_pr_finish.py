@@ -3,10 +3,10 @@
 import json
 from pathlib import Path
 
-from afk import run_pr_finish
 from afk.effects import Comment, React
 from afk.finish import AfkRun, FailedStep, plan
-from afk.run_pr_finish import RunPrFinish
+from afk.phases import run_pr_finish
+from afk.phases.run_pr_finish import RunPrFinish
 from afk.writer import Writer
 from tests.finish_context import (
     BLOCK,

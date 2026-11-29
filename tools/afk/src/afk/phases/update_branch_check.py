@@ -5,11 +5,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import assert_never
 
-from afk import pr_target
+from afk import pr_check
 from afk.effects import EditLabels
 from afk.github import Token, run_gh
 from afk.labels import Label
-from afk.pr_target import Refusal, Target
+from afk.pr_check import Refusal, Target
 from afk.runner import Runner
 from afk.writer import Writer
 
@@ -44,11 +44,11 @@ def _read_decision(
     )
     if issue.get("pull_request") is None:
         return Issue()
-    view_fields = ",".join(pr_target.VIEW_FIELDS)
+    view_fields = ",".join(pr_check.VIEW_FIELDS)
     view = json.loads(
         run_gh(gh, env, Token.WORKFLOW, ["pr", "view", number, "--json", view_fields])
     )
-    return pr_target.check(view, env.get("AFK_HEAD_SHA", ""))
+    return pr_check.check(view, env.get("AFK_HEAD_SHA", ""))
 
 
 def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
@@ -57,5 +57,5 @@ def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
     # A run started from the Actions tab has no dispatcher to add the label.
     writer.write(EditLabels(number=int(number), add=(Label.IN_PROGRESS,)))
     decision = check(_read_decision(gh, env, number))
-    for name, value in pr_target.outputs(decision).items():
+    for name, value in pr_check.outputs(decision).items():
         writer.set_output(name, value)

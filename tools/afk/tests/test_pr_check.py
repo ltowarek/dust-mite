@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 
 from afk.github import PullRequest
-from afk.pr_target import Refusal, Target, check, outputs
+from afk.pr_check import Refusal, Target, check, outputs
 
 TARGET = Target(
     url="https://github.com/owner/repo/pull/9",

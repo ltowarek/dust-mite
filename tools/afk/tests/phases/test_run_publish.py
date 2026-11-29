@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 
-from afk import run_publish
 from afk.effects import (
     Comment,
     CreatePullRequest,
@@ -19,7 +18,8 @@ from afk.effects import (
     MarkPullRequestReady,
     PushBranch,
 )
-from afk.run_publish import PublishedAfkRun, open_pull_request, plan
+from afk.phases import run_publish
+from afk.phases.run_publish import PublishedAfkRun, open_pull_request, plan
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 

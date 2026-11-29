@@ -4,10 +4,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from afk import update_branch_finish
 from afk.effects import Comment, React
 from afk.finish import AfkRun, FailedStep, plan
-from afk.update_branch_finish import UpdateBranchFinish
+from afk.phases import update_branch_finish
+from afk.phases.update_branch_finish import UpdateBranchFinish
 from afk.writer import Writer
 from tests.finish_context import (
     BLOCK,

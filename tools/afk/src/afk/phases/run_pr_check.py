@@ -5,11 +5,11 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from typing import Any, assert_never
 
-from afk import pr_target
+from afk import pr_check
 from afk.effects import EditLabels
 from afk.github import Token, read_graphql, run_gh
 from afk.labels import Label
-from afk.pr_target import Refusal, Target
+from afk.pr_check import Refusal, Target
 from afk.runner import Runner
 from afk.writer import Writer
 
@@ -97,10 +97,10 @@ def outputs(decision: Target | Refusal, conversation: Conversation) -> dict[str,
     """Return the check job's step outputs, with a go-ahead's conversation as JSON."""
     match decision:
         case Refusal():
-            return pr_target.outputs(decision)
+            return pr_check.outputs(decision)
         case Target():
             return {
-                **pr_target.outputs(decision),
+                **pr_check.outputs(decision),
                 "conversation": json.dumps(asdict(conversation)),
             }
         case _:
@@ -111,14 +111,12 @@ def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
     """Mark the PR in progress, then decide whether its AFK run goes ahead."""
     number = env["AFK_PR"]
     writer.write(EditLabels(number=int(number), add=(Label.IN_PROGRESS,)))
-    view_fields = ",".join((*pr_target.VIEW_FIELDS, "comments", "reviews"))
+    view_fields = ",".join((*pr_check.VIEW_FIELDS, "comments", "reviews"))
     view = json.loads(
         run_gh(gh, env, Token.WORKFLOW, ["pr", "view", number, "--json", view_fields])
     )
     threads = read_graphql(gh, env, _REVIEW_THREADS_QUERY, number)
     pr_conversation = conversation(view, threads)
-    decision = check(
-        pr_target.check(view, env.get("AFK_HEAD_SHA", "")), pr_conversation
-    )
+    decision = check(pr_check.check(view, env.get("AFK_HEAD_SHA", "")), pr_conversation)
     for name, value in outputs(decision, pr_conversation).items():
         writer.set_output(name, value)

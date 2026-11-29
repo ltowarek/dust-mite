@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from afk import run_check
-from afk.run_check import (
+from afk.phases import run_check
+from afk.phases.run_check import (
     CheckResult,
     State,
     Ticket,

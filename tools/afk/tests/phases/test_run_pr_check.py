@@ -6,13 +6,13 @@ from typing import Any
 
 import pytest
 
-from afk import run_pr_check
-from afk.pr_target import Refusal, Target
-from afk.run_pr_check import Conversation, check, conversation, outputs
+from afk.phases import run_pr_check
+from afk.phases.run_pr_check import Conversation, check, conversation, outputs
+from afk.pr_check import Refusal, Target
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
-from tests.test_pr_target import AUTO_MERGE, TARGET
-from tests.test_pr_target import make_view as make_pr_view
+from tests.test_pr_check import AUTO_MERGE, TARGET
+from tests.test_pr_check import make_view as make_pr_view
 
 CONVERSATION = Conversation(
     issue_comments=({"author": "alice", "body": "Rename it."},),

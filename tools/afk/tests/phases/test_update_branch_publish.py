@@ -5,11 +5,11 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from afk import update_branch_publish
 from afk.effects import Comment, EditLabels, PushBranch
 from afk.github import PullRequest
-from afk.update_branch_merge import Merge
-from afk.update_branch_publish import Merged, plan
+from afk.phases import update_branch_publish
+from afk.phases.update_branch_merge import Merge
+from afk.phases.update_branch_publish import Merged, plan
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 

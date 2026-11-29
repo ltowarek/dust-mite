@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from afk import run_pr_receive
+from afk.phases import run_pr_receive
 from tests.git_repository import make_origin, receive_in
 
 

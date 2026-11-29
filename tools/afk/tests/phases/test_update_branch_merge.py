@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from afk import update_branch_merge
+from afk.phases import update_branch_merge
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 

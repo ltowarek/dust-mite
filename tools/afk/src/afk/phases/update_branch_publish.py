@@ -9,7 +9,7 @@ from afk.agent import already_covered
 from afk.effects import Comment, EditLabels, Effect, PushBranch
 from afk.github import PullRequest, run_url
 from afk.labels import needs_car
-from afk.update_branch_merge import Merge
+from afk.phases.update_branch_merge import Merge
 from afk.writer import Writer
 
 

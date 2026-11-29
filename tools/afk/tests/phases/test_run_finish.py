@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 
-from afk import run_finish
 from afk.effects import (
     CloseIssue,
     Comment,
@@ -21,7 +20,8 @@ from afk.effects import (
     Unreact,
 )
 from afk.finish import AfkRun, FailedStep, plan, plan_failure
-from afk.run_finish import RunFinish
+from afk.phases import run_finish
+from afk.phases.run_finish import RunFinish
 from afk.writer import Writer
 from tests.finish_context import (
     BLOCK,

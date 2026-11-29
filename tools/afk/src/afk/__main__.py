@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
-from afk import (
+from afk.phases import (
     dispatch,
     hand_over,
     promote_queued,

@@ -7,8 +7,16 @@ from typing import Any
 
 import pytest
 
-from afk import dispatch
-from afk.dispatch import (
+from afk.effects import (
+    Comment,
+    DispatchWorkflow,
+    EditLabels,
+    Effect,
+    React,
+    Unreact,
+)
+from afk.phases import dispatch
+from afk.phases.dispatch import (
     Accept,
     CommandRefusal,
     CommandTarget,
@@ -24,14 +32,6 @@ from afk.dispatch import (
     plan,
     refusal,
     release,
-)
-from afk.effects import (
-    Comment,
-    DispatchWorkflow,
-    EditLabels,
-    Effect,
-    React,
-    Unreact,
 )
 from afk.writer import Writer
 from tests.test_doubles import GhCall, GhSpy, GitSpy, read_outputs

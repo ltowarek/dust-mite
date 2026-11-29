@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from afk import update_branch_check
-from afk.pr_target import Refusal, Target
-from afk.update_branch_check import Issue, check
+from afk.phases import update_branch_check
+from afk.phases.update_branch_check import Issue, check
+from afk.pr_check import Refusal, Target
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
-from tests.test_pr_target import AUTO_MERGE, TARGET, make_view
+from tests.test_pr_check import AUTO_MERGE, TARGET, make_view
 
 
 class TestCheck:

@@ -6,8 +6,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from afk import hand_over
 from afk.git import run_git
+from afk.phases import hand_over
 from afk.runner import Runner, runner
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, read_outputs

@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from afk import hand_over
+from afk.phases import hand_over
 from afk.writer import Writer
 from tests.git_repository import GIT, Repository, make_origin
 from tests.test_doubles import GhSpy, read_outputs
