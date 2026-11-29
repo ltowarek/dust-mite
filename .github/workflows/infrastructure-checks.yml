@@ -1275,7 +1275,8 @@ jobs:
             assertion: >-
               any(.[]; .type == "Comment" and .number == 363
                 and (.body | startswith("The AFK run failed.\n\n**Reason:** "))
-                and (.body | contains("The agent reported: Out of turns.")))
+                and (.body | contains("The agent reported: Out of turns."))
+                and (.body | endswith("Comment `/afk implement` to retry.\n\n" + $run)))
           - case: continues the spec after a finished child ticket
             ticket: 331
             needs:
@@ -1378,7 +1379,8 @@ jobs:
                 outputs: {}
             assertion: >-
               any(.[]; .type == "Comment" and .number == 391
-                and (.body | startswith("The AFK run on this PR failed.\n\n**Reason:** ")))
+                and (.body | startswith("The AFK run on this PR failed.\n\n**Reason:** "))
+                and (.body | endswith("Comment `/afk implement` to retry.\n\n" + $run)))
           - case: comments the follow-ups already covered on the PR
             ticket: 391
             needs:
