@@ -431,13 +431,20 @@ jobs:
             assertion: '.effects | fromjson == [{"type": "EditLabels", "number": 253, "add": ["afk:in-progress"], "remove": []}]'
 
     steps:
+      - name: Mint the App's read-only token for the dry run
+        id: read-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          permission-issues: read
+
       - name: Check the ticket as a dry run
         id: check
         uses: $/.github/actions/afk-run-check
         with:
           number: ${{ matrix.number }}
-          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          app-token: ${{ steps.read-token.outputs.token }}
           workflow-token: ${{ github.token }}
           dry-run: true
 
@@ -479,14 +486,22 @@ jobs:
             assertion: '.effects | fromjson == [{"type": "EditLabels", "number": (env.AFK_CANARY_PR | tonumber), "add": ["afk:in-progress"], "remove": []}]'
 
     steps:
+      - name: Mint the App's read-only token for the dry run
+        id: read-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          permission-issues: read
+          permission-pull-requests: read
+
       - name: Check the PR as a dry run
         id: check
         uses: $/.github/actions/afk-run-pr-check
         with:
           number: ${{ matrix.number }}
           head-sha: ${{ matrix.head-sha }}
-          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          app-token: ${{ steps.read-token.outputs.token }}
           workflow-token: ${{ github.token }}
           dry-run: true
 
@@ -534,14 +549,22 @@ jobs:
             assertion: '.effects | fromjson == [{"type": "EditLabels", "number": (env.AFK_CANARY_PR | tonumber), "add": ["afk:in-progress"], "remove": []}]'
 
     steps:
+      - name: Mint the App's read-only token for the dry run
+        id: read-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          permission-issues: read
+          permission-pull-requests: read
+
       - name: Check the PR as a dry run
         id: check
         uses: $/.github/actions/afk-update-branch-check
         with:
           number: ${{ matrix.number }}
           head-sha: ${{ matrix.head-sha }}
-          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          app-token: ${{ steps.read-token.outputs.token }}
           workflow-token: ${{ github.token }}
           dry-run: true
 
@@ -973,6 +996,16 @@ jobs:
           done
           git commit --quiet --no-edit
 
+      - name: Mint the App's read-only token for the dry run
+        id: read-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: read
+          permission-pull-requests: read
+
       - name: Publish the merge as a dry run
         id: publish
         uses: $/.github/actions/afk-update-branch-publish
@@ -983,8 +1016,7 @@ jobs:
           main-sha: ${{ steps.merge.outputs.main-sha }}
           merge: ${{ steps.merge.outputs.merge }}
           agent-output: ${{ matrix.output && toJSON(matrix.output) || '' }}
-          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          app-token: ${{ steps.read-token.outputs.token }}
           dry-run: true
 
       - name: Assert on the planned effects
@@ -1061,6 +1093,16 @@ jobs:
           git add "$CHANGED_FILE"
           git -c user.name=afk-test -c user.email=afk-test@users.noreply.github.com commit --quiet -m "docs: append canary"
 
+      - name: Mint the App's read-only token for the dry run
+        id: read-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: read
+          permission-pull-requests: read
+
       - name: Publish the agent's work as a dry run
         id: publish
         uses: $/.github/actions/afk-run-publish
@@ -1070,8 +1112,7 @@ jobs:
           branch: afk/issue-315-${{ github.run_id }}
           last-run: true
           agent-output: ${{ toJSON(matrix.output) }}
-          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          app-token: ${{ steps.read-token.outputs.token }}
           dry-run: true
 
       - name: Assert on the planned effects
@@ -1152,6 +1193,16 @@ jobs:
           git add "$CHANGED_FILE"
           git -c user.name=afk-test -c user.email=afk-test@users.noreply.github.com commit --quiet -m "docs: append canary"
 
+      - name: Mint the App's read-only token for the dry run
+        id: read-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: read
+          permission-pull-requests: read
+
       - name: Publish the agent's work as a dry run
         id: publish
         # A refusal fails the step; the assertion checks its outcome.
@@ -1162,8 +1213,7 @@ jobs:
           branch: afk-test/pr-391-${{ github.run_id }}
           head-sha: ${{ steps.branch.outputs.base }}
           agent-output: ${{ toJSON(matrix.output) }}
-          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          app-token: ${{ steps.read-token.outputs.token }}
           dry-run: true
 
       - name: Assert on the outcome and the planned effects
@@ -1272,14 +1322,22 @@ jobs:
                 and (.[0].body | startswith("> *Follow-up ticket filed by an AFK agent session while working #363.*"))
 
     steps:
+      - name: Mint the App's read-only token for the dry run
+        id: read-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          permission-issues: read
+          permission-pull-requests: read
+
       - name: Finish the AFK run as a dry run
         id: finish
         uses: $/.github/actions/afk-run-finish
         with:
           ticket: ${{ matrix.ticket }}
           needs: ${{ toJSON(matrix.needs) }}
-          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          app-token: ${{ steps.read-token.outputs.token }}
           workflow-token: ${{ github.token }}
           bot-id: ${{ vars.AFK_APP_BOT_ID }}
           dry-run: true
@@ -1359,6 +1417,15 @@ jobs:
               ]
 
     steps:
+      - name: Mint the App's read-only token for the dry run
+        id: read-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          permission-issues: read
+          permission-pull-requests: read
+
       - name: Finish the AFK run as a dry run
         id: finish
         uses: $/.github/actions/afk-run-pr-finish
@@ -1366,8 +1433,7 @@ jobs:
           ticket: ${{ matrix.ticket }}
           comment-id: ${{ matrix.comment-id }}
           needs: ${{ toJSON(matrix.needs) }}
-          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          app-token: ${{ steps.read-token.outputs.token }}
           workflow-token: ${{ github.token }}
           bot-id: ${{ vars.AFK_APP_BOT_ID }}
           dry-run: true
@@ -1428,14 +1494,22 @@ jobs:
               . == [{"type": "EditLabels", "number": 391, "add": [], "remove": ["afk:blocked"]}, {"type": "EditLabels", "number": 391, "add": [], "remove": ["afk:in-progress"]}]
 
     steps:
+      - name: Mint the App's read-only token for the dry run
+        id: read-token
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          permission-issues: read
+          permission-pull-requests: read
+
       - name: Finish the AFK run as a dry run
         id: finish
         uses: $/.github/actions/afk-update-branch-finish
         with:
           ticket: ${{ matrix.ticket }}
           needs: ${{ toJSON(matrix.needs) }}
-          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          app-token: ${{ steps.read-token.outputs.token }}
           workflow-token: ${{ github.token }}
           bot-id: ${{ vars.AFK_APP_BOT_ID }}
           dry-run: true
