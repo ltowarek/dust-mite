@@ -60,14 +60,13 @@ on:
     outputs:
       publish-effects:
         description: The publish phase's planned writes as a JSON array, set only in a dry run
-        value: ${{ jobs.implement.outputs.effects }}
+        value: ${{ jobs.publish.outputs.effects }}
       finish-effects:
         description: The finish phase's planned writes as a JSON array, set only in a dry run
         value: ${{ jobs.finish.outputs.effects }}
 
 permissions: {}
 
-# A dry run stays out of the AFK run queue.
 concurrency:
   group: ${{ inputs.dry-run && format('afk-run-dry-run-{0}', github.run_id) || 'afk-run' }}
   queue: max
@@ -92,20 +91,20 @@ jobs:
       queue: ${{ steps.check.outputs.queue }}
 
     steps:
-      - name: Mint the App's write token for the label
-        id: write-token
-        uses: actions/create-github-app-token@v3.3.0
+      - name: Mint the App's token for the label, read-only in a dry run
+        id: app-token
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
-          permission-issues: write
+          permission-issues: ${{ inputs.dry-run && 'read' || 'write' }}
 
       - name: Mark the ticket in progress, and decide whether its run goes ahead
         id: check
         uses: $/.github/actions/afk-run-check
         with:
           number: ${{ inputs.number }}
-          app-token: ${{ steps.write-token.outputs.token }}
+          app-token: ${{ steps.app-token.outputs.token }}
           workflow-token: ${{ github.token }}
           dry-run: ${{ inputs.dry-run }}
 
@@ -117,19 +116,15 @@ jobs:
 
     permissions:
       contents: read
+      issues: read
+      pull-requests: read
 
     env:
-      WORKED_TICKET: ${{ needs.check.outputs.child-ticket || inputs.number }}
       BRANCH: ${{ needs.check.outputs.branch }}
 
     outputs:
-      agent-error: ${{ steps.publish.outputs.agent-error }}
+      agent-error: ${{ steps.hand-over.outputs.agent-error }}
       agent-output: ${{ steps.agent.outputs.structured_output }}
-      outcome: ${{ steps.publish.outputs.outcome }}
-      needs-car-reason: ${{ steps.publish.outputs.needs-car-reason }}
-      pr-url: ${{ steps.publish.outputs.pr-url }}
-      sha: ${{ steps.publish.outputs.sha }}
-      effects: ${{ steps.publish.outputs.effects }}
 
     steps:
       - name: Checkout
@@ -138,12 +133,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # The commit the agent starts from; publish refuses its later commits that change .github/ or tools/.
+      # afk-run-receive takes the agent's commits on this base: the branch's tip when it exists, else the checkout.
       - name: Switch to the branch
-        id: branch
-        run: |
-          git switch "$BRANCH" || git switch -c "$BRANCH"
-          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: git switch "$BRANCH" || git switch -c "$BRANCH"
 
       - name: Write .env
         run: ./scripts/dump_env.sh
@@ -155,26 +147,15 @@ jobs:
         with:
           schema: afk-run-output.schema.json
 
-      - name: Mint the App's read-only token for the agent
-        id: read-token
-        uses: actions/create-github-app-token@v3.3.0
-        with:
-          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
-          permission-contents: read
-          permission-issues: read
-          permission-pull-requests: read
-
       - name: Run the AFK agent session
         id: agent
         uses: anthropics/claude-code-action@v1.0.286
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ steps.read-token.outputs.token }}
+          github_token: ${{ github.token }}
           bot_name: ${{ vars.AFK_APP_SLUG }}[bot]
           bot_id: ${{ vars.AFK_APP_BOT_ID }}
-          # The AFK dispatcher's GITHUB_TOKEN starts a run as github-actions; a dry run in a Dependabot pull request's CI starts as Dependabot.
-          allowed_bots: ${{ inputs.dry-run && 'github-actions,dependabot' || 'github-actions' }}
+          allowed_bots: ${{ inputs.dry-run && format('github-actions,dependabot,{0}', vars.AFK_APP_SLUG) || 'github-actions' }}
           plugin_marketplaces: https://github.com/anthropics/claude-plugins-official.git
           plugins: mattpocock-skills@claude-plugins-official
           prompt: |
@@ -195,35 +176,73 @@ jobs:
             --allowedTools Bash,Read,Edit,Write,Glob,Grep,Skill,Task,TodoWrite
             --json-schema ${{ steps.schema.outputs.json }}
 
-      - name: Mint the App's write token for the push, PR, labels and comments
-        id: write-token
-        uses: actions/create-github-app-token@v3.3.0
+      - name: Hand the agent's commits and output to the publish job
+        id: hand-over
+        if: '!cancelled()'
+        uses: $/.github/actions/afk-hand-over
+        with:
+          artifact: afk-run-agent-work
+          agent-outcome: ${{ steps.agent.outcome }}
+          agent-output: ${{ steps.agent.outputs.structured_output }}
+          execution-file: ${{ steps.agent.outputs.execution_file }}
+
+  publish:
+    needs: [check, implement]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    env:
+      WORKED_TICKET: ${{ needs.check.outputs.child-ticket || inputs.number }}
+      BRANCH: ${{ needs.check.outputs.branch }}
+
+    outputs:
+      outcome: ${{ steps.publish.outputs.outcome }}
+      needs-car-reason: ${{ steps.publish.outputs.needs-car-reason }}
+      pr-url: ${{ steps.publish.outputs.pr-url }}
+      sha: ${{ steps.publish.outputs.sha }}
+      effects: ${{ steps.publish.outputs.effects }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Take in the agent's commits and output
+        id: receive
+        uses: $/.github/actions/afk-run-receive
+        with:
+          artifact: afk-run-agent-work
+          branch: ${{ env.BRANCH }}
+
+      - name: Mint the App's token for the push, PR, labels and comments, read-only in a dry run
+        id: app-token
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-issues: write
-          permission-pull-requests: write
+          permission-contents: ${{ inputs.dry-run && 'read' || 'write' }}
+          permission-issues: ${{ inputs.dry-run && 'read' || 'write' }}
+          permission-pull-requests: ${{ inputs.dry-run && 'read' || 'write' }}
 
-      # Also after a failed agent, so that the action sets the agent's error for finish.
       - name: Publish the agent's work, or hand the ticket on
         id: publish
-        if: '!cancelled()'
         uses: $/.github/actions/afk-run-publish
         with:
           ticket: ${{ inputs.number }}
           worked-ticket: ${{ env.WORKED_TICKET }}
           branch: ${{ env.BRANCH }}
           last-run: ${{ needs.check.outputs.last-run }}
-          base: ${{ steps.branch.outputs.base }}
-          agent-outcome: ${{ steps.agent.outcome }}
-          agent-output: ${{ steps.agent.outputs.structured_output }}
-          execution-file: ${{ steps.agent.outputs.execution_file }}
-          app-token: ${{ steps.write-token.outputs.token }}
+          agent-output: ${{ steps.receive.outputs.agent-output }}
+          app-token: ${{ steps.app-token.outputs.token }}
           dry-run: ${{ inputs.dry-run }}
 
   finish:
-    needs: [check, implement]
+    needs: [check, implement, publish]
     if: always()
     runs-on: ubuntu-latest
 
@@ -235,24 +254,23 @@ jobs:
       effects: ${{ steps.finish.outputs.effects }}
 
     steps:
-      - name: Mint the App's write token for tickets, labels and comments
-        id: write-token
-        uses: actions/create-github-app-token@v3.3.0
+      - name: Mint the App's token for tickets, labels and comments, read-only in a dry run
+        id: app-token
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
-          permission-issues: write
-          permission-pull-requests: write
+          permission-issues: ${{ inputs.dry-run && 'read' || 'write' }}
+          permission-pull-requests: ${{ inputs.dry-run && 'read' || 'write' }}
 
       - name: Report how the run ended, and release or continue its ticket
         id: finish
-        uses: $/.github/actions/afk-finish
+        uses: $/.github/actions/afk-run-finish
         with:
-          workflow: afk-run
           ticket: ${{ inputs.number }}
           comment-id: ${{ inputs.comment-id }}
           needs: ${{ toJSON(needs) }}
-          app-token: ${{ steps.write-token.outputs.token }}
+          app-token: ${{ steps.app-token.outputs.token }}
           workflow-token: ${{ github.token }}
           bot-id: ${{ vars.AFK_APP_BOT_ID }}
           dry-run: ${{ inputs.dry-run }}

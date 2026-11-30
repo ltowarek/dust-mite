@@ -1,0 +1,38 @@
+name: AFK run receive
+description: Download an AFK run's agent artifact into the publish job, move HEAD to the agent's commits without writing their files, and refuse commits that do not sit on the run's branch, or on the checkout when the branch does not exist, or that change .github/ or tools/
+
+inputs:
+  artifact:
+    description: The name of the artifact that the afk-hand-over action uploaded
+    required: true
+  branch:
+    description: The run's branch; the agent's commits sit on it when it exists, and on the checkout otherwise
+    required: true
+
+outputs:
+  agent-output:
+    description: The agent's structured output from the artifact
+    value: ${{ steps.receive.outputs.agent-output }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download the agent's work
+      uses: actions/download-artifact@v8.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/afk-agent-work
+
+    - name: Set up afk
+      id: afk
+      uses: $/.github/actions/setup-afk
+
+    - name: Take in the agent's commits and output
+      id: receive
+      shell: bash
+      env:
+        AFK_PYTHON: ${{ steps.afk.outputs.python }}
+        AFK_AGENT_WORK: ${{ runner.temp }}/afk-agent-work
+        AFK_BRANCH: ${{ inputs.branch }}
+      run: |
+        "$AFK_PYTHON" -m afk run-receive

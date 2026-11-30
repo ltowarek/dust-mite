@@ -1,5 +1,5 @@
 name: AFK run publish
-description: Push an AFK run's branch and open its draft PR, or hand its ticket to a car agent session or back to triage, and refuse agent commits that change .github/ or tools/
+description: Push the AFK run's commits that the afk-run-receive action took in and open their draft PR, or hand the ticket to a car agent session or back to triage
 
 inputs:
   ticket:
@@ -14,18 +14,8 @@ inputs:
   last-run:
     description: Whether this run is the last of its ticket or spec, so that it hands the PR on
     required: true
-  base:
-    description: The commit that the agent started from; every commit after it is the agent's own
-    required: true
-  agent-outcome:
-    description: The outcome of the agent step
-    required: true
   agent-output:
-    description: The agent's structured output
-    required: false
-    default: ""
-  execution-file:
-    description: The agent's execution file, read for its error when the agent step did not succeed
+    description: The agent's structured output, from the afk-run-receive action
     required: false
     default: ""
   app-token:
@@ -37,9 +27,6 @@ inputs:
     default: "false"
 
 outputs:
-  agent-error:
-    description: The error that the agent reports, set only when the agent step did not succeed
-    value: ${{ steps.publish.outputs.agent-error }}
   outcome:
     description: The agent's outcome, done, spec_gap or needs_car
     value: ${{ steps.publish.outputs.outcome }}
@@ -72,12 +59,9 @@ runs:
         AFK_WORKED_TICKET: ${{ inputs.worked-ticket }}
         AFK_BRANCH: ${{ inputs.branch }}
         AFK_LAST_RUN: ${{ inputs.last-run }}
-        AFK_BASE: ${{ inputs.base }}
-        AFK_AGENT_OUTCOME: ${{ inputs.agent-outcome }}
         AFK_AGENT_OUTPUT: ${{ inputs.agent-output }}
-        AFK_EXECUTION_FILE: ${{ inputs.execution-file }}
         AFK_APP_TOKEN: ${{ inputs.app-token }}
         AFK_DRY_RUN: ${{ inputs.dry-run }}
         GH_REPO: ${{ github.repository }}
       run: |
-        "$AFK_PYTHON" -m afk publish
+        "$AFK_PYTHON" -m afk run-publish

@@ -68,7 +68,13 @@ def read_commit_count(git: Runner, env: Mapping[str, str], base: str) -> int:
 
 def head_contains(git: Runner, env: Mapping[str, str], commit: str) -> bool:
     """Return whether HEAD already holds `commit`."""
-    return run_git(git, env, ["rev-list", "--count", f"HEAD..{commit}"]).strip() == "0"
+    return contains(git, env, "HEAD", commit)
+
+
+def contains(git: Runner, env: Mapping[str, str], revision: str, commit: str) -> bool:
+    """Return whether `revision` already holds `commit`."""
+    count = run_git(git, env, ["rev-list", "--count", f"{revision}..{commit}"])
+    return count.strip() == "0"
 
 
 def read_head(git: Runner, env: Mapping[str, str]) -> str:
