@@ -38,5 +38,6 @@ runs:
         AFK_AGENT_WORK: ${{ runner.temp }}/afk-agent-work
         AFK_HEAD_SHA: ${{ inputs.head-sha }}
         AFK_MAIN_SHA: ${{ inputs.main-sha }}
+        GH_REPO: ${{ github.repository }}
       run: |
         "$AFK_PYTHON" -m afk update-branch-receive

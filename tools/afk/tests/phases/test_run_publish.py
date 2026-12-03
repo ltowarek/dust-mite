@@ -159,6 +159,7 @@ class TestPlan:
                 "needs_dut_run": False,
                 "car_variant": "copper",
                 "needs_car_reason": "The motor stalls only on the car.",
+                "already_covered": [{"problem": "The log is noisy.", "covered_by": 12}],
             }
 
             assert plan(output, RUN, open_pr=None) == [
@@ -166,12 +167,13 @@ class TestPlan:
                 Comment(
                     number=8,
                     body="Finding the fix needs the car, so this AFK run pushed "
-                    "nothing.\n\n**Reason:** The motor stalls only on the car."
-                    "\n\n**Run:** https://github.com/owner/repo/actions/runs/100\n",
+                    "nothing.\n\n**Reason:** The motor stalls only on the car.\n\n"
+                    "## Follow-ups already covered\n\n"
+                    "- The log is noisy. Covered by #12.",
                 ),
             ]
 
-        def test_comments_an_empty_reason_when_the_agent_gives_none(self) -> None:
+        def test_comments_no_reason_when_the_agent_gives_none(self) -> None:
             output = {"outcome": "needs_car", "needs_dut_run": False}
 
             assert plan(output, RUN, open_pr=None) == [
@@ -179,8 +181,7 @@ class TestPlan:
                 Comment(
                     number=8,
                     body="Finding the fix needs the car, so this AFK run pushed "
-                    "nothing.\n\n**Reason:** \n\n"
-                    "**Run:** https://github.com/owner/repo/actions/runs/100\n",
+                    "nothing.",
                 ),
             ]
 
@@ -196,9 +197,8 @@ class TestPlan:
                 TRIAGE,
                 Comment(
                     number=8,
-                    body="> *Spec gap found by an AFK agent session while working "
-                    "this ticket.* ([run](https://github.com/owner/repo/actions/runs"
-                    "/100))\n\nWhich port?\n",
+                    body="Spec gap found by an AFK agent session while working "
+                    "this ticket.\n\nWhich port?",
                 ),
             ]
 
@@ -215,9 +215,8 @@ class TestPlan:
                 TRIAGE,
                 Comment(
                     number=8,
-                    body="> *Spec gap found by an AFK agent session while working "
-                    "this ticket.* ([run](https://github.com/owner/repo/actions/runs"
-                    "/100))\n\n\n",
+                    body="Spec gap found by an AFK agent session while working "
+                    "this ticket.",
                 ),
             ]
 
@@ -238,11 +237,10 @@ class TestPlan:
                 TRIAGE,
                 Comment(
                     number=8,
-                    body="> *Spec gap found by an AFK agent session while working "
-                    "this ticket.* ([run](https://github.com/owner/repo/actions/runs"
-                    "/100))\n\nWhich port?\n\n## Follow-ups already covered\n\n"
+                    body="Spec gap found by an AFK agent session while working "
+                    "this ticket.\n\nWhich port?\n\n## Follow-ups already covered\n\n"
                     "- The log is noisy. Covered by #12.\n"
-                    "- The test is slow. Covered by #13.\n",
+                    "- The test is slow. Covered by #13.",
                 ),
             ]
 

@@ -12,6 +12,9 @@ from tests.test_doubles import GhSpy, GitSpy, read_outputs
 ENV = {
     "AFK_BOT_NAME": "afk[bot]",
     "AFK_BOT_ID": "900",
+    "GH_REPO": "owner/repo",
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_RUN_ID": "99",
 }
 MAIN = ("rev-parse", "origin/main")
 BEHIND = ("rev-list", "--count", "HEAD..origin/main")

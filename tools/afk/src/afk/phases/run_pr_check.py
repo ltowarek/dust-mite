@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, assert_never
 
 from afk import pr_check
+from afk.comment import CommentBody
 from afk.effects import EditLabels
 from afk.github import Token, read_graphql, run_gh
 from afk.labels import Label
@@ -84,8 +85,10 @@ def check(decision: Target | Refusal, conversation: Conversation) -> Target | Re
     match decision:
         case Target() if not any(asdict(conversation).values()):
             return Refusal(
-                "Refused to run: this PR has no unresolved review threads, "
-                "review summaries or top-level comments to act on."
+                CommentBody(
+                    summary="Refused to run: this PR has no unresolved review "
+                    "threads, review summaries or top-level comments to act on."
+                ).render()
             )
         case Target() | Refusal():
             return decision

@@ -3,7 +3,6 @@
 from collections.abc import Mapping
 
 from afk import finish
-from afk.agent import already_covered
 from afk.effects import Comment, Effect
 from afk.finish import AfkRun
 from afk.pr_finish import PrFinish
@@ -23,7 +22,7 @@ class RunPrFinish(PrFinish):
 
     def published(self, run: AfkRun) -> list[Effect]:
         """Comment the follow-ups already covered on the PR."""
-        body = already_covered(self.needs.agent_output).lstrip()
+        body = finish.covered_follow_ups(self.needs)
         return [Comment(number=run.number, body=body)] if body else []
 
 

@@ -57,9 +57,10 @@ class TestPlan:
         assert plan(RUN, finished, None) == [
             Comment(
                 number=12,
-                body="## Follow-ups already covered\n\n"
+                body="Follow-ups this AFK run found are already covered.\n\n"
+                "## Follow-ups already covered\n\n"
                 "- The camera breaks. Covered by #30.\n"
-                "- The drive stalls. Covered by #31.\n",
+                "- The drive stalls. Covered by #31.",
             ),
             UNBLOCK,
             RELEASE,

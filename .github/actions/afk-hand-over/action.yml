@@ -38,6 +38,7 @@ runs:
         AFK_AGENT_OUTCOME: ${{ inputs.agent-outcome }}
         AFK_AGENT_OUTPUT: ${{ inputs.agent-output }}
         AFK_EXECUTION_FILE: ${{ inputs.execution-file }}
+        GH_REPO: ${{ github.repository }}
       run: |
         "$AFK_PYTHON" -m afk hand-over
 

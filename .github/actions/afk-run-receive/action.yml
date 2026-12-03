@@ -34,5 +34,6 @@ runs:
         AFK_PYTHON: ${{ steps.afk.outputs.python }}
         AFK_AGENT_WORK: ${{ runner.temp }}/afk-agent-work
         AFK_BRANCH: ${{ inputs.branch }}
+        GH_REPO: ${{ github.repository }}
       run: |
         "$AFK_PYTHON" -m afk run-receive
