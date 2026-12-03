@@ -5,7 +5,8 @@ This repository is an experimental platform, and contributions that improve tech
 
 ## Ground rules
 
-- Keep changes focused and easy to review.
+- Keep changes focused and easy to review. Focused means one concern per commit, not the smallest diff.
+- Land a redesign to the [idiomatic form](CODING_STANDARDS.md#general-code) as its own refactor commit before the change that needs it.
 - Prefer small pull requests over large rewrites.
 - Preserve existing style and tooling unless a change explicitly updates them.
 - Open or reference a GitHub Issue for bugs, tasks, and larger proposals.
@@ -321,6 +322,8 @@ W3C `traceparent` is embedded as a field in every JSON WebSocket message, linkin
 
 ### Adding spans
 
+The rules for spans and trace context are in [CODING_STANDARDS.md#tracing](CODING_STANDARDS.md#tracing).
+
 **ESP32 firmware (C++)** — use `esp_opentelemetry_tracer()` from `car/components/tracing/tracing.hpp`:
 
 ```cpp
@@ -340,7 +343,7 @@ auto scope = opentelemetry::trace::Scope(span);
 span->End();
 ```
 
-**Python streamer** — give each module its own `tracer = trace.get_tracer(__name__)`, as `streamer.py`, `car.py`, `command_arbiter.py` and `vision.py` do, and use the helpers from `controller/src/controller/tracing.py`:
+**Python streamer** — use the module's own `tracer`, as in `streamer.py`, `car.py`, `command_arbiter.py` and `vision.py`, and the helpers from `controller/src/controller/tracing.py`:
 
 ```python
 # Decorator — span wraps the entire function
