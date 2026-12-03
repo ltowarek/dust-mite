@@ -831,12 +831,6 @@ default test apps keep building without the sanitizer. The `ubsan` CI job upload
 to Codecov under the flag `cpp-ubsan`, separately from the `qemu` job's `cpp` test results,
 because both jobs report the same test names. The job is blocking (part of `ci-status`).
 
-ESP-IDF's `malloc` aligns allocations to only 4 bytes
-([espressif/esp-idf#18685](https://github.com/espressif/esp-idf/issues/18685)), so a `cJSON` node,
-which holds a `double` and needs 8-byte alignment, is often misaligned. Pass `cJSON` objects by
-pointer, as cJSON's own API does, never by reference: binding a reference to a misaligned object is
-undefined behaviour, and UBSan aborts on it.
-
 #### GCC Coverage (gcov)
 
 A QEMU test app can opt in to building its component under test with GCC coverage instrumentation.
@@ -980,7 +974,7 @@ Target testing is the authoritative environment. Host and QEMU environments acce
 
 #### Excluding test files in QEMU mode
 
-When a test app supports both QEMU and hardware, prefer excluding hardware-only test files at the CMake level over scattering `#ifdef` guards inside test cases. Use a Kconfig boolean (for example `CONFIG_FOO_TEST_QEMU_MODE`) defined in `main/Kconfig.projbuild`, set it in `sdkconfig.defaults.qemu`, and conditionalize the file list in `main/CMakeLists.txt`:
+[CODING_STANDARDS.md](CODING_STANDARDS.md#firmware) says how a test app that supports both QEMU and hardware leaves out its hardware-only test files. Use a Kconfig boolean (for example `CONFIG_FOO_TEST_QEMU_MODE`) defined in `main/Kconfig.projbuild`, set it in `sdkconfig.defaults.qemu`, and conditionalize the file list in `main/CMakeLists.txt`:
 
 ```cmake
 set(srcs "main.cpp" "test_foo_pure_logic.cpp")
@@ -989,10 +983,6 @@ if(NOT CONFIG_FOO_TEST_QEMU_MODE)
 endif()
 idf_component_register(SRCS ${srcs} ...)
 ```
-
-This keeps each test file clean (no environment-awareness) and makes the QEMU vs hardware split explicit in one place.
-
-`app_main` may still need a single `#ifndef CONFIG_FOO_TEST_QEMU_MODE` guard to skip hardware peripheral initialisation that would abort on QEMU.
 
 #### WebSocket tests
 
@@ -1276,9 +1266,9 @@ Before opening a pull request, run the relevant local checks in the matching dev
 
 ### AFK actions and dry runs
 
-The AFK loop's decisions live in the `afk` package in [tools/afk/](tools/afk/), not in workflow bash ([ADR 0008](docs/adr/0008-complex-automation-logic-in-tested-python.md)). Its pure core decides a phase's writes, called effects; its shell reads GitHub with `gh` and the repository with `git`, each through its own runner, and passes each effect to a writer, which carries it out with a `gh` subcommand or with `git push`, and sets the phase's step outputs. `git` runs without the phase's token variables. `git push` runs no hooks or credential helpers and takes the App's token as an `http.extraheader` for `https://github.com/` only, set in its environment, not its arguments. Each phase runs in a composite action in [.github/actions/](.github/actions/), which a workflow calls with the `$/` self-repository syntax, so the action installs the package from the workflow's own commit without a checkout. Each action first calls the [setup-afk](.github/actions/setup-afk/action.yml) action with `$/`, which loads it from the same commit. setup-afk sets up Python 3.11, the version the package's checks and tests run on, with `actions/setup-python`, without changing the calling job's `PATH` or environment, installs the package with the runtime requirements pinned in `base.txt` into a venv in `$RUNNER_TEMP`, and returns the venv's Python in its `python` output. The action then runs `python -m afk <phase>` with that Python. Each run workflow reads its agent's output schema with the [afk-agent-schema](.github/actions/afk-agent-schema/action.yml) action, loaded with `$/`, so that the schema comes from the workflow's own commit, not from the commit that the job checked out. Only an entry workflow reads the triggering event; an action takes plain inputs, and passes untrusted values to the package only through environment variables. A phase that more than one run workflow has, such as check, receive or finish, has one action and one `python -m afk` subcommand per workflow, for example `afk-run-finish` and `run-finish`, each of which takes only its own workflow's inputs; they share the phase's core module, such as `finish`, which takes no input that only one of them sets. Each subcommand runs one module in `afk.phases`, named after its subcommand, such as `afk.phases.run_finish`; the modules that the phases share sit directly in `afk` and never import from `afk.phases`. The tests mirror this layout under [tools/afk/tests/](tools/afk/tests/).
+The AFK loop's decisions live in the `afk` package in [tools/afk/](tools/afk/), not in workflow bash ([ADR 0008](docs/adr/0008-complex-automation-logic-in-tested-python.md)). Its pure core decides a phase's writes, called effects; its shell reads GitHub with `gh` and the repository with `git`, each through its own runner, and passes each effect to a writer, which carries it out with a `gh` subcommand or with `git push`, and sets the phase's step outputs. `git` runs without the phase's token variables. `git push` runs no hooks or credential helpers and takes the App's token as an `http.extraheader` for `https://github.com/` only, set in its environment, not its arguments. Each phase runs in a composite action in [.github/actions/](.github/actions/), which a workflow calls with the `$/` self-repository syntax, so the action installs the package from the workflow's own commit without a checkout. Each action first calls the [setup-afk](.github/actions/setup-afk/action.yml) action with `$/`, which loads it from the same commit. setup-afk sets up Python 3.11, the version the package's checks and tests run on, with `actions/setup-python`, without changing the calling job's `PATH` or environment, installs the package with the runtime requirements pinned in `base.txt` into a venv in `$RUNNER_TEMP`, and returns the venv's Python in its `python` output. The action then runs `python -m afk <phase>` with that Python. Each run workflow reads its agent's output schema with the [afk-agent-schema](.github/actions/afk-agent-schema/action.yml) action, loaded with `$/`, so that the schema comes from the workflow's own commit, not from the commit that the job checked out. [AFK tooling](CODING_STANDARDS.md#afk-tooling) holds the rules for the package's layout and its actions' inputs, and [Scripts and tooling](CODING_STANDARDS.md#scripts-and-tooling) says how an action passes untrusted values.
 
-Every action that writes takes a `dry-run` input. In a dry run, the action reports each write as JSON in its `effects` output, for example `[{"type": "Comment", "number": 7, "body": "…"}]`, and calls neither `gh` nor `git` for it. Every read, token mint and output stays real. Every AFK App token that a dry run mints has read permissions only. Every AFK action takes the App's token in its `app-token` input, never the App's private key, so that an action can use only the permissions that its caller requested. The caller mints the token with `actions/create-github-app-token`, in the step before the action's. Each run workflow requests write permissions only when its `dry-run` input is `false`, with `${{ inputs.dry-run && 'read' || 'write' }}`, and the action tests request read permissions. Each mint sets every permission that it requests to `read` or `write`, never to an empty value, because a token that requests no permission gets every permission of the App's installation. A dry run that tries to write therefore fails with a 403 instead of writing; the fix belongs in the action, not in a wider token.
+Every action that writes takes a `dry-run` input. In a dry run, the action reports each write as JSON in its `effects` output, for example `[{"type": "Comment", "number": 7, "body": "…"}]`, and calls neither `gh` nor `git` for it. Every read, token mint and output stays real. Every AFK App token that a dry run mints has read permissions only. Every AFK action takes the App's token in its `app-token` input, never the App's private key, so that an action can use only the permissions that its caller requested. The caller mints the token with `actions/create-github-app-token`, in the step before the action's. Each run workflow requests write permissions only when its `dry-run` input is `false`, with `${{ inputs.dry-run && 'read' || 'write' }}`, and the action tests request read permissions. [AFK tooling](CODING_STANDARDS.md#afk-tooling) says how each mint sets its permissions. A dry run that tries to write therefore fails with a 403 instead of writing; the fix belongs in the action, not in a wider token.
 
 #### AFK comment format
 
@@ -1298,18 +1288,11 @@ Every AFK App comment, from any workflow, ends with `**Run:** <url>`, a link to 
 
 #### AFK unit tests
 
-The tests in [tools/afk/tests/](tools/afk/tests/) check a phase's writes as effects:
-
-- A test of a function that plans effects compares the whole list it returns with `==`. It never checks only that one effect is present or absent, for example with `not any(isinstance(effect, React) for effect in effects)`, because such a check passes when the plan holds an unexpected write.
-- A test of a phase's `run` uses the `GhSpy` and `GitSpy` doubles from [tools/afk/tests/test_doubles.py](tools/afk/tests/test_doubles.py) and runs the phase as a dry run. It checks the reads, and the token of each read, in the spies' calls, and the writes in the `effects` output.
-- Only [tools/afk/tests/test_writer.py](tools/afk/tests/test_writer.py) checks the `gh` or `git` command that each effect becomes.
-- The hand-over and receive phases make no writes; their tests run real `git` in temporary repositories from [tools/afk/tests/git_repository.py](tools/afk/tests/git_repository.py), because what they guard is how `git` treats a bundle and its base.
-
-Three kinds of test run without a dry run and check the spies' calls instead: a failed write, because a dry run makes no write that can fail; the order of a write and a read, such as a check phase that labels its target `afk:in-progress` before its reads; and a phase that must make no call at all.
+The tests in [tools/afk/tests/](tools/afk/tests/) check a phase's writes as effects. [Tests](CODING_STANDARDS.md#tests) and [AFK tooling](CODING_STANDARDS.md#afk-tooling) hold the rules for writing them.
 
 #### AFK action tests
 
-The `infrastructure` area runs each AFK action on GitHub under its production job's read permissions and with a read-only token of the AFK App, as a dry run, so CI never writes to the tracker. Each behaviour is one matrix case, named after the behaviour, that runs the action against a real closed ticket and checks the action's outputs, such as its `effects`, with one `jq -e` assertion; a case for a refusal, which fails the action, checks the step's outcome instead. A failing case names the behaviour that broke, and its log shows the outputs. A case relies on its tickets staying in the state that its comment in [infrastructure-checks.yml](.github/workflows/infrastructure-checks.yml) describes; when one changes, pick another ticket. The `afk-hand-over-run-receive`, `afk-hand-over-run-pr-receive` and `afk-hand-over-update-branch-receive` tests read no ticket: each case runs the [afk-hand-over](.github/actions/afk-hand-over/action.yml) action on commits made in the checkout, resets the checkout to the agent's base, as the `publish` job's fresh checkout starts, and runs the test's receive action on the artifact.
+The `infrastructure` area runs each AFK action on GitHub under its production job's read permissions and with a read-only token of the AFK App, as a dry run, so CI never writes to the tracker. Each case runs the action against a real closed ticket; [AFK tooling](CODING_STANDARDS.md#afk-tooling) says how a case is named and what it checks. A case relies on its tickets staying in the state that its comment in [infrastructure-checks.yml](.github/workflows/infrastructure-checks.yml) describes; when one changes, pick another ticket. The `afk-hand-over-run-receive`, `afk-hand-over-run-pr-receive` and `afk-hand-over-update-branch-receive` tests read no ticket: each case runs the [afk-hand-over](.github/actions/afk-hand-over/action.yml) action on commits made in the checkout, resets the checkout to the agent's base, as the `publish` job's fresh checkout starts, and runs the test's receive action on the artifact.
 
 #### AFK workflow tests
 
