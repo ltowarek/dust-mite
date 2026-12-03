@@ -241,10 +241,10 @@ class TestRelease:
     def test_plans_the_writes_of_a_release(
         self, *, accepted: bool, effects: list[Effect]
     ) -> None:
-        assert release(TARGET, accepted=accepted, eyes=None) == effects
+        assert release(TARGET, accepted=accepted, eyes_reaction_id=None) == effects
 
     def test_removes_the_app_s_eyes_after_reacting_confused(self) -> None:
-        assert release(TARGET, accepted=False, eyes=31) == [
+        assert release(TARGET, accepted=False, eyes_reaction_id=31) == [
             React(comment_id=555, content="confused"),
             Unreact(comment_id=555, reaction_id=31),
         ]
