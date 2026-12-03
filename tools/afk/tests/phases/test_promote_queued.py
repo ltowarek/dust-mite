@@ -149,9 +149,9 @@ class TestPlan:
             EditLabels(number=7, add=("afk:blocked",), remove=("afk:queued",)),
             Comment(
                 number=7,
-                body="Refused to promote: this ticket is a child ticket of #3. Child "
-                "tickets run only through their spec; comment `/afk implement` on #3 "
-                "instead.",
+                body="Refused to promote: this ticket is a child ticket of #3, and "
+                "child tickets run only through their spec.\n\n"
+                "Comment `/afk implement` on #3 instead.",
             ),
         ]
 
@@ -220,6 +220,35 @@ class TestCommandId:
                 ],
                 "222",
                 id="finds the command on the latest page",
+            ),
+            pytest.param(
+                [
+                    [
+                        make_comment(
+                            BOT_ID,
+                            "Queued (`afk:queued`) until its blocking tickets close: "
+                            "#4. The AFK run starts when the last one closes.\n\n"
+                            "<!-- afk-command: 111 -->\n\n"
+                            "**Run:** https://github.com/owner/repo/actions/runs/99",
+                        )
+                    ]
+                ],
+                "111",
+                id="finds the command in the dispatcher's queued reply",
+            ),
+            pytest.param(
+                [
+                    [
+                        make_comment(
+                            BOT_ID,
+                            "Queued (`afk:queued`) until one of its child tickets is "
+                            "unblocked.\n\n<!-- afk-command: 111 -->\n\n"
+                            "**Run:** https://github.com/owner/repo/actions/runs/99",
+                        )
+                    ]
+                ],
+                "111",
+                id="finds the command in finish's queued comment",
             ),
             pytest.param(
                 [

@@ -1,4 +1,4 @@
-"""Guards each write's exact command, that a dry run runs none, and the outputs."""
+"""Guards each write's command and run line, that a dry run runs none, and outputs."""
 
 import io
 import json
@@ -31,7 +31,10 @@ ENV = {
     "AFK_APP_TOKEN": "app-token",
     "AFK_WORKFLOW_TOKEN": "workflow-token",
     "GH_REPO": "owner/repo",
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_RUN_ID": "99",
 }
+RUN = "\n\n**Run:** https://github.com/owner/repo/actions/runs/99"
 
 
 class TestWriter:
@@ -86,9 +89,9 @@ class TestWriter:
                 ),
                 pytest.param(
                     Comment(number=7, body="Hello `there`"),
-                    ["issue", "comment", "7", "--body", "Hello `there`"],
+                    ["issue", "comment", "7", "--body", f"Hello `there`{RUN}"],
                     "app-token",
-                    id="comments with the App's token",
+                    id="comments with the run line and the App's token",
                 ),
                 pytest.param(
                     React(comment_id=555, content="eyes"),
@@ -176,9 +179,9 @@ class TestWriter:
                 ),
                 pytest.param(
                     CommentPullRequest(branch="afk/issue-7-100", body="Covered."),
-                    ["pr", "comment", "afk/issue-7-100", "--body", "Covered."],
+                    ["pr", "comment", "afk/issue-7-100", "--body", f"Covered.{RUN}"],
                     "app-token",
-                    id="comments on a branch's PR with the App's token",
+                    id="comments on a branch's PR with the run line",
                 ),
                 pytest.param(
                     CreateIssue(
@@ -201,9 +204,15 @@ class TestWriter:
                 ),
                 pytest.param(
                     CloseIssue(number=7, comment="Implemented in abc123"),
-                    ["issue", "close", "7", "--comment", "Implemented in abc123"],
+                    [
+                        "issue",
+                        "close",
+                        "7",
+                        "--comment",
+                        f"Implemented in abc123{RUN}",
+                    ],
                     "app-token",
-                    id="closes an issue with a comment with the App's token",
+                    id="closes an issue with a comment with the run line",
                 ),
                 pytest.param(
                     ReplyToReviewComment(number=9, comment_id=501, body="Done."),
@@ -213,10 +222,10 @@ class TestWriter:
                         "POST",
                         "repos/{owner}/{repo}/pulls/9/comments/501/replies",
                         "-f",
-                        "body=Done.",
+                        f"body=Done.{RUN}",
                     ],
                     "app-token",
-                    id="replies in a PR's review thread with the App's token",
+                    id="replies in a PR's review thread with the run line",
                 ),
                 pytest.param(
                     CreateReviewComment(
@@ -232,7 +241,7 @@ class TestWriter:
                         "POST",
                         "repos/{owner}/{repo}/pulls/9/comments",
                         "-f",
-                        "body=Note.",
+                        f"body=Note.{RUN}",
                         "-f",
                         "commit_id=abc123",
                         "-f",
@@ -243,7 +252,7 @@ class TestWriter:
                         "side=RIGHT",
                     ],
                     "app-token",
-                    id="comments on a line of a PR's diff with the App's token",
+                    id="comments on a line of a PR's diff with the run line",
                 ),
             ],
         )
@@ -381,8 +390,97 @@ class TestWriter:
                     "add": ["afk:in-progress"],
                     "remove": ["afk:queued"],
                 },
-                {"type": "Comment", "number": 7, "body": "Promoted."},
+                {"type": "Comment", "number": 7, "body": f"Promoted.{RUN}"},
             ]
+
+        @pytest.mark.parametrize(
+            ("effect", "recorded"),
+            [
+                pytest.param(
+                    Comment(number=7, body="Promoted."),
+                    {"type": "Comment", "number": 7, "body": f"Promoted.{RUN}"},
+                    id="a comment",
+                ),
+                pytest.param(
+                    CommentPullRequest(branch="afk/issue-7-100", body="Covered.\n"),
+                    {
+                        "type": "CommentPullRequest",
+                        "branch": "afk/issue-7-100",
+                        "body": f"Covered.{RUN}",
+                    },
+                    id="a PR comment",
+                ),
+                pytest.param(
+                    CloseIssue(number=7, comment="Implemented in abc123"),
+                    {
+                        "type": "CloseIssue",
+                        "number": 7,
+                        "comment": f"Implemented in abc123{RUN}",
+                    },
+                    id="the comment of an issue close",
+                ),
+                pytest.param(
+                    ReplyToReviewComment(number=9, comment_id=501, body="Done."),
+                    {
+                        "type": "ReplyToReviewComment",
+                        "number": 9,
+                        "comment_id": 501,
+                        "body": f"Done.{RUN}",
+                    },
+                    id="a review-thread reply",
+                ),
+                pytest.param(
+                    CreateReviewComment(
+                        number=9,
+                        commit="abc123",
+                        path="docs/a.md",
+                        line=4,
+                        body="Note.",
+                    ),
+                    {
+                        "type": "CreateReviewComment",
+                        "number": 9,
+                        "commit": "abc123",
+                        "path": "docs/a.md",
+                        "line": 4,
+                        "body": f"Note.{RUN}",
+                    },
+                    id="an inline review comment",
+                ),
+            ],
+        )
+        def test_a_dry_run_records_each_comment_with_the_run_line(
+            self, effect: Effect, recorded: dict[str, object], tmp_path: Path
+        ) -> None:
+            output = tmp_path / "output"
+            writer = Writer(GhSpy(), GitSpy(), {**ENV, "AFK_DRY_RUN": "true"}, output)
+
+            writer.write(effect)
+            writer.report()
+
+            assert json.loads(read_outputs(output)["effects"]) == [recorded]
+
+        def test_a_dry_run_records_pr_and_issue_bodies_as_they_are(
+            self, tmp_path: Path
+        ) -> None:
+            output = tmp_path / "output"
+            writer = Writer(GhSpy(), GitSpy(), {**ENV, "AFK_DRY_RUN": "true"}, output)
+
+            writer.write(
+                CreatePullRequest(
+                    branch="afk/issue-7-100", title="feat: x", body="Closes #7"
+                )
+            )
+            writer.write(
+                EditPullRequest(
+                    branch="afk/issue-7-100", title="feat: x", body="Closes #7"
+                )
+            )
+            writer.write(CreateIssue(title="Fix x", body="It breaks.", labels=("bug",)))
+            writer.report()
+
+            bodies = [e["body"] for e in json.loads(read_outputs(output)["effects"])]
+            assert bodies == ["Closes #7", "Closes #7", "It breaks."]
 
         def test_a_dry_run_with_no_writes_reports_no_effects(
             self, tmp_path: Path

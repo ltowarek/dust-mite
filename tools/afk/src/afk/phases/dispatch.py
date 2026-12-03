@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, assert_never
 
+from afk.comment import CommentBody
 from afk.effects import (
     Comment,
     DispatchWorkflow,
@@ -127,13 +128,17 @@ def refusal(labels: frozenset[str]) -> CommandRefusal | None:
     """Refuse a target that is in progress or queued, before any other read."""
     if Label.IN_PROGRESS in labels:
         return CommandRefusal(
-            "Refused: an AFK run is already queued or running here "
-            f"(`{Label.IN_PROGRESS}`)."
+            CommentBody(
+                summary="Refused: an AFK run is already queued or running here "
+                f"(`{Label.IN_PROGRESS}`)."
+            ).render()
         )
     if Label.QUEUED in labels:
         return CommandRefusal(
-            f"Refused: this ticket is waiting (`{Label.QUEUED}`) and starts when it "
-            "is unblocked."
+            CommentBody(
+                summary=f"Refused: this ticket is waiting (`{Label.QUEUED}`) and "
+                "starts when it is unblocked."
+            ).render()
         )
     return None
 
@@ -166,9 +171,11 @@ def _queue(target: CommandTarget, queue: Queue) -> list[Effect]:
         EditLabels(number=target.number, add=(Label.QUEUED,), remove=(Label.BLOCKED,)),
         Comment(
             number=target.number,
-            body=f"Queued (`{Label.QUEUED}`) until its blocking tickets close: "
-            f"{blockers}. The AFK run starts when the last one closes. "
-            f"<!-- afk-command: {target.comment_id} -->",
+            body=CommentBody(
+                summary=f"Queued (`{Label.QUEUED}`) until its blocking tickets "
+                f"close: {blockers}. The AFK run starts when the last one closes.",
+                marker=f"<!-- afk-command: {target.comment_id} -->",
+            ).render(),
         ),
     ]
 
@@ -252,11 +259,16 @@ def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
         case None:
             pass
         case Verb.UNKNOWN:
-            unknown = (
-                "Unknown AFK command. The first line of the comment must be "
-                "`/afk implement` or `/afk update-branch`."
+            effects = plan(
+                target,
+                CommandRefusal(
+                    CommentBody(
+                        summary="Unknown AFK command.",
+                        next_step="Comment again with `/afk implement` or "
+                        "`/afk update-branch` as the first line.",
+                    ).render()
+                ),
             )
-            effects = plan(target, CommandRefusal(unknown))
         case verb:
             target_issue = _read_issue(gh, env)
             kind = target_issue.kind

@@ -173,7 +173,7 @@ class TestPlan:
                     Comment(
                         number=7,
                         body="Queued (`afk:queued`) until its blocking tickets close: "
-                        "#4, #9. The AFK run starts when the last one closes. "
+                        "#4, #9. The AFK run starts when the last one closes.\n\n"
                         "<!-- afk-command: 555 -->",
                     ),
                 ],
@@ -294,6 +294,8 @@ ENV = {
     "AFK_COMMENT_ID": "555",
     "AFK_BODY": "/afk implement",
     "GH_REPO": "owner/repo",
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_RUN_ID": "99",
     "AFK_BOT_ID": "900",
 }
 ISSUE_READ = ("api", "repos/owner/repo/issues/7")
@@ -304,6 +306,31 @@ EYES_READ = (
 
 
 class TestRun:
+    def test_refuses_an_unknown_command_with_the_commands_to_use(
+        self, tmp_path: Path
+    ) -> None:
+        gh = GhSpy({})
+        env = {**ENV, "AFK_BODY": "/afk frobnicate", "AFK_DRY_RUN": "true"}
+        output = tmp_path / "output"
+        writer = Writer(gh, GitSpy(), env, output)
+
+        dispatch.run(gh, env, writer)
+        writer.report()
+
+        assert (gh.calls, json.loads(read_outputs(output)["effects"])) == (
+            [],
+            [
+                {
+                    "type": "Comment",
+                    "number": 7,
+                    "body": "Unknown AFK command.\n\nComment again with "
+                    "`/afk implement` or `/afk update-branch` as the first line."
+                    "\n\n**Run:** https://github.com/owner/repo/actions/runs/99",
+                },
+                {"type": "React", "comment_id": 555, "content": "confused"},
+            ],
+        )
+
     def test_reads_only_the_labels_of_a_refused_target(self, tmp_path: Path) -> None:
         gh = GhSpy({ISSUE_READ: json.dumps({"labels": [{"name": "afk:in-progress"}]})})
         env = {**ENV, "AFK_DRY_RUN": "true"}

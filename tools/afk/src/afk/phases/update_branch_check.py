@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import assert_never
 
 from afk import pr_check
+from afk.comment import CommentBody
 from afk.effects import EditLabels
 from afk.github import Token, run_gh
 from afk.labels import Label
@@ -24,8 +25,10 @@ def check(decision: Issue | Target | Refusal) -> Target | Refusal:
     match decision:
         case Issue():
             return Refusal(
-                "Refused to run: this is not a PR, and `/afk update-branch` "
-                "works only on a PR."
+                CommentBody(
+                    summary="Refused to run: this is not a PR, and "
+                    "`/afk update-branch` works only on a PR."
+                ).render()
             )
         case Target() | Refusal():
             return decision

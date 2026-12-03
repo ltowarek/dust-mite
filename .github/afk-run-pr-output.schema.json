@@ -7,7 +7,7 @@
         "type": "object",
         "properties": {
           "comment_id": { "type": "integer" },
-          "body": { "type": "string" }
+          "body": { "type": "string", "pattern": "\\S" }
         },
         "required": ["comment_id", "body"]
       }
@@ -19,14 +19,14 @@
         "properties": {
           "path": { "type": "string" },
           "line": { "type": "integer", "minimum": 1 },
-          "body": { "type": "string" }
+          "body": { "type": "string", "pattern": "\\S" }
         },
         "required": ["path", "line", "body"]
       }
     },
     "top_level_comments": {
       "type": "array",
-      "items": { "type": "string" }
+      "items": { "type": "string", "pattern": "\\S" }
     },
     "needs_dut_run": { "type": "boolean" },
     "car_variant": { "enum": ["copper"] },

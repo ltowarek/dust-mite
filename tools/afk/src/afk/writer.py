@@ -3,10 +3,11 @@
 import json
 import secrets
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import TextIO, assert_never
 
+from afk.comment import end_with_run_line
 from afk.effects import (
     CloseIssue,
     Comment,
@@ -33,6 +34,7 @@ from afk.github import (
     pull_request_args,
     review_args,
     run_gh,
+    run_url,
 )
 from afk.runner import Runner
 
@@ -89,6 +91,34 @@ def command_for(effect: Effect) -> Command:
     return command
 
 
+def _with_run_line(effect: Effect, url: str) -> Effect:
+    match effect:
+        case (
+            Comment(body=text)
+            | CommentPullRequest(body=text)
+            | ReplyToReviewComment(body=text)
+            | CreateReviewComment(body=text)
+        ):
+            return replace(effect, body=end_with_run_line(text, url))
+        case CloseIssue(comment=text):
+            return replace(effect, comment=end_with_run_line(text, url))
+        case (
+            DispatchWorkflow()
+            | PushBranch()
+            | EditLabels()
+            | React()
+            | Unreact()
+            | CreateIssue()
+            | CreatePullRequest()
+            | EditPullRequest()
+            | EditPullRequestLabels()
+            | MarkPullRequestReady()
+        ):
+            return effect
+        case _:
+            assert_never(effect)
+
+
 def write_outputs(output: TextIO, outputs: Mapping[str, str]) -> None:
     """Write step outputs in the multiline form, so no value can add an output."""
     delimiter = f"afk_{secrets.token_hex(16)}"
@@ -108,12 +138,14 @@ class Writer:
         self._gh = gh
         self._git = git
         self._env = env
+        self._run_url = run_url(env)
         self._output = output
         self._dry_run = env.get("AFK_DRY_RUN") == "true"
         self._planned: list[Effect] = []
 
     def write(self, effect: Effect) -> None:
-        """Carry out `effect`, or only record it in a dry run."""
+        """Carry out `effect`, or only record it in a dry run, with its run line."""
+        effect = _with_run_line(effect, self._run_url)
         self._planned.append(effect)
         if self._dry_run:
             return

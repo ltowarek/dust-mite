@@ -48,7 +48,8 @@ class TestCheck:
             pytest.param(
                 make_view(autoMergeRequest=AUTO_MERGE, isCrossRepository=True),
                 "Refused to run: this PR has auto-merge on, so an AFK push would "
-                "merge without review. Turn auto-merge off and send the command again.",
+                "merge without review.\n\n"
+                "Turn auto-merge off and send the command again.",
                 id="refuses a PR that has auto-merge on, before the fork check",
             ),
             pytest.param(

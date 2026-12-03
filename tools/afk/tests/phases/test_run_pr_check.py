@@ -181,6 +181,8 @@ ENV = {
     "AFK_APP_TOKEN": "app-token",
     "AFK_WORKFLOW_TOKEN": "workflow-token",
     "GH_REPO": "owner/repo",
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_RUN_ID": "99",
 }
 GH_READS = {
     (
@@ -267,8 +269,8 @@ class TestRun:
 
         assert read_outputs(output) == {
             "refusal": "Refused to run: this PR has auto-merge on, so an AFK push "
-            "would merge without review. Turn auto-merge off and send the command "
-            "again.",
+            "would merge without review.\n\n"
+            "Turn auto-merge off and send the command again.",
             "effects": '[{"type": "EditLabels", "number": 9, '
             '"add": ["afk:in-progress"], "remove": []}]',
         }

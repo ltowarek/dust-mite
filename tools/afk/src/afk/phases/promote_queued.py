@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from afk.comment import CommentBody
 from afk.effects import Comment, DispatchWorkflow, EditLabels, Effect
 from afk.github import Token, run_gh
 from afk.labels import Label
@@ -88,9 +89,9 @@ def select(
 def command_id(pages: list[list[dict[str, Any]]], bot_id: int) -> str | None:
     """Return the AFK command id from the App's latest queued comment."""
     found = None
-    for comment in (comment for page in pages for comment in page):
-        match = _COMMAND_MARKER.search(comment["body"])
-        if comment["user"]["id"] == bot_id and match is not None:
+    for posted in (posted for page in pages for posted in page):
+        match = _COMMAND_MARKER.search(posted["body"])
+        if posted["user"]["id"] == bot_id and match is not None:
             found = match.group(1) or None
     return found
 
@@ -101,9 +102,11 @@ def _refuse(refusal: ChildTicketRefusal) -> list[Effect]:
         EditLabels(number=refusal.number, add=(Label.BLOCKED,), remove=(Label.QUEUED,)),
         Comment(
             number=refusal.number,
-            body=f"Refused to promote: this ticket is a child ticket of #{parent}. "
-            "Child tickets run only through their spec; comment `/afk implement` "
-            f"on #{parent} instead.",
+            body=CommentBody(
+                summary="Refused to promote: this ticket is a child ticket of "
+                f"#{parent}, and child tickets run only through their spec.",
+                next_step=f"Comment `/afk implement` on #{parent} instead.",
+            ).render(),
         ),
     ]
 
@@ -122,8 +125,10 @@ def _promote(
         ),
         Comment(
             number=promotion.number,
-            body=f"Unblocked by #{blocking_ticket} closing; promoted from "
-            f"`{Label.QUEUED}` to `{Label.IN_PROGRESS}`.",
+            body=CommentBody(
+                summary=f"Unblocked by #{blocking_ticket} closing; promoted from "
+                f"`{Label.QUEUED}` to `{Label.IN_PROGRESS}`."
+            ).render(),
         ),
     ]
 

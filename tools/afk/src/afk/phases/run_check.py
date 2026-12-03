@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
+from afk.comment import CommentBody
 from afk.effects import EditLabels
 from afk.github import Token, read_graphql, run_gh
 from afk.labels import Label
@@ -136,8 +137,10 @@ def _check_spec(state: State) -> CheckResult:
     if not open_children:
         return CheckResult(
             url=url,
-            refusal="Refused to run: every child ticket of this spec is closed, so "
-            "there is nothing to implement.",
+            refusal=CommentBody(
+                summary="Refused to run: every child ticket of this spec is closed, "
+                "so there is nothing to implement."
+            ).render(),
         )
     frontier = _frontier(open_children)
     if not frontier:
@@ -145,9 +148,12 @@ def _check_spec(state: State) -> CheckResult:
             return CheckResult(url=url, queue=True)
         return CheckResult(
             url=url,
-            refusal="Refused to run: the open child tickets of this spec block "
-            "only each other, so none can start. Remove a blocking link from the "
-            "loop, then comment `/afk implement` again.",
+            refusal=CommentBody(
+                summary="Refused to run: the open child tickets of this spec block "
+                "only each other, so none can start.",
+                next_step="Remove a blocking link from the loop, then comment "
+                "`/afk implement` again.",
+            ).render(),
             block=True,
         )
     return CheckResult(
@@ -165,9 +171,11 @@ def _check_ticket(run_id: str, state: State) -> CheckResult:
     if ticket.parent is None and ticket.open_blocking_tickets:
         return CheckResult(
             url=ticket.url,
-            refusal="Refused to run: this ticket has an open blocking ticket. "
-            "Comment `/afk implement` to queue it until its last blocking ticket "
-            "closes.",
+            refusal=CommentBody(
+                summary="Refused to run: this ticket has an open blocking ticket.",
+                next_step="Comment `/afk implement` to queue it until its last "
+                "blocking ticket closes.",
+            ).render(),
         )
     if state.child_tickets:
         return _check_spec(state)
@@ -178,9 +186,11 @@ def _check_ticket(run_id: str, state: State) -> CheckResult:
         return result
     return replace(
         result,
-        refusal=f"Refused to run: this ticket is a child ticket of #{ticket.parent}. "
-        f"Child tickets run only through their spec; comment `/afk implement` on "
-        f"#{ticket.parent} instead.",
+        refusal=CommentBody(
+            summary=f"Refused to run: this ticket is a child ticket of "
+            f"#{ticket.parent}, and child tickets run only through their spec.",
+            next_step=f"Comment `/afk implement` on #{ticket.parent} instead.",
+        ).render(),
         block=True,
     )
 
@@ -193,8 +203,11 @@ def check(run_id: str, state: State) -> CheckResult:
         return result
     return replace(
         result,
-        refusal=f"Refused to run: PR {state.closing_pull_requests[0]} already targets "
-        "this ticket. Close it first, then comment `/afk implement` again.",
+        refusal=CommentBody(
+            summary=f"Refused to run: PR {state.closing_pull_requests[0]} already "
+            "targets this ticket.",
+            next_step="Close it first, then comment `/afk implement` again.",
+        ).render(),
     )
 
 
