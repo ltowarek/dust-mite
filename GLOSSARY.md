@@ -156,6 +156,10 @@ _Avoid_: Chain, spec chain, spec run
 An AFK agent session, started at the maintainer's desk with the car connected, that works through every ticket waiting on the car, for its fix or for a DUT run of its PR, while the maintainer stays by it.
 _Avoid_: Car session, hardware session, bench session
 
+**Agent sandbox**:
+The isolated environment a car agent session's agent runs in, which holds none of the maintainer's credentials.
+_Avoid_: Agent user, jail, container, sandbox mode
+
 **Interactive agent session**:
 An agent session in which the maintainer and the agent take turns: the agent asks and the maintainer answers.
 _Avoid_: HITL session
