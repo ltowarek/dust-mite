@@ -7,7 +7,7 @@ This file holds every code rule in the repository, grouped by concern. A rule th
 - Write the **idiomatic** form: the one the library's own docs and examples use, or the standard library's. Prefer the plain, vendor-maintained setup to tricks or copies that the repository maintains. When the surrounding code is built around another pattern, redesign it to the idiomatic one, however much that touches.
 - Define a module-level constant only for a value that more than one place uses. Write a value that only one place uses where it is used. Two kinds of value stay at module level even when only one place uses them: a multi-line query string, such as a GraphQL document, and a compiled regular expression.
 - Outside tests, use `isinstance` only on a value whose type the code does not own, such as parsed input, a third-party object or a caught exception. For the repository's own types, give the type a field or method that answers the question, or, over a closed union, use an exhaustive `match` that ends in `assert_never`, which mypy checks.
-- All environment variables used anywhere in the project must be declared in [scripts/dump_env.sh](scripts/dump_env.sh) with a sensible default. A container sees a variable only when its compose service lists it under `environment:`.
+- Declare every environment variable in [scripts/dump_env.sh](scripts/dump_env.sh) with a default, and list it under `environment:` in each compose service whose container reads it, because a container sees only the variables its service lists.
 
 ## Comments
 
@@ -24,7 +24,7 @@ This file holds every code rule in the repository, grouped by concern. A rule th
 - Prefer one parametrized test for tests that share their steps and differ only in their data, and give each case an id that reads like a test name. In pytest, use `@pytest.mark.parametrize` with a `pytest.param(…, id="…")` per case, such as `id="skips a closed ticket"`. In Vitest, use `test.each` with a name that interpolates the case, such as `test.each(cases)("D-pad $direction sends its command", …)`. ESP-IDF Unity has no parametrized form, so each case on the car is its own `TEST_CASE`. A test that sets up or checks something different keeps its own test.
 - Take a test's expected values from outside the code under test: a literal, or a named constant from a library or a standard. Never import an expected value from the code under test.
 - In pytest, prefer one `Test<Unit>` class per function or class under test, for example `TestSelect` for `select()`. Use nested classes wherever they help, for example one per method of a class under test, such as `TestWriter.TestOutputs` for `Writer.outputs()`, or one per Streamer endpoint in an integration test. A test with no single unit under test, such as one that spans several endpoints, may stay at module level. Shared constants, builders, and doubles stay at module level. Name a builder, a function that returns test data, `make_<what it returns>`, for example `make_ticket()`.
-- A test of a function that plans effects compares the whole list it returns with `==`. It never checks only that one effect is present or absent, for example with `not any(isinstance(effect, React) for effect in effects)`, because such a check passes when the plan holds an unexpected write.
+- A test asserts on the whole result, never only that one element is present or absent, so that an unexpected extra element fails it. For example, a test of a function that plans AFK effects compares the whole list it returns with `==`, not with `not any(isinstance(effect, React) for effect in effects)`.
 
 ## Test doubles
 
@@ -58,6 +58,7 @@ Rules:
 
 - A script under `scripts/` is a bare command sequence with a name that says what it does, such as `run_dut_tests.sh`. Keep workflow steps thin in the same way: they run tools in sequence. Once a script or step decides something, by branching or looping on data it reads, or passes about 100 lines, move its logic into tested Python in the area that owns it, or in `tools/<name>/` for repository tooling, and keep a thin entry point in `scripts/`. Scripts in `scripts/wizards/`, which the `/wizard` skill generates, are exempt. [ADR 0008](docs/adr/0008-complex-automation-logic-in-tested-python.md) explains why.
 - Pin each development tool's version, in exactly one place. apt packages are the one exception and stay unpinned ([ADR 0006](docs/adr/0006-leave-apt-package-versions-unpinned.md)).
+- A workflow or action passes untrusted values to a `run:` command only through environment variables, never by expanding them inline in `run:`, where the shell would run them as code.
 
 ## Tracing
 
@@ -71,17 +72,17 @@ Rules:
 
 - Control off-by-default behavior with a Kconfig option (`default n`) in the relevant component's `Kconfig.projbuild`, with help text explaining what the flag does and why it defaults off.
 - Build and test every feature flag in CI, regardless of its default. Set each off-by-default flag in a `car/sdkconfig.defaults.<overlay>` that CI builds on top of `sdkconfig.defaults`, so every flag-guarded code path compiles even though the default config never builds it.
-- ESP-IDF's `malloc` aligns allocations to only 4 bytes ([espressif/esp-idf#18685](https://github.com/espressif/esp-idf/issues/18685)), so a `cJSON` node, which holds a `double` and needs 8-byte alignment, is often misaligned. Pass `cJSON` objects by pointer, as cJSON's own API does, never by reference: binding a reference to a misaligned object is undefined behaviour, and UBSan aborts on it.
-- When a test app supports both QEMU and hardware, prefer excluding hardware-only test files at the CMake level over scattering `#ifdef` guards inside test cases. This keeps each test file clean (no environment-awareness) and makes the QEMU vs hardware split explicit in one place. `app_main` may still need a single `#ifndef CONFIG_FOO_TEST_QEMU_MODE` guard to skip hardware peripheral initialisation that would abort on QEMU.
+- Pass `cJSON` objects by pointer, never by reference, because ESP-IDF's `malloc` misaligns them ([espressif/esp-idf#18685](https://github.com/espressif/esp-idf/issues/18685)).
+- Exclude a test app's hardware-only test files at the CMake level, through a Kconfig boolean set in `sdkconfig.defaults.qemu`, not with `#ifdef` guards inside test cases, so that no test file depends on its environment. `app_main` may keep one guard to skip hardware initialisation that would abort on QEMU. [Excluding test files in QEMU mode](CONTRIBUTING.md#excluding-test-files-in-qemu-mode) shows the CMake form.
 
 ## AFK tooling
 
-- Only an entry workflow reads the triggering event; an action takes plain inputs, and passes untrusted values to the package only through environment variables.
-- A phase that more than one run workflow has, such as check, receive or finish, has one action and one `python -m afk` subcommand per workflow, for example `afk-run-finish` and `run-finish`, each of which takes only its own workflow's inputs; they share the phase's core module, such as `finish`, which takes no input that only one of them sets.
-- Each subcommand runs one module in `afk.phases`, named after its subcommand, such as `afk.phases.run_finish`; the modules that the phases share sit directly in `afk` and never import from `afk.phases`. The tests mirror this layout under [tools/afk/tests/](tools/afk/tests/).
-- Each mint sets every permission that it requests to `read` or `write`, never to an empty value, because a token that requests no permission gets every permission of the App's installation.
-- A test of a phase's `run` uses the `GhSpy` and `GitSpy` doubles from [tools/afk/tests/test_doubles.py](tools/afk/tests/test_doubles.py) and runs the phase as a dry run. It checks the reads, and the token of each read, in the spies' calls, and the writes in the `effects` output.
+- Only an entry workflow reads the triggering event; an action takes plain inputs.
+- A phase that more than one run workflow has, such as check, receive or finish, has one action, one `python -m afk` subcommand and one `afk.phases` module per workflow, each named after the subcommand, such as `afk-run-finish`, `run-finish` and `afk.phases.run_finish`. Each takes only its own workflow's inputs, and the phase's shared core module, such as `finish`, takes no input that only one of them sets.
+- Modules that the phases share sit directly in `afk` and never import from `afk.phases`. The tests mirror this layout under [tools/afk/tests/](tools/afk/tests/).
+- Each token mint sets every permission it requests to `read` or `write`, never to an empty value, because a token that requests no permission gets every permission of the App's installation.
+- Test a phase's `run` as a dry run with the `GhSpy` and `GitSpy` doubles from [tools/afk/tests/test_doubles.py](tools/afk/tests/test_doubles.py): check the reads, and the token of each read, in the spies' calls, and the writes in the `effects` output.
 - Only [tools/afk/tests/test_writer.py](tools/afk/tests/test_writer.py) checks the `gh` or `git` command that each effect becomes.
-- The hand-over and receive phases make no writes; their tests run real `git` in temporary repositories from [tools/afk/tests/git_repository.py](tools/afk/tests/git_repository.py), because what they guard is how `git` treats a bundle and its base.
+- Tests of the hand-over and receive phases, which make no writes, run real `git` in temporary repositories from [tools/afk/tests/git_repository.py](tools/afk/tests/git_repository.py), because they guard how `git` treats a bundle and its base.
 - Three kinds of test run without a dry run and check the spies' calls instead: a failed write, because a dry run makes no write that can fail; the order of a write and a read, such as a check phase that labels its target `afk:in-progress` before its reads; and a phase that must make no call at all.
-- Each behaviour is one matrix case, named after the behaviour, that runs the action against a real closed ticket and checks the action's outputs, such as its `effects`, with one `jq -e` assertion; a case for a refusal, which fails the action, checks the step's outcome instead. A failing case names the behaviour that broke, and its log shows the outputs.
+- Each behaviour that an AFK action test checks is one matrix case, named after the behaviour, that checks the action's outputs, such as its `effects`, with one `jq -e` assertion, so that a failing case names the broken behaviour. A refusal case, which fails the action, checks the step's outcome instead.
