@@ -20,7 +20,7 @@ jobs:
       issues: read
 
     steps:
-      - name: Mint the App's write token for labels and comments
+      - name: Mint the App's write token for the reaction read, reactions, labels and comments
         id: write-token
         uses: actions/create-github-app-token@v3.4.0
         with:

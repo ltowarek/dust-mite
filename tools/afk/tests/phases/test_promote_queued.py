@@ -1,11 +1,21 @@
 """Guards which tickets and specs a closed blocking ticket promotes or refuses."""
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from afk.effects import Comment, DispatchWorkflow, EditLabels
+from afk.effects import (
+    Comment,
+    DispatchWorkflow,
+    EditLabels,
+    React,
+    Reaction,
+    Unreact,
+)
+from afk.phases import promote_queued
 from afk.phases.promote_queued import (
     ChildTicketRefusal,
     Promotion,
@@ -13,6 +23,8 @@ from afk.phases.promote_queued import (
     plan,
     select,
 )
+from afk.writer import Writer
+from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 REPOSITORY = "owner/repo"
 
@@ -143,7 +155,9 @@ class TestPlan:
     def test_plans_a_refusal_as_blocked_with_a_comment_that_names_the_spec(
         self,
     ) -> None:
-        effects = plan([ChildTicketRefusal(number=7, parent=3)], {}, blocking_ticket=12)
+        effects = plan(
+            [ChildTicketRefusal(number=7, parent=3)], {}, {}, blocking_ticket=12
+        )
 
         assert effects == [
             EditLabels(number=7, add=("afk:blocked",), remove=("afk:queued",)),
@@ -155,8 +169,35 @@ class TestPlan:
             ),
         ]
 
+    def test_plans_a_refusal_as_confused_replacing_the_apps_eyes_on_the_command(
+        self,
+    ) -> None:
+        effects = plan(
+            [ChildTicketRefusal(number=7, parent=3)],
+            {7: "555"},
+            {7: 44},
+            blocking_ticket=12,
+        )
+
+        assert effects[2:] == [
+            React(comment_id=555, content=Reaction.CONFUSED),
+            Unreact(comment_id=555, reaction_id=44),
+        ]
+
+    def test_plans_no_reaction_when_the_app_has_no_eyes_on_the_command(
+        self,
+    ) -> None:
+        effects = plan(
+            [ChildTicketRefusal(number=7, parent=3)],
+            {7: "555"},
+            {7: None},
+            blocking_ticket=12,
+        )
+
+        assert effects[2:] == []
+
     def test_plans_a_promotion_as_a_dispatch_before_its_label_and_comment(self) -> None:
-        effects = plan([Promotion(number=7)], {7: "555"}, blocking_ticket=12)
+        effects = plan([Promotion(number=7)], {7: "555"}, {}, blocking_ticket=12)
 
         assert effects == [
             DispatchWorkflow(
@@ -173,7 +214,7 @@ class TestPlan:
     def test_plans_a_dispatch_without_a_command_when_none_queued_the_ticket(
         self,
     ) -> None:
-        effects = plan([Promotion(number=7)], {7: None}, blocking_ticket=12)
+        effects = plan([Promotion(number=7)], {7: None}, {}, blocking_ticket=12)
 
         assert effects == [
             DispatchWorkflow(workflow="afk-run.yml", inputs={"number": "7"}),
@@ -186,7 +227,7 @@ class TestPlan:
         ]
 
     def test_plans_nothing_for_an_empty_selection(self) -> None:
-        assert plan([], {}, blocking_ticket=12) == []
+        assert plan([], {}, {}, blocking_ticket=12) == []
 
 
 BOT_ID = 900
@@ -281,3 +322,96 @@ class TestCommandId:
         self, pages: list[list[dict[str, Any]]], expected: str | None
     ) -> None:
         assert command_id(pages, BOT_ID) == expected
+
+
+GRAPHQL_READ = ("api", "graphql")
+COMMENTS_READ = (
+    "api",
+    "--paginate",
+    "--slurp",
+    "repos/owner/repo/issues/7/comments?per_page=100",
+)
+EYES_READ = (
+    "api",
+    "repos/owner/repo/issues/comments/555/reactions?content=eyes&per_page=100",
+)
+ENV = {
+    "AFK_APP_TOKEN": "app-token",
+    "AFK_WORKFLOW_TOKEN": "workflow-token",
+    "AFK_BLOCKING_TICKET": "12",
+    "AFK_BOT_ID": str(BOT_ID),
+    "AFK_DRY_RUN": "true",
+    "GH_REPO": REPOSITORY,
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_RUN_ID": "99",
+}
+
+
+class TestRun:
+    def test_refuses_a_child_ticket_with_confused_replacing_the_apps_eyes(
+        self, tmp_path: Path
+    ) -> None:
+        gh = GhSpy(
+            {
+                GRAPHQL_READ: json.dumps(
+                    make_response(Blocked(7, labels=("afk:queued",), parent=3))
+                ),
+                COMMENTS_READ: json.dumps(
+                    [[make_comment(BOT_ID, "Queued.\n<!-- afk-command: 555 -->")]]
+                ),
+                EYES_READ: json.dumps([{"id": 44, "user": {"id": BOT_ID}}]),
+            }
+        )
+        output = tmp_path / "output"
+        writer = Writer(gh, GitSpy(), ENV, output)
+
+        promote_queued.run(gh, ENV, writer)
+        writer.report()
+
+        reads = [(call.args[: len(COMMENTS_READ)], call.token) for call in gh.calls]
+        effects = json.loads(read_outputs(output)["effects"])
+        assert (reads[1:], effects[2:]) == (
+            [
+                (list(COMMENTS_READ), "workflow-token"),
+                (list(EYES_READ), "app-token"),
+            ],
+            [
+                {"type": "React", "comment_id": 555, "content": "confused"},
+                {"type": "Unreact", "comment_id": 555, "reaction_id": 44},
+            ],
+        )
+
+    def test_promotes_the_other_tickets_when_the_eyes_read_fails(
+        self, tmp_path: Path
+    ) -> None:
+        tickets = (
+            Blocked(7, labels=("afk:queued",), parent=3),
+            Blocked(9, labels=("afk:queued",)),
+        )
+        gh = GhSpy(
+            {
+                GRAPHQL_READ: json.dumps(make_response(*tickets)),
+                COMMENTS_READ: json.dumps(
+                    [[make_comment(BOT_ID, "Queued.\n<!-- afk-command: 555 -->")]]
+                ),
+                (
+                    *COMMENTS_READ[:3],
+                    "repos/owner/repo/issues/9/comments?per_page=100",
+                ): ("[[]]"),
+            },
+            failing=EYES_READ,
+        )
+        output = tmp_path / "output"
+        writer = Writer(gh, GitSpy(), ENV, output)
+
+        promote_queued.run(gh, ENV, writer)
+        writer.report()
+
+        effects = json.loads(read_outputs(output)["effects"])
+        assert [(e["type"], e.get("number")) for e in effects] == [
+            ("EditLabels", 7),
+            ("Comment", 7),
+            ("DispatchWorkflow", None),
+            ("EditLabels", 9),
+            ("Comment", 9),
+        ]
