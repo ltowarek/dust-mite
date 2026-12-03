@@ -8,12 +8,10 @@ permissions: {}
 
 jobs:
   dispatch:
-    # Only the owner, by account id, since a login can change hands.
     if: github.event.comment.user.id == github.repository_owner_id && startsWith(github.event.comment.body, '/afk')
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    # One command at a time, so two commands can't both pass the afk:in-progress check.
     concurrency:
       group: afk-dispatch
       queue: max
@@ -24,7 +22,7 @@ jobs:
     steps:
       - name: Mint the App's write token for reads, reactions, labels and replies
         id: write-token
-        uses: actions/create-github-app-token@v3.3.0
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}

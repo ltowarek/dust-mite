@@ -130,6 +130,12 @@ _Avoid_: DUT test
 Checking a change on the DUT: running every DUT-gated test and any check its PR asks for.
 _Avoid_: Car check, car test, hardware test, HIL test
 
+### CI
+
+**CI area**:
+A part of the repository that CI builds, checks and tests on its own, and runs on a pull request only when the pull request changes a file it depends on.
+_Avoid_: Component, job, workflow
+
 ### Agent workflow
 
 **AFK agent session**:
@@ -146,7 +152,11 @@ _Avoid_: Trigger, trigger label, mention
 
 **AFK run**:
 One run of the AFK loop: an AFK agent session on one ticket or one PR, from its start until it ends, with or without a push.
-_Avoid_: Job, workflow run, agent run, PR run
+_Avoid_: Job, agent run, PR run
+
+**AFK App**:
+The GitHub identity every AFK run acts as; it is never allowed to merge a PR.
+_Avoid_: Bot, AFK bot, agent account
 
 **AFK spec implementation**:
 The AFK runs that implement one spec, each on the first child ticket of its frontier and each building on the commits of the runs before it.

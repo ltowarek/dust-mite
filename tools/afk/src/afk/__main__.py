@@ -8,17 +8,23 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
-from afk import (
+from afk.phases import (
     dispatch,
-    finish,
+    hand_over,
     promote_queued,
-    publish,
     run_check,
+    run_finish,
     run_pr_check,
+    run_pr_finish,
     run_pr_publish,
+    run_pr_receive,
+    run_publish,
+    run_receive,
     update_branch_check,
+    update_branch_finish,
     update_branch_merge,
     update_branch_publish,
+    update_branch_receive,
 )
 from afk.runner import Runner, runner
 from afk.writer import Writer
@@ -31,15 +37,21 @@ def _phases(gh: Runner, git: Runner) -> dict[str, Phase]:
     return {
         "dispatch": functools.partial(dispatch.run, gh),
         "dispatch-release": functools.partial(dispatch.run_release, gh),
-        "finish": functools.partial(finish.run, gh),
+        "hand-over": functools.partial(hand_over.run, git),
         "promote-queued": functools.partial(promote_queued.run, gh),
-        "publish": functools.partial(publish.run, gh, git),
         "run-check": functools.partial(run_check.run, gh),
+        "run-finish": functools.partial(run_finish.run, gh),
         "run-pr-check": functools.partial(run_pr_check.run, gh),
+        "run-pr-finish": functools.partial(run_pr_finish.run, gh),
         "run-pr-publish": functools.partial(run_pr_publish.run, git),
+        "run-pr-receive": functools.partial(run_pr_receive.run, git),
+        "run-publish": functools.partial(run_publish.run, gh, git),
+        "run-receive": functools.partial(run_receive.run, git),
         "update-branch-check": functools.partial(update_branch_check.run, gh),
+        "update-branch-finish": functools.partial(update_branch_finish.run, gh),
         "update-branch-merge": functools.partial(update_branch_merge.run, git),
-        "update-branch-publish": functools.partial(update_branch_publish.run, git),
+        "update-branch-publish": update_branch_publish.run,
+        "update-branch-receive": functools.partial(update_branch_receive.run, git),
     }
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from afk.__main__ import main
-from tests.test_doubles import GhSpy, GitSpy
+from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 
 class TestMain:
@@ -23,6 +23,8 @@ class TestMain:
             "AFK_DRY_RUN": "true",
             "GH_REPO": "owner/repo",
             "GITHUB_OUTPUT": str(output),
+            "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_RUN_ID": "99",
         }
 
         main(
@@ -42,15 +44,40 @@ class TestMain:
         delimiter = lines[1].removeprefix("effects<<")
         assert lines == ["earlier=1", f"effects<<{delimiter}", "[]", delimiter]
 
-    def test_runs_the_publish_phase(self, tmp_path: Path) -> None:
+    def test_runs_the_hand_over_phase(self, tmp_path: Path) -> None:
         output = tmp_path / "output"
-        env = {"AFK_AGENT_OUTCOME": "skipped", "GITHUB_OUTPUT": str(output)}
+        env = {
+            "AFK_AGENT_OUTCOME": "failure",
+            "GH_REPO": "owner/repo",
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_RUN_ID": "99",
+        }
 
-        main(["publish"], GhSpy(), GitSpy(), env)
+        main(["hand-over"], GhSpy(), GitSpy(), env)
 
         lines = output.read_text().splitlines()
         delimiter = lines[0].removeprefix("agent-error<<")
         assert lines == [f"agent-error<<{delimiter}", "", delimiter]
+
+    def test_runs_afk_run_s_publish_phase_as_run_publish(self, tmp_path: Path) -> None:
+        output = tmp_path / "output"
+        env = {
+            "AFK_AGENT_OUTPUT": json.dumps({"outcome": "spec_gap", "spec_gaps": "?"}),
+            "AFK_BRANCH": "afk/issue-7-100",
+            "AFK_DRY_RUN": "true",
+            "AFK_LAST_RUN": "true",
+            "AFK_TICKET": "7",
+            "AFK_WORKED_TICKET": "7",
+            "GH_REPO": "owner/repo",
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_RUN_ID": "100",
+            "GITHUB_SERVER_URL": "https://github.com",
+        }
+
+        main(["run-publish"], GhSpy(), GitSpy(), env)
+
+        assert read_outputs(output)["outcome"] == "spec_gap"
 
     def test_rejects_an_unknown_phase(self, tmp_path: Path) -> None:
         with pytest.raises(SystemExit):
