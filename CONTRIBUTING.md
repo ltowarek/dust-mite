@@ -1158,7 +1158,7 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
 - [production-image.yml](.github/workflows/production-image.yml)
   - Reusable workflow that builds one production image, called once per image in a job named after the area that owns the image's directory
   - Takes the build context and the image name as input, and publishes the image to GHCR when its `push` input is set, and otherwise only validates the build
-  - Passes its `fetch-depth` and `submodules` inputs to `actions/checkout` and its `build-contexts` input to `docker/build-push-action`, under the same names; the defaults check out the latest commit without submodules and add no build context
+  - Passes its `fetch-depth` and `submodules` inputs to `actions/checkout` and its `build-contexts` input to `docker/build-push-action`, under the same names; the defaults check out only the commit under build, without submodules, and add no build context
   - The car's build sets `submodules: recursive`. The controller's build sets `fetch-depth: 0` and `build-contexts: root=.`, because setuptools-scm reads the full history from the `.git` directory that [controller/Dockerfile](controller/Dockerfile) bind-mounts from the `root` context
   - Published images: `ghcr.io/ltowarek/dust-mite-car`, `ghcr.io/ltowarek/dust-mite-controller`, `ghcr.io/ltowarek/dust-mite-web`
 - [devcontainer-image.yml](.github/workflows/devcontainer-image.yml)
