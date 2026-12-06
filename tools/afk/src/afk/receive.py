@@ -20,9 +20,9 @@ def refuse_unless_on(git: Runner, env: Mapping[str, str], base: str) -> None:
         raise _not_on(base)
 
 
-def _fetch(git: Runner, env: Mapping[str, str], work: Path, base: str) -> str:
+def _fetch(git: Runner, env: Mapping[str, str], work_path: Path, base: str) -> str:
     """Return the agent's last commit from the bundle, or `base` without one."""
-    bundle = work / "agent.bundle"
+    bundle = work_path / "agent.bundle"
     if not bundle.exists():
         return base
     try:
@@ -35,9 +35,9 @@ def _fetch(git: Runner, env: Mapping[str, str], work: Path, base: str) -> str:
 
 def take_in(git: Runner, env: Mapping[str, str], writer: Writer, base: str) -> None:
     """Set the agent's output, and move HEAD to its commits, which build on `base`."""
-    work = Path(env["AFK_AGENT_WORK"])
-    writer.set_output("agent-output", (work / "agent-output.json").read_text())
-    tip = _fetch(git, env, work, base)
+    work_path = Path(env["AFK_AGENT_WORK_PATH"])
+    writer.set_output("agent-output", (work_path / "agent-output.json").read_text())
+    tip = _fetch(git, env, work_path, base)
     # Writes none of the agent's files, so nothing in this job can run them.
     run_git(git, env, ["update-ref", "--no-deref", "HEAD", tip])
 

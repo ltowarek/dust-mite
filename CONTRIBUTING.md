@@ -1286,7 +1286,7 @@ The tests in [tools/afk/tests/](tools/afk/tests/) check a phase's writes as effe
 The `infrastructure` area runs each AFK action on GitHub under its production job's read permissions and with a read-only token of the AFK App, as a dry run, so CI never writes to the tracker.
 Each case runs the action against a real closed ticket; [AFK tooling](CODING_STANDARDS.md#afk-tooling) says how a case is named and what it checks.
 A case relies on its tickets staying in the state that its comment in [infrastructure-checks.yml](.github/workflows/infrastructure-checks.yml) describes; when one changes, pick another ticket.
-The `afk-hand-over-run-receive`, `afk-hand-over-run-pr-receive` and `afk-hand-over-update-branch-receive` tests read no ticket: each case runs the [afk-hand-over](.github/actions/afk-hand-over/action.yml) action on commits made in the checkout, resets the checkout to the agent's base, as the `publish` job's fresh checkout starts, and runs the test's receive action on the artifact.
+The `afk-hand-over-run-receive`, `afk-hand-over-run-pr-receive` and `afk-hand-over-update-branch-receive` tests read no ticket: each case runs the [afk-hand-over](.github/actions/afk-hand-over/action.yml) action on commits made in the checkout, resets the checkout to the agent's base, as the `publish` job's fresh checkout starts, and runs the test's receive action on the hand-over's folder.
 
 #### AFK workflow tests
 
@@ -1339,18 +1339,19 @@ The agent's job therefore holds no write token and no secret of the App: `claude
 GitHub's guidance for workflows that handle untrusted code works the same way: the job that runs untrusted code holds no secrets, and a separate privileged job consumes only its artifact.
 The boundary does not rely on any sandbox of `claude-code-action`; [ADR 0011](docs/adr/0011-publish-afk-work-from-a-job-the-agent-never-ran-in.md) explains why.
 
-The agent's job ends with the [afk-hand-over](.github/actions/afk-hand-over/action.yml) action, which runs `python -m afk hand-over`.
-It uploads one artifact, named after the workflow, for example `afk-run-agent-work`, which holds:
+The agent's job ends with the [afk-hand-over](.github/actions/afk-hand-over/action.yml) action, which runs `python -m afk hand-over` and reports in its `work-path` output the folder that holds the agent's work.
+The job's next step uploads that folder as one artifact, named after the workflow, for example `afk-run-agent-work`, which holds:
 
 - `agent.bundle`, a `git bundle` of the agent's commits: the commits in `HEAD` that no branch of the checkout holds; the file is absent when the agent made no commits
 - `agent-output.json`, the agent's structured output
 
-After a failed agent step, the action uploads nothing and sets the agent's error for the `finish` job.
+After a failed agent step, the action sets the agent's error for the `finish` job, and the job uploads nothing.
 The artifact holds only the agent's commits, so changes that the agent left uncommitted are dropped.
 
 The `publish` job runs on a fresh runner after the agent's job succeeds.
 It checks out the workflow's commit, which is `main` in a real run, with every branch, and restores no Actions cache.
-Its receive action, [afk-run-receive](.github/actions/afk-run-receive/action.yml), [afk-run-pr-receive](.github/actions/afk-run-pr-receive/action.yml) or [afk-update-branch-receive](.github/actions/afk-update-branch-receive/action.yml), downloads only the named artifact and runs `python -m afk run-receive`, `run-pr-receive` or `update-branch-receive`, before the job mints its write token.
+It downloads only the named artifact.
+Its receive action, [afk-run-receive](.github/actions/afk-run-receive/action.yml), [afk-run-pr-receive](.github/actions/afk-run-pr-receive/action.yml) or [afk-update-branch-receive](.github/actions/afk-update-branch-receive/action.yml), takes the agent's work in from the download's folder and runs `python -m afk run-receive`, `run-pr-receive` or `update-branch-receive`, before the job mints its write token.
 Each of these phases applies its workflow's base rule, and shares the rest with the others in the `receive` module. receive fetches the bundle and moves `HEAD` to the bundle's tip with `git update-ref`, so that none of the agent's files are written to the checkout.
 It refuses commits that do not sit on their expected base:
 
