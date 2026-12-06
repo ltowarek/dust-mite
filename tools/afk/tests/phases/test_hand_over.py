@@ -19,7 +19,7 @@ def run_hand_over(
         **agent.env,
         "AFK_AGENT_OUTCOME": "success",
         "AFK_AGENT_OUTPUT": OUTPUT,
-        "AFK_AGENT_WORK": str(work),
+        "AFK_AGENT_WORK_PATH": str(work),
         **env,
     }
     output = tmp_path / "output"
