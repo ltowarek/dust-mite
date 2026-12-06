@@ -1222,7 +1222,7 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - Counts a blocking ticket closed for any reason, including as not planned, as no longer blocking
   - Dispatches [afk-run.yml](.github/workflows/afk-run.yml) with its `GITHUB_TOKEN`, which has `actions: write`, passing the AFK command's id from the hidden marker in the App's latest queued comment, so that the run reacts to the command that queued the ticket or spec
   - Then replaces `afk:queued` with `afk:in-progress` as the [AFK GitHub App](#afk-github-app) and comments the blocking ticket that unblocked the ticket or spec
-  - Refuses a child ticket with a comment whose Next step is to comment `/afk implement` on its spec; it replaces the child ticket's `afk:queued` label with `afk:blocked`
+  - Refuses a child ticket with a comment whose Next step is to comment `/afk implement` on its spec; it replaces the child ticket's `afk:queued` label with `afk:blocked`, and replaces the App's 👀 reaction on the AFK command that queued the ticket with 😕
   - Skips a ticket or spec that still has `afk:in-progress`
   - Runs one promotion at a time, so that two blocking tickets closing together promote a ticket or spec once
   - Times out after 5 minutes

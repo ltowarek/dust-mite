@@ -141,7 +141,9 @@ class TestPlan:
 
     def test_removes_the_app_s_eyes_after_its_end_reaction(self) -> None:
         effects = plan(
-            replace(RUN, comment_id=555, eyes=31), make_run_finish(publish=DONE), None
+            replace(RUN, comment_id=555, eyes_reaction_id=31),
+            make_run_finish(publish=DONE),
+            None,
         )
 
         assert effects == [UNBLOCK, RELEASE, ROCKET, UNREACT_EYES]
@@ -415,7 +417,9 @@ class TestPlan:
     def test_queues_the_spec_with_the_afk_command_in_a_marker(self) -> None:
         queued = make_run_finish(check={"queue": "true"}, implement_result="skipped")
 
-        assert plan(replace(RUN, comment_id=555, eyes=31), queued, None) == [
+        assert plan(
+            replace(RUN, comment_id=555, eyes_reaction_id=31), queued, None
+        ) == [
             EditLabels(number=12, add=("afk:queued",)),
             Comment(
                 number=12,
@@ -443,7 +447,7 @@ class TestPlan:
             check={**SPEC_RUN, "last-run": "false"}, publish=DONE
         )
 
-        run = replace(RUN, comment_id=comment_id, eyes=31)
+        run = replace(RUN, comment_id=comment_id, eyes_reaction_id=31)
 
         assert plan(run, continued, None) == [
             CloseIssue(number=14, comment="Implemented in abc123"),
@@ -493,7 +497,7 @@ class TestPlanFailure:
 
     def test_removes_the_app_s_eyes_after_reacting_confused(self) -> None:
         effects = plan_failure(
-            replace(RUN, comment_id=555, eyes=31),
+            replace(RUN, comment_id=555, eyes_reaction_id=31),
             make_run_finish(publish=DONE),
             "CloseIssue",
         )

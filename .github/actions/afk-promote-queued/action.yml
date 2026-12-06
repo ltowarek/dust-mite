@@ -6,7 +6,7 @@ inputs:
     description: The number of the blocking ticket that closed
     required: true
   app-token:
-    description: The AFK App's token with Issues write, for labels and comments
+    description: The AFK App's token with Issues write, for the reaction read, reactions, labels and comments
     required: true
   workflow-token:
     description: A token with Issues read for the reads and Actions write for the dispatch
