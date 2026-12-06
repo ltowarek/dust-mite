@@ -90,13 +90,13 @@ def make_origin(tmp_path: Path) -> Repository:
 
 
 def hand_over_from(agent: Repository, tmp_path: Path) -> Path:
-    """Hand over the agent's commits and `OUTPUT`, and return the artifact's folder."""
+    """Hand over the agent's commits and `OUTPUT`, and return its work folder."""
     work = tmp_path / "agent-work"
     env = {
         **agent.env,
         "AFK_AGENT_OUTCOME": "success",
         "AFK_AGENT_OUTPUT": OUTPUT,
-        "AFK_AGENT_WORK": str(work),
+        "AFK_AGENT_WORK_PATH": str(work),
     }
     hand_over.run(GIT, env, Writer(GhSpy(), GIT, env, tmp_path / "hand-over"))
     return work
@@ -107,7 +107,7 @@ def receive_in(
 ) -> dict[str, str]:
     """Hand over from `agent`, run `receive` in `publish`, and return its outputs."""
     work = hand_over_from(agent, tmp_path)
-    merged_env = {**publish.env, "AFK_AGENT_WORK": str(work), **env}
+    merged_env = {**publish.env, "AFK_AGENT_WORK_PATH": str(work), **env}
     output = tmp_path / "output"
     receive(GIT, merged_env, Writer(GhSpy(), GIT, merged_env, output))
     return read_outputs(output)

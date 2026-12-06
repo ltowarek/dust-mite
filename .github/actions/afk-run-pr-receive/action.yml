@@ -1,9 +1,9 @@
 name: AFK run PR receive
-description: Download the agent's artifact of an AFK run on a PR into the publish job, move HEAD to the agent's commits without writing their files, and refuse commits that do not sit on the PR's head or that change .github/ or tools/
+description: Take the agent's work of an AFK run on a PR in from a folder, move HEAD to the agent's commits without writing their files, and refuse commits that do not sit on the PR's head or that change .github/ or tools/
 
 inputs:
-  artifact:
-    description: The name of the artifact that the afk-hand-over action uploaded
+  work-path:
+    description: The folder to take the agent's work in from, as the afk-hand-over action wrote it
     required: true
   head-sha:
     description: The PR's head that the agent started from
@@ -11,18 +11,12 @@ inputs:
 
 outputs:
   agent-output:
-    description: The agent's structured output from the artifact
+    description: The agent's structured output from its work
     value: ${{ steps.receive.outputs.agent-output }}
 
 runs:
   using: composite
   steps:
-    - name: Download the agent's work
-      uses: actions/download-artifact@v8.0.2
-      with:
-        name: ${{ inputs.artifact }}
-        path: ${{ runner.temp }}/afk-agent-work
-
     - name: Set up afk
       id: afk
       uses: $/.github/actions/setup-afk
@@ -32,7 +26,7 @@ runs:
       shell: bash
       env:
         AFK_PYTHON: ${{ steps.afk.outputs.python }}
-        AFK_AGENT_WORK: ${{ runner.temp }}/afk-agent-work
+        AFK_AGENT_WORK_PATH: ${{ inputs.work-path }}
         AFK_HEAD_SHA: ${{ inputs.head-sha }}
         GH_REPO: ${{ github.repository }}
       run: |
