@@ -131,7 +131,7 @@ A sustained burst of INFO logs (e.g. continuous driving, which logs once per rec
 
 W3C `traceparent` is embedded as a field in every JSON WebSocket message, linking spans across the firmware → streamer → browser path:
 
-- Firmware: `tracing_inject()` / `tracing_extract()` in [car/components/tracing/tracing.hpp](../../car/components/tracing/tracing.hpp).
+- Firmware: `tracing_inject()` / `tracing_extract()` in [car/components/tracing/include/tracing.hpp](../../car/components/tracing/include/tracing.hpp).
 - Streamer: `inject_trace_context()` / `extract_trace_context()` in [controller/src/controller/tracing.py](../../controller/src/controller/tracing.py).
 - Browser: `@opentelemetry/api` propagation via W3C `TraceContextPropagator` in [web/src/index.js](../../web/src/index.js).
 
