@@ -652,7 +652,7 @@ jobs:
   afk-hand-over-run-receive:
     name: afk-hand-over-run-receive (${{ matrix.case }})
 
-    # The production agent and publish jobs' permissions; the artifact stays in the run.
+    # The production agent and publish jobs' permissions.
     permissions:
       contents: read
 
@@ -693,9 +693,9 @@ jobs:
           git -c user.name=afk-test -c user.email=afk-test@users.noreply.github.com commit --quiet -m "docs: append canary"
 
       - name: Hand the agent's work over
+        id: hand-over
         uses: $/.github/actions/afk-hand-over
         with:
-          artifact: afk-test-run-agent-work-${{ strategy.job-index }}
           agent-outcome: success
           agent-output: ${{ env.AGENT_OUTPUT }}
 
@@ -712,7 +712,7 @@ jobs:
         continue-on-error: true
         uses: $/.github/actions/afk-run-receive
         with:
-          artifact: afk-test-run-agent-work-${{ strategy.job-index }}
+          work-path: ${{ steps.hand-over.outputs.work-path }}
           branch: afk-test/hand-over-${{ github.run_id }}
 
       - name: Assert on the outcomes, HEAD and the agent's output
@@ -730,7 +730,7 @@ jobs:
   afk-hand-over-run-pr-receive:
     name: afk-hand-over-run-pr-receive (${{ matrix.case }})
 
-    # The production agent and publish jobs' permissions; the artifact stays in the run.
+    # The production agent and publish jobs' permissions.
     permissions:
       contents: read
 
@@ -768,9 +768,9 @@ jobs:
           git -c user.name=afk-test -c user.email=afk-test@users.noreply.github.com commit --quiet -m "docs: append canary"
 
       - name: Hand the agent's work over
+        id: hand-over
         uses: $/.github/actions/afk-hand-over
         with:
-          artifact: afk-test-run-pr-agent-work-${{ strategy.job-index }}
           agent-outcome: success
           agent-output: ${{ env.AGENT_OUTPUT }}
 
@@ -787,7 +787,7 @@ jobs:
         continue-on-error: true
         uses: $/.github/actions/afk-run-pr-receive
         with:
-          artifact: afk-test-run-pr-agent-work-${{ strategy.job-index }}
+          work-path: ${{ steps.hand-over.outputs.work-path }}
           head-sha: ${{ steps.base.outputs.base }}
 
       - name: Assert on the outcomes and HEAD
@@ -803,7 +803,7 @@ jobs:
   afk-hand-over-update-branch-receive:
     name: afk-hand-over-update-branch-receive (${{ matrix.case }})
 
-    # The production agent and publish jobs' permissions; the artifact stays in the run.
+    # The production agent and publish jobs' permissions.
     permissions:
       contents: read
 
@@ -885,9 +885,9 @@ jobs:
           git commit --quiet --no-edit
 
       - name: Hand the agent's work over
+        id: hand-over
         uses: $/.github/actions/afk-hand-over
         with:
-          artifact: afk-test-update-branch-agent-work-${{ strategy.job-index }}
           agent-outcome: success
           agent-output: ${{ env.AGENT_OUTPUT }}
 
@@ -904,7 +904,7 @@ jobs:
         continue-on-error: true
         uses: $/.github/actions/afk-update-branch-receive
         with:
-          artifact: afk-test-update-branch-agent-work-${{ strategy.job-index }}
+          work-path: ${{ steps.hand-over.outputs.work-path }}
           head-sha: ${{ steps.commits.outputs.head }}
           main-sha: ${{ steps.merge.outputs.main-sha }}
 

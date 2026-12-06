@@ -179,10 +179,20 @@ jobs:
         if: "!cancelled() && steps.merge.outcome == 'success'"
         uses: $/.github/actions/afk-hand-over
         with:
-          artifact: afk-update-branch-agent-work
           agent-outcome: ${{ steps.agent.outcome }}
           agent-output: ${{ steps.agent.outputs.structured_output }}
           execution-file: ${{ steps.agent.outputs.execution_file }}
+
+      - name: Upload the agent's work
+        if: "!cancelled() && steps.merge.outcome == 'success' && steps.hand-over.outcome == 'success' && steps.agent.outcome != 'failure'"
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: afk-update-branch-agent-work
+          path: ${{ steps.hand-over.outputs.work-path }}
+          if-no-files-found: error
+          retention-days: 1
+          # A re-run of the job replaces the earlier attempt's artifact.
+          overwrite: true
 
   publish:
     needs: [check, update-branch]
@@ -206,11 +216,18 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Download the agent's work
+        id: download
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: afk-update-branch-agent-work
+          path: ${{ runner.temp }}/afk-agent-work
+
       - name: Take in the merge and the agent's output
         id: receive
         uses: $/.github/actions/afk-update-branch-receive
         with:
-          artifact: afk-update-branch-agent-work
+          work-path: ${{ steps.download.outputs.download-path }}
           head-sha: ${{ env.HEAD_SHA }}
           main-sha: ${{ needs.update-branch.outputs.main-sha }}
 
