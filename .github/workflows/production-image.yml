@@ -1,0 +1,68 @@
+name: Production image
+
+on:
+  workflow_call:
+    inputs:
+      context:
+        description: Path to the build context, which holds the Dockerfile
+        required: true
+        type: string
+      image:
+        description: Image name without a tag, such as ghcr.io/owner/name, which Docker tags latest
+        required: true
+        type: string
+      push:
+        description: Whether to publish the image to GHCR
+        required: true
+        type: boolean
+      fetch-depth:
+        description: Number of commits to check out, passed to actions/checkout; 0 checks out the full history
+        required: false
+        default: 1
+        type: number
+      submodules:
+        description: Whether to check out the submodules, passed to actions/checkout; true or recursive checks them out
+        required: false
+        default: 'false'
+        type: string
+      build-contexts:
+        description: Additional build contexts, one name=path per line, passed to docker/build-push-action
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: ${{ inputs.fetch-depth }}
+          submodules: ${{ inputs.submodules }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ${{ inputs.context }}
+          build-contexts: ${{ inputs.build-contexts }}
+          push: ${{ inputs.push }}
+          tags: ${{ inputs.image }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

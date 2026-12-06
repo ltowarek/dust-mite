@@ -1092,14 +1092,14 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - The `CI` entry workflow; triggers on pull requests only, including drafts
   - Builds each area's devcontainer image once through [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), in a job named `<area>-image`, without writing the layer cache
   - Calls each area's checks and tests workflows below, in jobs named after the file, so that the jobs appear as, for example, `cpp-car-checks / build`; each needs only its own area's image, so an area's checks and tests start together as soon as that image is built
-  - Calls [docker.yml](.github/workflows/docker.yml) without publishing, in parallel with the image builds
+  - Builds each production image through [production-image.yml](.github/workflows/production-image.yml) without publishing, in a job named `<area>-production-image` after the area that owns the image's directory: `cpp-car-production-image`, `js-web-production-image` and `python-controller-production-image`, in parallel with the devcontainer image builds
   - Grants each call only the `GITHUB_TOKEN` permissions its jobs use, and passes `CODECOV_TOKEN` only to the tests workflows
   - Aggregates every job in the `ci-status` job, which fails when one fails, is cancelled, or is skipped; the **Protect main** ruleset requires this check
   - Cancels a pull request's previous run when a new commit is pushed to it, so the outdated commit shows a failed `ci-status`
 - [publish.yml](.github/workflows/publish.yml)
   - The `Publish` entry workflow; triggers on pushes to `main`
   - Runs no checks; [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) records why this is safe, and why `ci.yml` does not call `Publish`
-  - Calls the same image builds, tests workflows and [docker.yml](.github/workflows/docker.yml) as `ci.yml`, with the layer cache writes and the production image publish on; every pull request therefore runs all of `Publish`'s reusable workflows, with both writes off
+  - Calls the same devcontainer image builds, tests workflows and production image builds as `ci.yml`, with the layer cache writes and the production image publish on; every pull request therefore runs all of `Publish`'s reusable workflows, with both writes off, except that the production image builds write their layer cache to the GitHub Actions cache on every run
   - Queues its runs in a concurrency group of the workflow name and the ref without cancelling the run in progress, so that two quick merges publish in order
 - Areas, each split into a checks workflow, which `ci.yml` calls, and a tests workflow, which both entry workflows call; both build no image themselves, and those whose jobs run in a container take the area's devcontainer image as the `image` input:
   - A tests workflow holds every job that runs tests, and each of its jobs uploads coverage, test results, or both to Codecov; a checks workflow holds the static checks and the build-only jobs.
@@ -1117,9 +1117,11 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
     - Verify the actions lockfile on the runner in the `actions-lock` job, as described in [Actions lockfile](#actions-lockfile)
   - [observability-checks.yml](.github/workflows/observability-checks.yml) and [observability-tests.yml](.github/workflows/observability-tests.yml)
     - Run the observability checks on the runner, and the synthetic pipeline tests against the observability stack on the runner
-- [docker.yml](.github/workflows/docker.yml)
-  - Builds production images for all three components in parallel
-  - Publishes them to GHCR when its `push` input is set, and otherwise only validates the build
+- [production-image.yml](.github/workflows/production-image.yml)
+  - Reusable workflow that builds one production image, called once per image in a job named after the area that owns the image's directory
+  - Takes the build context and the image name as input, and publishes the image to GHCR when its `push` input is set, and otherwise only validates the build
+  - Passes its `fetch-depth` and `submodules` inputs to `actions/checkout` and its `build-contexts` input to `docker/build-push-action`, under the same names; the defaults check out only the commit under build, without submodules, and add no build context
+  - The car's build sets `submodules: recursive`. The controller's build sets `fetch-depth: 0` and `build-contexts: root=.`, because setuptools-scm reads the full history from the `.git` directory that [controller/Dockerfile](controller/Dockerfile) bind-mounts from the `root` context
   - Published images: `ghcr.io/ltowarek/dust-mite-car`, `ghcr.io/ltowarek/dust-mite-controller`, `ghcr.io/ltowarek/dust-mite-web`
 - [devcontainer-image.yml](.github/workflows/devcontainer-image.yml)
   - Reusable workflow that builds and publishes one devcontainer image
