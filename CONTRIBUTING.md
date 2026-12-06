@@ -607,8 +607,10 @@ Each new variant must include:
 - [car/](car/) - ESP-IDF firmware for the RC car platform.
 - [controller/](controller/) - Python controller, stream/telemetry integration, and Raspberry Pi camera service source under [controller/src/controller/rpi/camera.py](controller/src/controller/rpi/camera.py).
 - [web/](web/) - JavaScript web frontend (camera stream display, telemetry dashboard).
+- [observability/](observability/) - observability stack configuration and its pipeline tests.
 - [docs/](docs/) - project documentation.
 - [scripts/](scripts/) - repository-level helper scripts.
+- [tools/](tools/) - repository tooling, such as the `afk` package under [tools/afk/](tools/afk/).
 
 ## Controller development ([controller/](controller/))
 
