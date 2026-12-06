@@ -1,6 +1,7 @@
 """Guards how a car agent session takes in its agent's hand-over from the sandbox."""
 
 import json
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -8,17 +9,11 @@ import pytest
 from afk import sandbox_receive
 from afk.runner import Runner
 from afk.writer import Writer
-from tests.git_repository import GIT, Repository, make_origin
+from tests.git_repository import GIT, hand_over_from, make_origin
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 BASE = "base123"
 OUTPUT = '{"outcome": "passed"}'
-ENV = {
-    "GH_REPO": "owner/repo",
-    "GITHUB_SERVER_URL": "https://github.com",
-    "GITHUB_RUN_ID": "99",
-    "AFK_DRY_RUN": "true",
-}
 GIT_READS = {
     ("rev-parse", "HEAD"): "old999\n",
     ("rev-list", "--count", f"HEAD..{BASE}"): "0\n",
@@ -59,21 +54,19 @@ def receive(
 ) -> tuple[bool, dict[str, str], list[dict[str, object]]]:
     """Receive the hand-over in `work` as a dry run; return its result and outputs."""
     out = tmp_path / "out"
-    env = {**env, **ENV, "AFK_AGENT_WORK_PATH": str(work)}
+    env = {
+        **env,
+        "GH_REPO": "owner/repo",
+        "GITHUB_SERVER_URL": "https://github.com",
+        "GITHUB_RUN_ID": "99",
+        "AFK_DRY_RUN": "true",
+        "AFK_AGENT_WORK_PATH": str(work),
+    }
     writer = Writer(GhSpy(), git, env, out)
     received = sandbox_receive.receive_hand_over(git, env, writer, base, 7)
     writer.report()
     outputs = read_outputs(out)
     return received, outputs, json.loads(outputs["effects"])
-
-
-def make_bundle(agent: Repository, base: str, tmp_path: Path) -> bytes | None:
-    """Return a bundle of the agent's commits after `base`, or None without any."""
-    if agent.git("rev-list", "--count", f"{base}..HEAD").strip() == "0":
-        return None
-    bundle = tmp_path / "made.bundle"
-    agent.git("bundle", "create", "--quiet", str(bundle), "HEAD", "--not", base)
-    return bundle.read_bytes()
 
 
 class TestReceiveHandOver:
@@ -123,20 +116,28 @@ class TestReceiveHandOver:
 
         assert (received, effects) == (False, make_refusal_effects(reason))
 
-    def test_takes_the_agent_s_commits(self, tmp_path: Path) -> None:
+    def test_runs_git_only_in_the_clone_it_is_run_from(self, tmp_path: Path) -> None:
         origin = make_origin(tmp_path)
         desk, agent = origin.clone("desk"), origin.clone("agent")
         tip = agent.commit("docs/b.md")
-        work = make_hand_over(tmp_path, make_bundle(agent, origin.head(), tmp_path))
+        work = hand_over_from(agent, tmp_path)
+        # As the desk script runs it: from its clone, with no git variable set.
+        env = {
+            k: v for k, v in desk.env.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")
+        }
 
-        received, _, _ = receive(GIT, desk.env, work, origin.head(), tmp_path)
+        def git_in_desk(args: Sequence[str], env: Mapping[str, str]) -> str:
+            return GIT(["-C", str(desk.path), *args], env)
 
-        assert (received, desk.head()) == (True, tip)
+        received, _, _ = receive(git_in_desk, env, work, origin.head(), tmp_path)
+
+        fetched_in_agent = (agent.path / ".git" / "FETCH_HEAD").exists()
+        assert (received, desk.head(), fetched_in_agent) == (True, tip, False)
 
     def test_stays_on_the_base_without_a_bundle(self, tmp_path: Path) -> None:
         origin = make_origin(tmp_path)
         desk, agent = origin.clone("desk"), origin.clone("agent")
-        work = make_hand_over(tmp_path, make_bundle(agent, origin.head(), tmp_path))
+        work = hand_over_from(agent, tmp_path)
 
         received, _, effects = receive(GIT, desk.env, work, origin.head(), tmp_path)
 
@@ -146,7 +147,7 @@ class TestReceiveHandOver:
         origin = make_origin(tmp_path)
         desk, agent = origin.clone("desk"), origin.clone("agent")
         agent.commit("tools/x.py")
-        work = make_hand_over(tmp_path, make_bundle(agent, origin.head(), tmp_path))
+        work = hand_over_from(agent, tmp_path)
 
         received, _, effects = receive(GIT, desk.env, work, origin.head(), tmp_path)
 
@@ -178,7 +179,7 @@ class TestReceiveHandOver:
         desk, agent = origin.clone("desk"), origin.clone("agent")
         agent.git("reset", "--quiet", "--hard", "HEAD~1")
         agent.commit("docs/c.md")
-        work = make_hand_over(tmp_path, make_bundle(agent, base, tmp_path))
+        work = hand_over_from(agent, tmp_path)
 
         received, _, effects = receive(GIT, desk.env, work, base, tmp_path)
 
