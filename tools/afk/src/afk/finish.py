@@ -36,7 +36,7 @@ class AfkRun:
     number: int
     comment_id: int | None
     url: str
-    eyes: int | None = None
+    eyes_reaction_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -165,8 +165,10 @@ def _react(run: AfkRun, content: Reaction) -> list[Effect]:
     if run.comment_id is None:
         return []
     effects: list[Effect] = [React(comment_id=run.comment_id, content=content)]
-    if run.eyes is not None:
-        effects.append(Unreact(comment_id=run.comment_id, reaction_id=run.eyes))
+    if run.eyes_reaction_id is not None:
+        effects.append(
+            Unreact(comment_id=run.comment_id, reaction_id=run.eyes_reaction_id)
+        )
     return effects
 
 
@@ -297,8 +299,10 @@ def run(
         step = _read_failed_step(gh, env) if workflow.needs.failed else None
         if finished.comment_id is not None:
             doing = "Read the App's eyes reaction"
-            eyes = read_own_reaction(gh, env, finished.comment_id, Reaction.EYES)
-            finished = replace(finished, eyes=eyes)
+            eyes_reaction_id = read_own_reaction(
+                gh, env, finished.comment_id, Reaction.EYES
+            )
+            finished = replace(finished, eyes_reaction_id=eyes_reaction_id)
         for effect in plan(finished, workflow, step):
             doing = type(effect).__name__
             writer.write(effect)

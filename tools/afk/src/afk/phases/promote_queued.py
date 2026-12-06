@@ -3,13 +3,22 @@
 import json
 import logging
 import re
+import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from afk.comment import CommentBody
-from afk.effects import Comment, DispatchWorkflow, EditLabels, Effect
-from afk.github import Token, run_gh
+from afk.effects import (
+    Comment,
+    DispatchWorkflow,
+    EditLabels,
+    Effect,
+    React,
+    Reaction,
+    Unreact,
+)
+from afk.github import Token, read_own_reaction, run_gh
 from afk.labels import Label
 from afk.runner import Runner
 from afk.writer import Writer
@@ -96,9 +105,12 @@ def command_id(pages: list[list[dict[str, Any]]], bot_id: int) -> str | None:
     return found
 
 
-def _refuse(refusal: ChildTicketRefusal) -> list[Effect]:
+def _refuse(
+    refusal: ChildTicketRefusal, command_id: str | None, eyes_reaction_id: int | None
+) -> list[Effect]:
+    """Block a child ticket, then replace the App's 👀 on its command with 😕."""
     parent = refusal.parent
-    return [
+    effects: list[Effect] = [
         EditLabels(number=refusal.number, add=(Label.BLOCKED,), remove=(Label.QUEUED,)),
         Comment(
             number=refusal.number,
@@ -109,6 +121,12 @@ def _refuse(refusal: ChildTicketRefusal) -> list[Effect]:
             ).render(),
         ),
     ]
+    if command_id is not None and eyes_reaction_id is not None:
+        effects += [
+            React(comment_id=int(command_id), content=Reaction.CONFUSED),
+            Unreact(comment_id=int(command_id), reaction_id=eyes_reaction_id),
+        ]
+    return effects
 
 
 def _promote(
@@ -136,11 +154,12 @@ def _promote(
 def _effects(
     selected: Promotion | ChildTicketRefusal,
     command_id: str | None,
+    eyes_reaction_id: int | None,
     blocking_ticket: int,
 ) -> list[Effect]:
     match selected:
         case ChildTicketRefusal():
-            return _refuse(selected)
+            return _refuse(selected, command_id, eyes_reaction_id)
         case Promotion():
             return _promote(selected, command_id, blocking_ticket)
 
@@ -148,13 +167,39 @@ def _effects(
 def plan(
     selection: list[Promotion | ChildTicketRefusal],
     command_ids: Mapping[int, str | None],
+    eyes_reaction_ids: Mapping[int, int | None],
     blocking_ticket: int,
 ) -> list[Effect]:
-    """Return the writes for each selected ticket or spec, in order."""
+    """Return the writes for each selected ticket or spec, in order.
+
+    `command_ids` maps a ticket to its AFK command, and `eyes_reaction_ids` maps a
+    refused ticket to the id of the App's eyes reaction on that command.
+    """
     effects: list[Effect] = []
     for selected in selection:
-        effects += _effects(selected, command_ids.get(selected.number), blocking_ticket)
+        number = selected.number
+        effects += _effects(
+            selected,
+            command_ids.get(number),
+            eyes_reaction_ids.get(number),
+            blocking_ticket,
+        )
     return effects
+
+
+def _read_eyes_reaction_id(
+    gh: Runner, env: Mapping[str, str], comment_id: int
+) -> int | None:
+    """Return the id of the App's 👀 on a command, or None when the read fails.
+
+    A failed read, such as on a deleted command, must not stop the other
+    tickets' promotions, which no later event would start.
+    """
+    try:
+        return read_own_reaction(gh, env, comment_id, Reaction.EYES)
+    except subprocess.CalledProcessError:
+        logger.warning("Could not read the App's eyes on comment %s", comment_id)
+        return None
 
 
 def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
@@ -182,18 +227,19 @@ def run(gh: Runner, env: Mapping[str, str], writer: Writer) -> None:
     selection = select(json.loads(blocking), repository)
     logger.info("Selected: %s", selection)
     command_ids: dict[int, str | None] = {}
+    eyes_reaction_ids: dict[int, int | None] = {}
     for selected in selection:
+        number = selected.number
+        endpoint = f"repos/{repository}/issues/{number}/comments?per_page=100"
+        pages = json.loads(
+            run_gh(gh, env, Token.WORKFLOW, ["api", "--paginate", "--slurp", endpoint])
+        )
+        found = command_id(pages, int(env["AFK_BOT_ID"]))
+        command_ids[number] = found
         match selected:
-            case Promotion(number=number):
-                endpoint = f"repos/{repository}/issues/{number}/comments?per_page=100"
-                pages = json.loads(
-                    run_gh(
-                        gh,
-                        env,
-                        Token.WORKFLOW,
-                        ["api", "--paginate", "--slurp", endpoint],
-                    )
-                )
-                command_ids[number] = command_id(pages, int(env["AFK_BOT_ID"]))
-    for effect in plan(selection, command_ids, blocking_ticket):
+            case ChildTicketRefusal() if found is not None:
+                eyes_reaction_ids[number] = _read_eyes_reaction_id(gh, env, int(found))
+            case _:
+                pass
+    for effect in plan(selection, command_ids, eyes_reaction_ids, blocking_ticket):
         writer.write(effect)
