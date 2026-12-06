@@ -16,7 +16,7 @@ The checks are the backstop for gaps in the filters.
 A filter that omits a path that its area reads lets a pull request that changes the path merge without running the area.
 Running every check and every test on `main` reports such a gap on the first push after the merge, as a failed `Publish` run.
 A failed run notifies the user who triggered it, through GitHub's notifications for failed workflow runs.
-The backstop does not yet cover Dependabot's pull requests: they are merged with `GITHUB_TOKEN`, whose events start no workflow, so their merges run no `Publish`.
+The backstop does not yet cover Dependabot's pull requests: they are merged with `GITHUB_TOKEN`, whose events start no workflow, so their merges run no `Publish` ([#497](https://github.com/ltowarek/dust-mite/issues/497)).
 This accepts that a filter gap turns `main` red after the merge instead of blocking it.
 
 This reverses [ADR 0010](0010-main-runs-no-checks-after-a-merge.md), under which a push to `main` runs no checks, and its statement that every pull request runs all of the work that a push to `main` runs.
