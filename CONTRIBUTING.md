@@ -1004,6 +1004,8 @@ Open repository root in the `Docs` devcontainer and run documentation scripts fr
 
 Documentation content should use formal technical language and avoid conversational phrasing.
 
+Each CI area, and each tool under `tools/`, has one development guide in `docs/development/`.
+
 ### Diagrams
 
 Documentation diagrams are written in Mermaid and embedded directly in the relevant markdown files. GitHub renders them natively.

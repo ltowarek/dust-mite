@@ -28,6 +28,8 @@ This file is a lightweight navigation guide for coding agents.
 - Controller code, tests, and Raspberry Pi camera service: [controller/](controller/)
 - Web frontend code: [web/](web/)
 - Documentation and variant material: [docs/](docs/)
+- Development guides, one per CI area and tool (checks, tests, and area workflow): [docs/development/](docs/development/)
+  - Controller: [docs/development/controller.md](docs/development/controller.md)
 - Repo-level automation and helper scripts: [scripts/](scripts/)
 - Observability stack, tracing architecture, service names, and pipeline tests (synthetic + real-data): [CONTRIBUTING.md](CONTRIBUTING.md#observability)
 - GitHub issue label taxonomy (type and component labels): [CONTRIBUTING.md](CONTRIBUTING.md#issue-labels)
