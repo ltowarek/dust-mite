@@ -66,7 +66,7 @@ Rules:
 - Only the tracing adapters expose OpenTelemetry objects: the controller's [tracing module](controller/src/controller/tracing.py), the car's [tracing component](car/components/tracing/), and the web's propagation setup in [web/src/index.js](web/src/index.js).
 - Extract trace context at the site that opens the span; never pass a parent context down a call chain. Each Python module has its own `tracer = trace.get_tracer(__name__)`.
 
-[Adding spans](CONTRIBUTING.md#adding-spans) shows each form.
+[Adding spans](docs/development/observability.md#adding-spans) shows each form.
 
 ## Firmware
 

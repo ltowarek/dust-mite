@@ -32,8 +32,9 @@ This file is a lightweight navigation guide for coding agents.
   - Controller: [docs/development/controller.md](docs/development/controller.md)
   - Web: [docs/development/web.md](docs/development/web.md)
   - Car: [docs/development/car.md](docs/development/car.md)
+  - Observability: [docs/development/observability.md](docs/development/observability.md)
 - Repo-level automation and helper scripts: [scripts/](scripts/)
-- Observability stack, tracing architecture, service names, and pipeline tests (synthetic + real-data): [CONTRIBUTING.md](CONTRIBUTING.md#observability)
+- Observability stack, tracing architecture, service names, and pipeline tests (synthetic + real-data): [docs/development/observability.md](docs/development/observability.md#observability)
 - GitHub issue label taxonomy (type and component labels): [CONTRIBUTING.md](CONTRIBUTING.md#issue-labels)
 
 ## Running the Full Stack (Headless)
@@ -82,7 +83,7 @@ source scripts/load_env.sh && ./scripts/dump_env.sh
 - For controller changes, use scripts under [controller/scripts/](controller/scripts/).
 - For web frontend changes, use scripts under [web/scripts/](web/scripts/).
 - For car firmware changes, use scripts and build flow under [car/scripts/](car/scripts/) and [docs/development/car.md](docs/development/car.md).
-- For observability changes, use scripts under [observability/scripts/](observability/scripts/). `observability/tests/integration/` (synthetic data) always runs, including in CI; `observability/tests/e2e/` (real data, requires headless stack running) is DUT-gated and on-demand only. See [CONTRIBUTING.md#observability-tests](CONTRIBUTING.md#observability-tests).
+- For observability changes, use scripts under [observability/scripts/](observability/scripts/). `observability/tests/integration/` (synthetic data) always runs, including in CI; `observability/tests/e2e/` (real data, requires headless stack running) is DUT-gated and on-demand only. See [docs/development/observability.md#observability-tests](docs/development/observability.md#observability-tests).
 - For repo-wide checks/hooks, use [scripts/](scripts/).
 - For workflow changes, regenerate and verify the actions lockfile: see [CONTRIBUTING.md#actions-lockfile](CONTRIBUTING.md#actions-lockfile).
 - For full-stack E2E tests (requires headless stack running), exec into the `test-runner` container, first `docker compose -f docker-compose.yml -f docker-compose.headless.yml exec test-runner npm ci` to install the web's packages, then `docker compose -f docker-compose.yml -f docker-compose.headless.yml exec test-runner scripts/run_tests.sh tests/e2e/full_stack`. The test-runner starts with the headless stack in standby mode; no separate devcontainer session is needed. These on-demand tests do not run in CI.

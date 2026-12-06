@@ -295,7 +295,7 @@ overlay (`sdkconfig.defaults.debug`) but never runs it, so the script builds the
 Camera endpoint for a minute, and fails when the frames stop for more than a few seconds. Run it
 before merging a firmware change that touches an overlay or the observability setup. The debug
 build is still flashed when the script ends, so in a [DUT run](../../CONTRIBUTING.md#dut-run) the
-[observability E2E tests](../../CONTRIBUTING.md#observability-tests) that follow check that its profiles reached Pyroscope.
+[observability E2E tests](observability.md#observability-tests) that follow check that its profiles reached Pyroscope.
 
 ## Feature flags
 

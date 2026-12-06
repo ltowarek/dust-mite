@@ -4,7 +4,7 @@ The streamer and the car both export CPU profiles to Pyroscope, but they turn pr
 
 The streamer profiles whenever its profiles endpoint resolves, from `OTEL_EXPORTER_OTLP_PROFILES_ENDPOINT` or from the shared base `OTEL_EXPORTER_OTLP_ENDPOINT`. Its traces and logs follow the same rule, and every other signal on both sides is on whenever its endpoint is set. The headless stack sets the endpoints, so the streamer always profiles in the headless stack. The streamer previously also required an opt-in profiling flag. That flag reached the streamer only through `.env`, so every DUT run that included the profile tests had to regenerate `.env` and left it changed ([#176](https://github.com/ltowarek/dust-mite/issues/176)).
 
-The car profiles only in its debug build, which [car/sdkconfig.defaults.debug](../../car/sdkconfig.defaults.debug) enables. Profiling on the car is a build-time Kconfig option, not a runtime setting. It runs a sampler on the ESP32-S3 and reserves a FreeRTOS thread-local storage slot for span links, so the production build leaves it off, as it does the other debugging tools ([CONTRIBUTING.md](../../CONTRIBUTING.md#profiling-firmware-cpu)).
+The car profiles only in its debug build, which [car/sdkconfig.defaults.debug](../../car/sdkconfig.defaults.debug) enables. Profiling on the car is a build-time Kconfig option, not a runtime setting. It runs a sampler on the ESP32-S3 and reserves a FreeRTOS thread-local storage slot for span links, so the production build leaves it off, as it does the other debugging tools ([observability guide](../development/observability.md#profiling-firmware-cpu)).
 
 ## Considered Options
 
