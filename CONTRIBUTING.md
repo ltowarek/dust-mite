@@ -316,13 +316,13 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - Cancels a pull request's previous run when a new commit is pushed to it, so the outdated commit shows a failed `ci-status`
 - [publish.yml](.github/workflows/publish.yml)
   - The `Publish` entry workflow; triggers on pushes to `main`
-  - Runs no checks; [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) records why this is safe, and why `ci.yml` does not call `Publish`
-  - Calls the same devcontainer image builds, tests workflows and production image builds as `ci.yml`, with the layer cache writes and the production image publish on
+  - Calls every job that `ci.yml` calls, ungated: each area's devcontainer image build, checks and tests workflows, and the production image builds, with the layer cache writes and the production image publish on; [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) records why `ci.yml` does not call `Publish`
+  - Runs every check after each merge as the backstop for gaps in the change detection filters, as [ADR 0013](docs/adr/0013-gate-ci-areas-by-changed-paths-in-the-entry-workflow.md) describes; a failed run notifies the user who triggered it, through GitHub's notifications for failed workflow runs
   - A pull request runs the same reusable workflows for the CI areas that it changes, with both writes off, except that the production image builds write their layer cache to the GitHub Actions cache on every run; a pull request that changes `ci.yml` runs them for every area
   - Queues its runs in a concurrency group of the workflow name and the ref without cancelling the run in progress, so that two quick merges publish in order
-- Areas, each split into a checks workflow, which `ci.yml` calls, and a tests workflow, which both entry workflows call; both build no image themselves, and those whose jobs run in a container take the area's devcontainer image as the `image` input:
+- Areas, each split into a checks workflow and a tests workflow, which both entry workflows call; both build no image themselves, and those whose jobs run in a container take the area's devcontainer image as the `image` input:
   - A tests workflow holds every job that runs tests, and each of its jobs uploads coverage, test results, or both to Codecov; a checks workflow holds the static checks and the build-only jobs.
-    A new job therefore goes in the tests workflow when it runs tests, so that a push to `main` runs it, and otherwise in the checks workflow
+    A new job therefore goes in the tests workflow when it runs tests, and otherwise in the checks workflow
   - [python-controller-checks.yml](.github/workflows/python-controller-checks.yml) and [python-controller-tests.yml](.github/workflows/python-controller-tests.yml)
     - Run the controller's lint, format check, type checks and requirements checks in the `lint` job, and its tests in the `tests` job, in the Python devcontainer image from [.devcontainer/python/Dockerfile](.devcontainer/python/Dockerfile)
   - [js-web-checks.yml](.github/workflows/js-web-checks.yml) and [js-web-tests.yml](.github/workflows/js-web-tests.yml)
@@ -332,7 +332,7 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
     - Run the QEMU tests in the `qemu` job, and the `ubsan` and `coverage` jobs, as the tests
   - [infrastructure-checks.yml](.github/workflows/infrastructure-checks.yml) and [infrastructure-tests.yml](.github/workflows/infrastructure-tests.yml)
     - Run the infrastructure checks in the infrastructure devcontainer image from [.devcontainer/infrastructure/Dockerfile](.devcontainer/infrastructure/Dockerfile), as described in [Infrastructure](docs/development/infrastructure.md#infrastructure), and the `afk` package's checks in the `afk-lint` job; the tests workflow runs the `afk` package's unit tests in the `afk-tests` job, which uploads their coverage and results to Codecov under the `afk` flag
-    - Run each AFK action on GitHub in an AFK action test, as described in [AFK action tests](docs/development/afk.md#afk-action-tests), and the pull request's own [afk-run.yml](.github/workflows/afk-run.yml) and [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) in the [AFK workflow tests](docs/development/afk.md#afk-workflow-tests), as checks, so that a push to `main` runs none of them; `ci.yml` grants the checks `actions: write`, `issues: read` and `pull-requests: read` and passes them the AFK App's private key and `CLAUDE_CODE_OAUTH_TOKEN`
+    - Run each AFK action on GitHub in an AFK action test, as described in [AFK action tests](docs/development/afk.md#afk-action-tests), and the pull request's own [afk-run.yml](.github/workflows/afk-run.yml) and [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) in the [AFK workflow tests](docs/development/afk.md#afk-workflow-tests), as checks; both entry workflows grant the checks `actions: write`, `issues: read` and `pull-requests: read` and pass them the AFK App's private key and `CLAUDE_CODE_OAUTH_TOKEN`
     - Verify the actions lockfile on the runner in the `actions-lock` job, as described in [Actions lockfile](#actions-lockfile)
   - [observability-checks.yml](.github/workflows/observability-checks.yml) and [observability-tests.yml](.github/workflows/observability-tests.yml)
     - Run the observability checks on the runner, and the synthetic pipeline tests against the observability stack on the runner
@@ -467,7 +467,7 @@ The job reads the pull request's changed files through the API, so it checks out
 Every job of a CI area, its devcontainer image build, checks, tests and production image build, needs `changes` and has an explicit `if:` on the area's output.
 `ci-status` fails when any job that it needs, `changes` included, fails or is cancelled, and passes when one is skipped.
 A failed `changes` job therefore skips every area and fails `ci-status`.
-`Publish` is not gated, and a push to `main` runs every image build and every tests workflow.
+`Publish` is not gated, and a push to `main` runs every image build, every checks workflow and every tests workflow.
 
 | CI area | Depends on |
 |---|---|
@@ -483,7 +483,8 @@ Files that no area tests run only the linters that cover them: [publish.yml](.gi
 `docs/**`, Markdown, the root `package.json` and its lockfile, the commitlint configuration and the code workspaces run no area.
 
 An area's filter must list every path that the area reads.
-A push to `main` runs no checks ([ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md)), so a path that an area reads but its filter omits can break the area's checks on `main` without any run reporting it.
+A path that an area reads but its filter omits lets a pull request that changes the path merge without running the area.
+`Publish` then runs the area on `main` and fails, so the gap turns `main` red after the merge instead of blocking it.
 When a change makes an area read a new path, such as a Dockerfile that copies a file from another directory, add that path to the area's filter in the same change.
 
 ### Actions lockfile
@@ -536,7 +537,7 @@ The approval requires the repository setting "Allow GitHub Actions to create and
 Two rulesets protect `main`:
 
 - **Protect main** requires the `ci-status` and `ci-status-pr-metadata` checks on a branch that is up to date with `main`, and blocks force-pushes and deletion of `main`.
-  [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) depends on the up-to-date rule.
+  [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) and [ADR 0013](docs/adr/0013-gate-ci-areas-by-changed-paths-in-the-entry-workflow.md) depend on the up-to-date rule.
   The Repository admin role can bypass this ruleset as an emergency route; auto-merge never uses a bypass.
 - **Require review** requires one approval of the most recent push and allows squash merges only.
   The Repository admin role is exempt, so the maintainer's pull requests need no approval, including those that the maintainer auto-merges.

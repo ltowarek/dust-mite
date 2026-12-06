@@ -9,13 +9,17 @@ The jobs of the other areas show as skipped.
 `ci-status` needs every job, `changes` included, fails when one fails or is cancelled, and passes when one is skipped.
 A failed `changes` job therefore skips every area and fails `ci-status`, so a filter error never lets an untested pull request merge.
 
-`Publish` is not gated: a push to `main` still runs every devcontainer image build, every production image publish and every tests workflow, so that the GHCR images, the layer caches and `main`'s Codecov reference stay current.
+`Publish` is not gated: a push to `main` runs every devcontainer image build, every production image publish, every checks workflow and every tests workflow.
+The image builds, the publish and the tests keep the GHCR images, the layer caches and `main`'s Codecov reference current.
+The checks are the backstop for gaps in the filters.
 
-This builds on [ADR 0010](0010-main-runs-no-checks-after-a-merge.md), under which a push to `main` runs no checks.
-It supersedes ADR 0010's statement that every pull request runs every check and all of the work that a push to `main` runs: a pull request now runs only the CI areas that it changes.
-`main` stays green only while each area's filter lists every path that the area reads.
-A file that an area reads but its filter omits can then break the area on `main` without any run reporting it.
-`Publish` runs every tests workflow on push, so it reports such a gap in the tests, but nothing reports a gap in the checks.
+A filter that omits a path that its area reads lets a pull request that changes the path merge without running the area.
+Running every check and every test on `main` reports such a gap on the first push after the merge, as a failed `Publish` run.
+A failed run notifies the user who triggered it, through GitHub's notifications for failed workflow runs.
+This accepts that a filter gap turns `main` red after the merge instead of blocking it.
+
+This reverses [ADR 0010](0010-main-runs-no-checks-after-a-merge.md), under which a push to `main` runs no checks, and its statement that every pull request runs all of the work that a push to `main` runs.
+ADR 0010's rule that a branch must be up to date with `main` before it merges still holds, so the squash commit that lands has the same tree as the test merge commit that the pull request's CI areas ran on.
 
 ## Considered Options
 
@@ -25,12 +29,20 @@ A file that an area reads but its filter omits can then break the area on `main`
   Rejected: a workflow that its filter does not trigger reports no check, so a required check per area stays pending and blocks the merge, and one aggregate `ci-status` cannot see the other workflows' jobs.
 - **Let an area's jobs skip implicitly when its image job skips.**
   Rejected: the `observability` area has no image job, and an explicit `if:` on every job states the gate where the job is defined.
-- **Run every area on `main`, or on a schedule, as a backstop for filter gaps.**
-  Rejected: it spends the runner minutes that the gating saves, and it reports a gap only after the change has merged.
+- **Keep `main` free of checks, as ADR 0010 decided.**
+  Rejected: with gated pull requests, nothing would then report a filter gap in an area's checks.
+- **A check that every tracked file matches an area's filter or an explicit list of paths that run no area.**
+  Rejected: it catches only files that no area claims, not an area that starts to read a path that only another area's filter lists, and it adds tested code to maintain.
+- **A scheduled full run instead of a run on every push.**
+  Rejected: it reports a gap up to a day late, and the failed run does not point to the merge that caused it.
+- **Leave the infrastructure checks off `main`, because the AFK workflow tests spend the Claude subscription's limits.**
+  Rejected: the backstop then would not cover the `infrastructure` area, and the AFK workflow tests already run on `claude-haiku-5-5` at `low` effort.
 
 ## Consequences
 
 - An area's filter must list every path that the area reads; a change that makes an area read a new path adds that path to the filter.
+- Every merge spends the runner minutes and the Claude subscription's limits of a full CI run, which ADR 0010 had saved.
+- A filter gap turns `main` red after the merge; the fix adds the path to the filter and repairs whatever the gap let through.
 - A change to the CI entry workflow runs every area, so a change to the gating is proven by a full run.
 - A change to a shared reusable workflow runs every area that calls it.
 - A pull request that changes no area's path, such as a docs-only change, runs no area and gets a green `ci-status`.
