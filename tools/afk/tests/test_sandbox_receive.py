@@ -39,9 +39,7 @@ def make_hand_over(tmp_path: Path, bundle: bytes | None = None) -> Path:
 
 def make_refusal_effects(reason: str) -> list[dict[str, object]]:
     body = (
-        "The car agent session refused its agent's hand-over.\n\n"
-        f"**Reason:** {reason}\n\n"
-        "**Run:** https://github.com/owner/repo/actions/runs/99"
+        f"The car agent session refused its agent's hand-over.\n\n**Reason:** {reason}"
     )
     return [
         {"type": "EditLabels", "number": 7, "add": ["afk:blocked"], "remove": []},
@@ -54,11 +52,9 @@ def receive(
 ) -> tuple[bool, dict[str, str], list[dict[str, object]]]:
     """Receive the hand-over in `work` as a dry run; return its result and outputs."""
     out = tmp_path / "out"
+    # A car agent session runs outside GitHub Actions, so it has no run to link.
     env = {
-        **env,
-        "GH_REPO": "owner/repo",
-        "GITHUB_SERVER_URL": "https://github.com",
-        "GITHUB_RUN_ID": "99",
+        **{k: v for k, v in env.items() if k != "GITHUB_RUN_ID"},
         "AFK_DRY_RUN": "true",
         "AFK_AGENT_WORK_PATH": str(work),
     }

@@ -138,14 +138,16 @@ class Writer:
         self._gh = gh
         self._git = git
         self._env = env
-        self._run_url = run_url(env)
+        # A car agent session writes from the desk, outside any workflow run.
+        self._run_url = run_url(env) if "GITHUB_RUN_ID" in env else None
         self._output = output
         self._dry_run = env.get("AFK_DRY_RUN") == "true"
         self._planned: list[Effect] = []
 
     def write(self, effect: Effect) -> None:
-        """Carry out `effect`, or only record it in a dry run, with its run line."""
-        effect = _with_run_line(effect, self._run_url)
+        """Carry out `effect`, or only record it in a dry run, with any run line."""
+        if self._run_url is not None:
+            effect = _with_run_line(effect, self._run_url)
         self._planned.append(effect)
         if self._dry_run:
             return

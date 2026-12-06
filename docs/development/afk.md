@@ -62,7 +62,7 @@ A dry run that tries to write therefore fails with a 403 instead of writing; the
 
 ### AFK comment format
 
-Every AFK App comment follows one format: a fixed order of sections, separated by blank lines, in which every section but the run line is optional.
+Every AFK App comment follows one format: a fixed order of sections, separated by blank lines, in which every section is optional, and the run line is present whenever a workflow run posts the comment.
 The `CommentBody` dataclass in [tools/afk/src/afk/comment.py](../../tools/afk/src/afk/comment.py) takes the sections as optional fields, and its `render()` returns them as text in this order:
 
 1. **Summary**: what happened, in the AFK App's words.
@@ -71,12 +71,13 @@ The `CommentBody` dataclass in [tools/afk/src/afk/comment.py](../../tools/afk/sr
 4. **Follow-ups already covered**: the `## Follow-ups already covered` heading and its list.
 5. **Next step**: what the maintainer does now.
 6. **Marker**: the hidden AFK command marker, which the maintainer never sees.
-7. **Run**: `**Run:** <url>`, always present and always last.
+7. **Run**: `**Run:** <url>`, always last, and present whenever a workflow run posts the comment.
 
 A comment has at least a Summary or Details.
 The check phases build a refusal's full text, its Summary and any Next step, in their `refusal` output, and finish posts it unchanged.
 
 Every AFK App comment, from any workflow, ends with `**Run:** <url>`, a link to the workflow run that posted it: the AFK run for an AFK run's comments, and their own workflow run for the comments of [afk-dispatch.yml](../../.github/workflows/afk-dispatch.yml) and [afk-promote-queued.yml](../../.github/workflows/afk-promote-queued.yml).
+A [car agent session](../../GLOSSARY.md) writes from the maintainer's desk, outside any workflow run, so its comments have no run line: the writer leaves the line out when `GITHUB_RUN_ID` is unset.
 The writer appends the line to each write that posts a comment before it records or carries out the write, so a dry run's `effects` hold the final text, and no phase writes a run link into a comment itself.
 Follow-up ticket bodies and pull request bodies are not comments and keep their own run links.
 
