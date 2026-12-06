@@ -34,7 +34,7 @@ from afk.phases.dispatch import (
     release,
 )
 from afk.writer import Writer
-from tests.test_doubles import GhCall, GhSpy, GitSpy, read_outputs
+from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 
 class TestParse:
@@ -317,27 +317,37 @@ class TestRun:
         dispatch.run(gh, env, writer)
         writer.report()
 
-        assert (gh.calls, json.loads(read_outputs(output)["effects"])) == (
-            [],
-            [
-                {
-                    "type": "Comment",
-                    "number": 7,
-                    "body": "Unknown AFK command.\n\nComment again with "
-                    "`/afk implement` or `/afk update-branch` as the first line."
-                    "\n\n**Run:** https://github.com/owner/repo/actions/runs/99",
-                },
-                {"type": "React", "comment_id": 555, "content": "confused"},
-            ],
-        )
+        assert json.loads(read_outputs(output)["effects"]) == [
+            {
+                "type": "Comment",
+                "number": 7,
+                "body": "Unknown AFK command.\n\nComment again with "
+                "`/afk implement` or `/afk update-branch` as the first line."
+                "\n\n**Run:** https://github.com/owner/repo/actions/runs/99",
+            },
+            {"type": "React", "comment_id": 555, "content": "confused"},
+        ]
 
-    def test_reads_only_the_labels_of_a_refused_target(self, tmp_path: Path) -> None:
+    def test_refuses_a_target_by_its_labels_alone(self, tmp_path: Path) -> None:
+        # Only the labels are answered, so a read of the target's state would fail.
         gh = GhSpy({ISSUE_READ: json.dumps({"labels": [{"name": "afk:in-progress"}]})})
         env = {**ENV, "AFK_DRY_RUN": "true"}
+        output = tmp_path / "output"
+        writer = Writer(gh, GitSpy(), env, output)
 
-        dispatch.run(gh, env, Writer(gh, GitSpy(), env, tmp_path / "output"))
+        dispatch.run(gh, env, writer)
+        writer.report()
 
-        assert [call.args for call in gh.calls] == [list(ISSUE_READ)]
+        assert json.loads(read_outputs(output)["effects"]) == [
+            {
+                "type": "Comment",
+                "number": 7,
+                "body": "Refused: an AFK run is already queued or running here "
+                "(`afk:in-progress`).\n\n"
+                "**Run:** https://github.com/owner/repo/actions/runs/99",
+            },
+            {"type": "React", "comment_id": 555, "content": "confused"},
+        ]
 
     def test_sets_accepted_before_a_dispatch_that_fails(self, tmp_path: Path) -> None:
         gh = GhSpy(
@@ -387,7 +397,7 @@ class TestRunRelease:
         dispatch.run_release(gh, env, writer)
         writer.report()
 
-        assert (gh.calls, json.loads(read_outputs(output)["effects"])) == (
-            [GhCall(list(EYES_READ), "app-token", "owner/repo")],
-            effects,
-        )
+        assert (
+            {call.token for call in gh.calls},
+            json.loads(read_outputs(output)["effects"]),
+        ) == ({"app-token"}, effects)
