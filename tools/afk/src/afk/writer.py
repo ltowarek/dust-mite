@@ -138,7 +138,6 @@ class Writer:
         self._gh = gh
         self._git = git
         self._env = env
-        # A car agent session writes from the desk, outside any workflow run.
         self._run_url = run_url(env) if "GITHUB_RUN_ID" in env else None
         self._output = output
         self._dry_run = env.get("AFK_DRY_RUN") == "true"
