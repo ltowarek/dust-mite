@@ -10,7 +10,7 @@ That flag reached the streamer only through `.env`, so every DUT run that includ
 
 The car profiles only in its debug build, which [car/sdkconfig.defaults.debug](../../car/sdkconfig.defaults.debug) enables.
 Profiling on the car is a build-time Kconfig option, not a runtime setting.
-It runs a sampler on the ESP32-S3 and reserves a FreeRTOS thread-local storage slot for span links, so the production build leaves it off, as it does the other debugging tools ([CONTRIBUTING.md](../../CONTRIBUTING.md#profiling-firmware-cpu)).
+It runs a sampler on the ESP32-S3 and reserves a FreeRTOS thread-local storage slot for span links, so the production build leaves it off, as it does the other debugging tools ([observability guide](../development/observability.md#profiling-firmware-cpu)).
 
 ## Considered Options
 
