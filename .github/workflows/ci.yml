@@ -22,6 +22,13 @@ jobs:
       python-controller: ${{ steps.filter.outputs.python-controller }}
 
     steps:
+      # The API that dorny/paths-filter reads lists at most 3000 of a pull request's files.
+      - name: Fail when the pull request changes more files than the API lists
+        if: github.event.pull_request.changed_files > 3000
+        run: |
+          echo "::error::The pull request changes more than 3000 files, so the change detection cannot see them all; split it into smaller pull requests."
+          exit 1
+
       - name: Detect the CI areas that the pull request changes
         id: filter
         uses: dorny/paths-filter@v4.0.3
@@ -48,6 +55,10 @@ jobs:
               - '.editorconfig'
               - '.hadolint.yaml'
               - '.yamllint.yaml'
+              - '.claude/**'
+              - 'AGENTS.md'
+              - 'CLAUDE.md'
+              - 'docs/agents/**'
             js-web:
               - '.github/workflows/ci.yml'
               - '.github/workflows/devcontainer-image.yml'

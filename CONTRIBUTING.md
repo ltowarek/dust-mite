@@ -319,7 +319,7 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - Calls every job that `ci.yml` calls, ungated: each area's devcontainer image build, checks and tests workflows, and the production image builds, with the layer cache writes and the production image publish on; [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) records why `ci.yml` does not call `Publish`
   - Runs every check after each merge as the backstop for gaps in the change detection filters, as [ADR 0013](docs/adr/0013-gate-ci-areas-by-changed-paths-in-the-entry-workflow.md) describes; a failed run notifies the user who triggered it, through GitHub's notifications for failed workflow runs
   - A pull request runs the same reusable workflows for the CI areas that it changes, with both writes off, except that the production image builds write their layer cache to the GitHub Actions cache on every run; a pull request that changes `ci.yml` runs them for every area
-  - Queues its runs in a concurrency group of the workflow name and the ref without cancelling the run in progress, so that two quick merges publish in order
+  - Queues its runs in a concurrency group of the workflow name and the ref without cancelling the run in progress, so that two quick merges publish in order; the group holds one pending run, so a third merge before the first run ends cancels the second merge's pending run, and the third run then checks both merges together
 - Areas, each split into a checks workflow and a tests workflow, which both entry workflows call; both build no image themselves, and those whose jobs run in a container take the area's devcontainer image as the `image` input:
   - A tests workflow holds every job that runs tests, and each of its jobs uploads coverage, test results, or both to Codecov; a checks workflow holds the static checks and the build-only jobs.
     A new job therefore goes in the tests workflow when it runs tests, and otherwise in the checks workflow
@@ -463,6 +463,7 @@ Before opening a pull request, run the relevant local checks in the matching dev
 On a pull request, `CI` runs a CI area only when the pull request changes a file that the area depends on ([ADR 0013](docs/adr/0013-gate-ci-areas-by-changed-paths-in-the-entry-workflow.md)).
 Its first job, `changes`, runs [`dorny/paths-filter`](https://github.com/dorny/paths-filter) with one inline filter per CI area and outputs one boolean per area.
 The job reads the pull request's changed files through the API, so it checks out nothing and its `GITHUB_TOKEN` has only `pull-requests: read`.
+The API lists at most 3000 files, so the job fails on a pull request that changes more; split such a change into smaller pull requests.
 
 Every job of a CI area, its devcontainer image build, checks, tests and production image build, needs `changes` and has an explicit `if:` on the area's output.
 `ci-status` fails when any job that it needs, `changes` included, fails or is cancelled, and passes when one is skipped.
@@ -476,11 +477,11 @@ A failed `changes` job therefore skips every area and fails `ci-status`.
 | `python-controller` | `controller/**`, `.devcontainer/python/**`, its checks and tests workflows, [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), [production-image.yml](.github/workflows/production-image.yml) |
 | `js-web` | `web/**`, `.devcontainer/js/**`, its checks and tests workflows, [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), [production-image.yml](.github/workflows/production-image.yml) |
 | `observability` | `observability/**`, its checks and tests workflows |
-| `infrastructure` | `.github/**`, `.devcontainer/infrastructure/**`, `scripts/**`, `tools/**`, `**/*.sh`, `**/*.yml`, `**/*.yaml`, `**/Dockerfile`, `.editorconfig`, `.hadolint.yaml`, `.yamllint.yaml` |
+| `infrastructure` | `.github/**`, `.devcontainer/infrastructure/**`, `scripts/**`, `tools/**`, `**/*.sh`, `**/*.yml`, `**/*.yaml`, `**/Dockerfile`, `.editorconfig`, `.hadolint.yaml`, `.yamllint.yaml`, `.claude/**`, `AGENTS.md`, `CLAUDE.md`, `docs/agents/**` |
 
-The `infrastructure` globs match what its linters check and the `afk` package.
+The `infrastructure` globs match what its linters check, the `afk` package, and the instructions and settings that the AFK workflow tests' agent reads.
 Files that no area tests run only the linters that cover them: [publish.yml](.github/workflows/publish.yml), the root compose files and the observability and docs devcontainers run only `infrastructure`.
-`docs/**`, Markdown, the root `package.json` and its lockfile, the commitlint configuration and the code workspaces run no area.
+The rest of `docs/**` and of Markdown, the root `package.json` and its lockfile, the commitlint configuration and the code workspaces run no area.
 
 An area's filter must list every path that the area reads.
 A path that an area reads but its filter omits lets a pull request that changes the path merge without running the area.
