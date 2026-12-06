@@ -1060,6 +1060,16 @@ Open repository root in the `Docs` devcontainer and run documentation scripts fr
 
 Documentation content should use formal technical language and avoid conversational phrasing.
 
+### Line breaks
+
+Write every Markdown file with one sentence per line.
+Start each new sentence on a new line, and do not wrap a sentence at a fixed column.
+A list item that holds several sentences continues on lines indented to the item's text.
+Markdown renders a single line break as a space, so the rendered page is unchanged.
+A diff then shows only the sentences that changed, rather than the whole paragraph.
+
+Tables, headings, and code blocks keep their own line structure.
+
 ### Diagrams
 
 Documentation diagrams are written in Mermaid and embedded directly in the relevant markdown files. GitHub renders them natively.
