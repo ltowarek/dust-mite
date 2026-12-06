@@ -9,7 +9,7 @@ from afk import sandbox_receive
 from afk.runner import Runner
 from afk.writer import Writer
 from tests.git_repository import GIT, Repository, make_origin
-from tests.test_doubles import GhSpy, GitCall, GitSpy, read_outputs
+from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 BASE = "base123"
 OUTPUT = '{"outcome": "passed"}'
@@ -64,38 +64,15 @@ def receive(
 
 
 class TestReceiveHandOver:
-    def test_moves_head_to_the_agent_s_commits(self, tmp_path: Path) -> None:
+    def test_takes_in_the_agent_s_output(self, tmp_path: Path) -> None:
         work = make_work(tmp_path / "work")
         (work / "agent.bundle").write_text("bundle")
-        git = GitSpy(GIT_READS)
 
-        received, outputs, effects = receive(git, {}, work, BASE, tmp_path)
-
-        bundle = str(work / "agent.bundle")
-        assert (received, outputs["agent-output"], effects, git.calls) == (
-            True,
-            OUTPUT,
-            [],
-            [
-                GitCall(["rev-parse", "HEAD"], {}),
-                GitCall(["fetch", "--quiet", bundle, "HEAD"], {}),
-                GitCall(["update-ref", "--no-deref", "HEAD", "FETCH_HEAD"], {}),
-                GitCall(["rev-list", "--count", f"HEAD..{BASE}"], {}),
-                GitCall(
-                    [
-                        "--no-replace-objects",
-                        "log",
-                        "-z",
-                        "--format=",
-                        "--name-only",
-                        "--no-renames",
-                        "--diff-merges=first-parent",
-                        f"{BASE}..HEAD",
-                    ],
-                    {},
-                ),
-            ],
+        received, outputs, effects = receive(
+            GitSpy(GIT_READS), {}, work, BASE, tmp_path
         )
+
+        assert (received, outputs["agent-output"], effects) == (True, OUTPUT, [])
 
     @pytest.mark.parametrize(
         ("reads", "failing", "reason"),
@@ -120,7 +97,7 @@ class TestReceiveHandOver:
             ),
         ],
     )
-    def test_refuses_the_commits_and_moves_head_back(
+    def test_refuses_the_commits(
         self,
         tmp_path: Path,
         reads: dict[tuple[str, ...], str],
@@ -133,11 +110,7 @@ class TestReceiveHandOver:
 
         received, _, effects = receive(git, {}, work, BASE, tmp_path)
 
-        assert (received, effects, git.calls[-1]) == (
-            False,
-            make_refusal_effects(reason),
-            GitCall(["update-ref", "--no-deref", "HEAD", "old999"], {}),
-        )
+        assert (received, effects) == (False, make_refusal_effects(reason))
 
     class TestWithRealGit:
         @staticmethod
@@ -181,6 +154,25 @@ class TestReceiveHandOver:
                 False,
                 make_refusal_effects(PROTECTED),
                 origin.head(),
+            )
+
+        def test_refuses_an_unreadable_bundle_and_leaves_head(
+            self, tmp_path: Path
+        ) -> None:
+            origin = make_origin(tmp_path)
+            desk = origin.clone("desk")
+            work = make_work(tmp_path / "work")
+            (work / "agent.bundle").write_text("not a bundle")
+            base = origin.head()
+
+            received, _, effects = receive(GIT, desk.env, work, base, tmp_path)
+
+            assert (received, effects, desk.head()) == (
+                False,
+                make_refusal_effects(
+                    f"Refused to publish: the agent's commits do not sit on {base}."
+                ),
+                base,
             )
 
         def test_refuses_commits_that_rewrite_the_base(self, tmp_path: Path) -> None:
