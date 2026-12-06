@@ -64,7 +64,7 @@ jobs:
       context: ./car
       image: ghcr.io/ltowarek/dust-mite-car
       push: true
-      submodules: true
+      submodules: recursive
 
   js-web-production-image:
     permissions:
@@ -87,7 +87,8 @@ jobs:
       context: ./controller
       image: ghcr.io/ltowarek/dust-mite-controller
       push: true
-      git-history: true
+      fetch-depth: 0
+      build-contexts: root=.
 
   cpp-car-tests:
     needs: cpp-car-image

@@ -15,16 +15,21 @@ on:
         description: Whether to publish the image to GHCR
         required: true
         type: boolean
+      fetch-depth:
+        description: Number of commits to check out, passed to actions/checkout; 0 checks out the full history
+        required: false
+        default: 1
+        type: number
       submodules:
-        description: Whether to check out the submodules recursively
+        description: Whether to check out the submodules, passed to actions/checkout; true or recursive checks them out
         required: false
-        default: false
-        type: boolean
-      git-history:
-        description: Whether to check out the full history and pass the repository root as the `root` build context
+        default: 'false'
+        type: string
+      build-contexts:
+        description: Additional build contexts, one name=path per line, passed to docker/build-push-action
         required: false
-        default: false
-        type: boolean
+        default: ''
+        type: string
 
 jobs:
   build:
@@ -38,8 +43,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
-          submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
-          fetch-depth: ${{ !inputs.git-history && 1 || 0 }}
+          fetch-depth: ${{ inputs.fetch-depth }}
+          submodules: ${{ inputs.submodules }}
           persist-credentials: false
 
       - name: Set up Docker Buildx
@@ -56,7 +61,7 @@ jobs:
         uses: docker/build-push-action@v7.4.0
         with:
           context: ${{ inputs.context }}
-          build-contexts: ${{ inputs.git-history && 'root=.' || '' }}
+          build-contexts: ${{ inputs.build-contexts }}
           push: ${{ inputs.push }}
           tags: ${{ inputs.image }}
           cache-from: type=gha
