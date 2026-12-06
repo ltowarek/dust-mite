@@ -73,7 +73,7 @@ Rules:
 - Control off-by-default behavior with a Kconfig option (`default n`) in the relevant component's `Kconfig.projbuild`, with help text explaining what the flag does and why it defaults off.
 - Build and test every feature flag in CI, regardless of its default. Set each off-by-default flag in a `car/sdkconfig.defaults.<overlay>` that CI builds on top of `sdkconfig.defaults`, so every flag-guarded code path compiles even though the default config never builds it.
 - Pass `cJSON` objects by pointer, never by reference, because ESP-IDF's `malloc` misaligns them ([espressif/esp-idf#18685](https://github.com/espressif/esp-idf/issues/18685)).
-- Exclude a test app's hardware-only test files at the CMake level, through a Kconfig boolean set in `sdkconfig.defaults.qemu`, not with `#ifdef` guards inside test cases, so that no test file depends on its environment. `app_main` may keep one guard to skip hardware initialisation that would abort on QEMU. [Excluding test files in QEMU mode](CONTRIBUTING.md#excluding-test-files-in-qemu-mode) shows the CMake form.
+- Exclude a test app's hardware-only test files at the CMake level, through a Kconfig boolean set in `sdkconfig.defaults.qemu`, not with `#ifdef` guards inside test cases, so that no test file depends on its environment. `app_main` may keep one guard to skip hardware initialisation that would abort on QEMU. [Excluding test files in QEMU mode](docs/development/car.md#excluding-test-files-in-qemu-mode) shows the CMake form.
 
 ## AFK tooling
 
