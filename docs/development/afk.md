@@ -171,3 +171,10 @@ Every output of the agent's job is untrusted.
 The expected base therefore comes from the `check` job or from the `publish` job's own checkout, except the merged `main` commit, which only the agent's job knows and which receive therefore requires to be on `main`.
 The merge result, `up-to-date`, `clean` or `conflict`, also comes from the agent's job; it decides only the merge comment and whether the job pushes.
 The job's publish action then runs `python -m afk` from the package that setup-afk installs from the workflow's own commit, never from the bundle's tree.
+
+A car agent session's agent hands over its work the same way, from the [agent sandbox](../../GLOSSARY.md) instead of a job: it runs `python -m afk hand-over`, which writes `agent.bundle` and `agent-output.json` to a work folder that the desk script reads.
+The desk script calls `receive_hand_over` in the `sandbox_receive` module with the base and the ticket or PR number.
+Its environment sets `AFK_AGENT_WORK_PATH` to the work folder and points `git` at the desk script's own clone, never at the agent sandbox's workspace.
+The function runs receive, so it fetches the bundle and applies the same base and `.github/` and `tools/` refusals as the `publish` job.
+A refusal labels the ticket or PR `afk:blocked`, posts one comment that names the reason, and moves `HEAD` back to where it was, because no later job reports the refusal as `finish` does in CI.
+The function pushes nothing.

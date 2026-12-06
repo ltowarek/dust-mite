@@ -128,6 +128,7 @@ Rules:
 - Only [tools/afk/tests/test_writer.py](tools/afk/tests/test_writer.py) checks the `gh` or `git` command that each effect becomes.
 - Tests of the hand-over and receive phases, which make no writes, run real `git` in temporary repositories from [tools/afk/tests/git_repository.py](tools/afk/tests/git_repository.py), because they guard how `git` treats a bundle and its base.
   Tests of the update-branch merge phase run real `git` in the same way, because its writes stay in the checkout, where a dry run cannot show them, and check the state that the merge leaves there.
+- Tests of `receive_hand_over`, which writes only a refusal, check its `git` calls with `GitSpy` and its refusals in the `effects` output, and also run real `git` for the same reason.
 - Three kinds of test run without a dry run and check the spies' calls instead: a failed write, because a dry run makes no write that can fail; the order of a write and a read, such as a check phase that labels its target `afk:in-progress` before its reads; and a phase that must make no call at all.
 - Each behaviour that an AFK action test checks is one matrix case, named after the behaviour, that checks the action's outputs, such as its `effects`, with one `jq -e` assertion, so that a failing case names the broken behaviour.
   A refusal case, which fails the action, checks the step's outcome instead.
