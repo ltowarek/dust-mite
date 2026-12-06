@@ -3,17 +3,31 @@ name: Auto-merge Dependabot PRs
 on:
   pull_request:
 
+permissions: {}
+
 jobs:
   auto-merge:
     runs-on: ubuntu-latest
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'ltowarek/dust-mite'
     permissions:
-      contents: write
       pull-requests: write
     steps:
       - name: Fetch Dependabot metadata
         id: metadata
         uses: dependabot/fetch-metadata@v3.1.0
+
+      # A merge made with the GITHUB_TOKEN starts no workflow, so the push to
+      # main would not run Publish. Auto-merge merges as the actor that enabled
+      # it, so the App enables it.
+      - name: Mint the App's write token for auto-merge
+        id: app-token
+        if: contains(fromJSON('["docker", "github_actions", "npm_and_yarn", "pip"]'), steps.metadata.outputs.package-ecosystem)
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.AFK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
 
       # The main ruleset's required ci-status check gates the merge, so a bump
       # that breaks the build or the QEMU tests stays open.
@@ -22,7 +36,7 @@ jobs:
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
 
       # The main ruleset requires an approval of the most recent push.
       - name: Approve

@@ -42,6 +42,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'codecov/codecov-action@v7.1.1'
     '.github/workflows/dependabot-auto-merge.yml':
+        - 'actions/create-github-app-token@v3.4.0'
         - 'dependabot/fetch-metadata@v3.1.0'
     '.github/workflows/devcontainer-image.yml':
         - 'docker/build-push-action@v7.4.0'

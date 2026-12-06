@@ -1133,7 +1133,7 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - Checks the pull request title against the rules in [Pull request titles](#pull-request-titles)
 - [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml)
   - Triggers on pull requests opened by Dependabot
-  - Enables auto-merge and approves the pull request as described in [Dependency updates](#dependency-updates)
+  - Enables auto-merge as the [AFK GitHub App](#afk-github-app) and approves the pull request as described in [Dependency updates](#dependency-updates)
   - Is the only workflow whose `GITHUB_TOKEN` has `pull-requests: write`
 - [afk-dispatch.yml](.github/workflows/afk-dispatch.yml)
   - Is an entry workflow: one job mints the App's write token and passes the comment and its target to the [afk-dispatch](.github/actions/afk-dispatch/action.yml) action, which runs `python -m afk dispatch` from the same commit
@@ -1404,6 +1404,12 @@ The App has Contents, Pull requests, Issues and Checks write, Actions and Metada
 Because it has no Actions write permission, a leaked App token cannot start a workflow, and the AFK workflows dispatch AFK runs with their own `GITHUB_TOKEN`.
 To create the App, run [scripts/wizards/setup_afk_github_app.sh](scripts/wizards/setup_afk_github_app.sh) on the host, where `gh` is authenticated.
 The wizard stores the App's slug, Client ID and bot id in the `AFK_APP_SLUG`, `AFK_APP_CLIENT_ID` and `AFK_APP_BOT_ID` Actions variables, and its private key in the `AFK_APP_PRIVATE_KEY` Actions secret.
+The private key is also stored as the `AFK_APP_PRIVATE_KEY` Dependabot secret, for the workflows that Dependabot triggers; the wizard does not set it.
+To set it, run the following on the host:
+
+```bash
+gh secret set AFK_APP_PRIVATE_KEY --app dependabot < path/to/afk-app-private-key.pem
+```
 
 Car agent sessions use a second private key of the same App, which is stored on the host outside the repository.
 To add the Checks permission and the second key, run [scripts/wizards/setup_afk_car_key.sh](scripts/wizards/setup_afk_car_key.sh) on the host.
@@ -1449,8 +1455,11 @@ The warning does not fail verification and must not be suppressed; [ADR 0005](do
 Every ecosystem has a cooldown of 7 days: Dependabot proposes a release only after it has been public for 7 days, so that a compromised release can be detected first.
 A pull request that updates an action also regenerates the action's entry in the [actions lockfile](#actions-lockfile).
 
-[dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) enables auto-merge on Dependabot pull requests of all four ecosystems, for every update type including major versions, and approves them as `github-actions[bot]`.
+[dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) enables auto-merge on Dependabot pull requests of all four ecosystems, for every update type including major versions, as the [AFK GitHub App](#afk-github-app), and approves them as `github-actions[bot]`.
 Both steps run only when `dependabot/fetch-metadata` reports one of the four ecosystems.
+Auto-merge merges as the actor that enabled it.
+A merge made with the `GITHUB_TOKEN` would start no workflow, so the push to `main` would not run `Publish`; a merge made by the App runs it.
+The workflow reads the App's private key from the `AFK_APP_PRIVATE_KEY` Dependabot secret, because a workflow that Dependabot triggers reads Dependabot secrets only.
 The **Require review** ruleset requires one approval of the most recent push, which the bot's approval satisfies, and the `ci-status` and `ci-status-pr-metadata` checks that **Protect main** requires gate the merge, so a pull request with a failing check stays open.
 The approval requires the repository setting "Allow GitHub Actions to create and approve pull requests".
 
@@ -1464,7 +1473,8 @@ Two rulesets protect `main`:
 - **Require review** requires one approval of the most recent push and allows squash merges only.
   The Repository admin role is exempt, so the maintainer's pull requests need no approval, including those that the maintainer auto-merges.
 
-The [AFK GitHub App](#afk-github-app) is not exempt from **Require review**, so it can never merge a pull request.
+The [AFK GitHub App](#afk-github-app) is not exempt from **Require review**, so it merges only a pull request that another actor approved.
+It enables auto-merge on Dependabot pull requests, which `github-actions[bot]` approves, as [Dependency updates](#dependency-updates) describes, and merges no other pull request.
 An AFK push to one of the maintainer's pull requests stays unmerged until the maintainer merges it.
 
 Enabling auto-merge on a pull request approves whatever the pull request holds when it merges, including every push made after auto-merge was enabled.
