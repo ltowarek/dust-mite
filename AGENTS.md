@@ -49,7 +49,7 @@ Grafana is available at `http://localhost:3000` for trace exploration.
 
 ## Environment Variables
 
-All environment variables used anywhere in the project must be declared in [scripts/dump_env.sh](scripts/dump_env.sh) with a sensible default. That script regenerates the root `.env` file; it is the single source of truth for the variable catalogue. A container sees a variable only when its compose service lists it under `environment:`.
+[scripts/dump_env.sh](scripts/dump_env.sh) regenerates the root `.env` file; it is the single source of truth for the variable catalogue. [CODING_STANDARDS.md](CODING_STANDARDS.md#general-code) says how to declare a variable.
 
 Each variable falls back to `${VAR:-default}` from the *current shell environment*, not from the existing `.env` file. Running the script in a fresh shell silently resets every previously-set value (e.g. real `WIFI_SSID`/`WIFI_PASSWORD`) back to its placeholder default. Load the existing `.env` first with [scripts/load_env.sh](scripts/load_env.sh) so already-defined values survive the regeneration:
 
@@ -59,15 +59,13 @@ source scripts/load_env.sh && ./scripts/dump_env.sh
 
 ## Working Rules for Agents
 
-- Treat [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [docs/](docs/) as authoritative.
+- Treat [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CODING_STANDARDS.md](CODING_STANDARDS.md), and [docs/](docs/) as authoritative.
+- Read [CODING_STANDARDS.md](CODING_STANDARDS.md) before writing or reviewing code.
 - Run all commands inside the appropriate devcontainer, not on the host. See [CONTRIBUTING.md](CONTRIBUTING.md) for available environments. The exception is `gh` and its extensions, including the actions lockfile script, which run on the host, where `gh` is authenticated.
 - For the C++ devcontainer: the image is built from [.devcontainer/cpp/Dockerfile](.devcontainer/cpp/Dockerfile). Find the running container with `docker ps` (service name `cpp`) and run commands via `docker exec <name> bash -c "source /opt/esp/idf/export.sh && <command>"`. ESP-IDF lives at `/opt/esp/idf/`; QEMU (`qemu-system-xtensa`) is installed in the container. The linux IDF target is not available. Always build and flash firmware from this devcontainer — never from the host or the headless `cpp` production container. Build firmware that will be flashed from the main checkout, not a git worktree; see [CONTRIBUTING.md](CONTRIBUTING.md).
 - Prefer location-based discovery over hard-coded assumptions when looking for commands or procedures.
 - Keep changes focused and update relevant docs when behavior or workflow changes. When adding or removing a metric, update the metrics table in the relevant variant document under [docs/variants/](docs/variants/).
-- Write the **idiomatic** form: the one the library's own docs and examples use, or the standard library's. When the surrounding code is built around another pattern, redesign it to the idiomatic one, however much that touches, and land the redesign as its own refactor commit before the change. Focused means one concern per commit, not the smallest diff.
 - For documentation updates, follow the formal technical writing rules in [CONTRIBUTING.md](CONTRIBUTING.md).
-- Never skip or silence linters, formatters, or type checkers: fix the finding. The only exception, and how to mark it, is in [CONTRIBUTING.md#ground-rules](CONTRIBUTING.md#ground-rules).
-- Keep comments and docstrings **terse**: one line by default, saying only what the code can't, such as an invariant, a constraint or an ordering rule. A module or test docstring states in one sentence what it guards. Each reason lives in one place: when CONTRIBUTING.md, a docstring or a nearby comment already gives it, add nothing. Write the fact itself, not how it was found ("measured", "confirmed this session"), and leave imports and includes unannotated.
 - Hardware-affecting actions are manual-only unless explicitly requested by the user.
 - When implementation hits behaviour the spec or ticket does not decide, stop and ask the user; never guess. After the user decides, amend the spec and any affected tickets before continuing. An AFK agent session follows [docs/agents/spec-gaps.md](docs/agents/spec-gaps.md) instead.
 - Title every pull request as [CONTRIBUTING.md#pull-request-titles](CONTRIBUTING.md#pull-request-titles) describes.

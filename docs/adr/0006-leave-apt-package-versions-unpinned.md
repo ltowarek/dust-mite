@@ -2,7 +2,7 @@
 
 hadolint's rule [DL3008](https://github.com/hadolint/hadolint/wiki/DL3008) asks every `apt-get install` to pin each package to an exact version, such as `curl=<version>`. The Debian and Ubuntu mirrors keep only the current version of each package in a release. A security update replaces the pinned version on the mirror, so a pinned `apt-get install` stops finding it, and the image build fails without any change in this repository. No Dependabot ecosystem updates apt pins, so every such failure would need a manual update ([#237](https://github.com/ltowarek/dust-mite/issues/237)).
 
-The Dockerfiles therefore install apt packages without versions. Each build takes the current version from the base image's release, and the base image's tag or digest fixes that release. The hadolint configuration in [.hadolint.yaml](../../.hadolint.yaml) ignores DL3008, and nothing else. It is the only rule ignored for the whole repository that the ground rules in [CONTRIBUTING.md](../../CONTRIBUTING.md#ground-rules) permit.
+The Dockerfiles therefore install apt packages without versions. Each build takes the current version from the base image's release, and the base image's tag or digest fixes that release. The hadolint configuration in [.hadolint.yaml](../../.hadolint.yaml) ignores DL3008, and nothing else. It is the only rule ignored for the whole repository that [CODING_STANDARDS.md](../../CODING_STANDARDS.md#findings-and-suppressions) permits.
 
 ## Considered Options
 

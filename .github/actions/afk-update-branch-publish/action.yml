@@ -1,5 +1,5 @@
 name: AFK update-branch publish
-description: Check an AFK update-branch run's merge, push it to the PR's branch and comment it, and refuse agent changes to .github/ or tools/
+description: Push the AFK update-branch run's merge that the afk-update-branch-receive action took in to the PR's branch, and comment it
 
 inputs:
   number:
@@ -17,15 +17,8 @@ inputs:
   merge:
     description: The afk-update-branch-merge action's merge output; up-to-date, clean or conflict
     required: true
-  agent-outcome:
-    description: The outcome of the agent step, which runs only after conflicts
-    required: true
   agent-output:
-    description: The agent's structured output
-    required: false
-    default: ""
-  execution-file:
-    description: The agent's execution file, read for its error when the agent step did not succeed
+    description: The agent's structured output, from the afk-update-branch-receive action; set only after conflicts
     required: false
     default: ""
   app-token:
@@ -37,9 +30,6 @@ inputs:
     default: "false"
 
 outputs:
-  agent-error:
-    description: The error that the agent reports, set only when the agent step did not succeed after conflicts
-    value: ${{ steps.publish.outputs.agent-error }}
   effects:
     description: The planned writes as a JSON array, set only in a dry run
     value: ${{ steps.publish.outputs.effects }}
@@ -51,7 +41,7 @@ runs:
       id: afk
       uses: $/.github/actions/setup-afk
 
-    - name: Check the agent's merge, push it and comment it
+    - name: Push the merge and comment it
       id: publish
       shell: bash
       env:
@@ -61,9 +51,7 @@ runs:
         AFK_HEAD_SHA: ${{ inputs.head-sha }}
         AFK_MAIN_SHA: ${{ inputs.main-sha }}
         AFK_MERGE: ${{ inputs.merge }}
-        AFK_AGENT_OUTCOME: ${{ inputs.agent-outcome }}
         AFK_AGENT_OUTPUT: ${{ inputs.agent-output }}
-        AFK_EXECUTION_FILE: ${{ inputs.execution-file }}
         AFK_APP_TOKEN: ${{ inputs.app-token }}
         AFK_DRY_RUN: ${{ inputs.dry-run }}
         GH_REPO: ${{ github.repository }}

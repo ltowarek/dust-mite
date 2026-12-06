@@ -152,7 +152,7 @@ _Avoid_: Trigger, trigger label, mention
 
 **AFK run**:
 One run of the AFK loop: an AFK agent session on one ticket or one PR, from its start until it ends, with or without a push.
-_Avoid_: Job, workflow run, agent run, PR run
+_Avoid_: Job, agent run, PR run
 
 **AFK App**:
 The GitHub identity every AFK run acts as; it is never allowed to merge a PR.
@@ -165,6 +165,10 @@ _Avoid_: Chain, spec chain, spec run
 **Car agent session**:
 An AFK agent session, started at the maintainer's desk with the car connected, that works through every ticket waiting on the car, for its fix or for a DUT run of its PR, while the maintainer stays by it.
 _Avoid_: Car session, hardware session, bench session
+
+**Agent sandbox**:
+The isolated environment a car agent session's agent runs in, which holds none of the maintainer's credentials.
+_Avoid_: Agent user, jail, container, sandbox mode
 
 **Interactive agent session**:
 An agent session in which the maintainer and the agent take turns: the agent asks and the maintainer answers.
