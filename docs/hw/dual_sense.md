@@ -25,7 +25,8 @@ This creates `/etc/udev/rules.d/70-dualsense.rules` and reloads rules.
 
 Example output: `/dev/hidraw4`
 
-The `hidrawN` number may change if the controller is reconnected or the host is rebooted. Re-run the script and update the configuration if the number changes.
+The `hidrawN` number may change if the controller is reconnected or the host is rebooted.
+Re-run the script and update the configuration if the number changes.
 
 ## 2) Enter pairing mode
 
@@ -49,7 +50,8 @@ Run [`find_dualsense.sh`](../../controller/scripts/find_dualsense.sh) to get the
 
 ### [.devcontainer/python/docker-compose.yml](../../.devcontainer/python/docker-compose.yml)
 
-Uncomment the `devices` section and set the entry. Replace `hidrawN` with the path found in step 1:
+Uncomment the `devices` section and set the entry.
+Replace `hidrawN` with the path found in step 1:
 
 ```yaml
 devices:
