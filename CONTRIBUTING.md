@@ -5,7 +5,8 @@ This repository is an experimental platform, and contributions that improve tech
 
 ## Ground rules
 
-- Keep changes focused and easy to review. Focused means one concern per commit, not the smallest diff.
+- Keep changes focused and easy to review.
+  Focused means one concern per commit, not the smallest diff.
 - Land a redesign to the [idiomatic form](CODING_STANDARDS.md#general-code) as its own refactor commit before the change that needs it.
 - Prefer small pull requests over large rewrites.
 - Preserve existing style and tooling unless a change explicitly updates them.
@@ -18,9 +19,13 @@ The code rules are in [CODING_STANDARDS.md](CODING_STANDARDS.md).
 Every issue should carry one type label and at least one component label.
 
 - **Type** — `bug`, `enhancement`, `documentation`.
-- **Component** — `web`, `camera`, `telemetry`, `infrastructure`, `observability`, `drive`, `teleop`. Each names a functional subsystem, not a root directory, so a subsystem can move between [car/](car/) and [controller/](controller/) across variants without invalidating its label.
+- **Component** — `web`, `camera`, `telemetry`, `infrastructure`, `observability`, `drive`, `teleop`.
+  Each names a functional subsystem, not a root directory, so a subsystem can move between [car/](car/) and [controller/](controller/) across variants without invalidating its label.
 
-An issue or pull request that waits for a car agent session also carries `needs-car:<variant>`. A `needs-car` label exists only for a variant whose firmware is in the repository, which today is `needs-car:copper`. A label created for another variant also needs the variant added to the `car_variant` enum in [afk-run-output.schema.json](.github/afk-run-output.schema.json), [afk-run-pr-output.schema.json](.github/afk-run-pr-output.schema.json) and [afk-update-branch-output.schema.json](.github/afk-update-branch-output.schema.json). [DUT run](#dut-run) describes how a DUT run of such an item starts.
+An issue or pull request that waits for a car agent session also carries `needs-car:<variant>`.
+A `needs-car` label exists only for a variant whose firmware is in the repository, which today is `needs-car:copper`.
+A label created for another variant also needs the variant added to the `car_variant` enum in [afk-run-output.schema.json](.github/afk-run-output.schema.json), [afk-run-pr-output.schema.json](.github/afk-run-pr-output.schema.json) and [afk-update-branch-output.schema.json](.github/afk-update-branch-output.schema.json).
+[DUT run](#dut-run) describes how a DUT run of such an item starts.
 
 See each label's description on the [GitHub labels page](https://github.com/ltowarek/dust-mite/labels) for what it covers.
 
@@ -34,9 +39,14 @@ A DUT run of an issue or pull request labelled `needs-car:<variant>` starts with
 ./scripts/run_dut_tests.sh
 ```
 
-The script runs every DUT-gated test, each suite through its area's own test runner, in this order: the car's tests in a one-off C++ devcontainer, the controller's DUT integration tests in a one-off Python devcontainer, the full-stack tests in the headless stack's `test-runner`, after `npm ci` there installs the web's packages, and the observability E2E tests in a one-off Observability devcontainer. It starts the headless stack after the controller's tests, stops at the first failing suite with a non-zero exit status, and, once it has started the headless stack, always stops it on exit. The one-off containers run under the project name `dust-mite-dut`, rebuild their images first, and publish no ports, so they leave the editor's devcontainers untouched. The car's tests leave the debug build flashed.
+The script runs every DUT-gated test, each suite through its area's own test runner, in this order: the car's tests in a one-off C++ devcontainer, the controller's DUT integration tests in a one-off Python devcontainer, the full-stack tests in the headless stack's `test-runner`, after `npm ci` there installs the web's packages, and the observability E2E tests in a one-off Observability devcontainer.
+It starts the headless stack after the controller's tests, stops at the first failing suite with a non-zero exit status, and, once it has started the headless stack, always stops it on exit.
+The one-off containers run under the project name `dust-mite-dut`, rebuild their images first, and publish no ports, so they leave the editor's devcontainers untouched.
+The car's tests leave the debug build flashed.
 
-A DUT run does not work from a git worktree. A worktree's `.git` file points to a host path that the containers do not mount, so the controller's version, the streamer's image and the car's firmware version cannot read the git metadata. Only one car is connected, so only one DUT run happens at a time; check out the branch under test in the main checkout instead.
+A DUT run does not work from a git worktree.
+A worktree's `.git` file points to a host path that the containers do not mount, so the controller's version, the streamer's image and the car's firmware version cannot read the git metadata.
+Only one car is connected, so only one DUT run happens at a time; check out the branch under test in the main checkout instead.
 
 ## Prerequisites
 
@@ -57,7 +67,8 @@ The hook delegates to container-specific pre-commit scripts via `PRE_COMMIT_SCRI
 
 `link_devcontainer_env.sh` links each devcontainer's `.env` to the root `.env` (see [Development environment](#development-environment)).
 
-[.claude/settings.json](.claude/settings.json) enables Matt Pocock's skills plugin for Claude Code, but enabling a plugin does not download it. Install it once per clone:
+[.claude/settings.json](.claude/settings.json) enables Matt Pocock's skills plugin for Claude Code, but enabling a plugin does not download it.
+Install it once per clone:
 
 ```bash
 claude plugin install mattpocock-skills@claude-plugins-official --scope project
@@ -90,9 +101,13 @@ Available environments:
 - [.devcontainer/docs/](.devcontainer/docs/) for [docs/](docs/) updates (diagrams and image processing)
 - [.devcontainer/infrastructure/](.devcontainer/infrastructure/) for GitHub Actions workflows and repository-level scripts (see [Infrastructure](docs/development/infrastructure.md#infrastructure))
 
-Each devcontainer reads the root `.env` through its `.devcontainer/<name>/.env` symlink, so VS Code builds and runs every devcontainer except `docs` as the host uid. [scripts/link_devcontainer_env.sh](scripts/link_devcontainer_env.sh) creates these symlinks in each clone, and git ignores them. The script holds the list of devcontainers, so a new devcontainer must be added to that list. Without the symlinks, each devcontainer falls back to uid `1050`.
+Each devcontainer reads the root `.env` through its `.devcontainer/<name>/.env` symlink, so VS Code builds and runs every devcontainer except `docs` as the host uid.
+[scripts/link_devcontainer_env.sh](scripts/link_devcontainer_env.sh) creates these symlinks in each clone, and git ignores them.
+The script holds the list of devcontainers, so a new devcontainer must be added to that list.
+Without the symlinks, each devcontainer falls back to uid `1050`.
 
-There is currently no dedicated Raspberry Pi devcontainer profile. Use the Python devcontainer for shared lint/type/test workflows, and run Raspberry Pi camera runtime validation directly on Raspberry Pi OS.
+There is currently no dedicated Raspberry Pi devcontainer profile.
+Use the Python devcontainer for shared lint/type/test workflows, and run Raspberry Pi camera runtime validation directly on Raspberry Pi OS.
 
 ### Devcontainer ports alongside the headless stack
 
@@ -104,7 +119,9 @@ The Python and JS devcontainers use different host ports than the headless `pyth
 | Python streamer, Camera stream | `http://localhost:8768/camera` | `http://localhost:8766/camera` |
 | JS dev server | `http://localhost:5174` | `http://localhost:5173` |
 
-Container-internal ports (`python:8765`, `python:8766`, `js:5173`) are unchanged. To point a host browser at the Python devcontainer's streamer directly, override `VITE_WS_URL=ws://localhost:8767` and `VITE_CAMERA_URL=http://localhost:8768/camera` — `.env` defaults to `8765` and `8766` for the headless/byobu workflows. The C++ devcontainer publishes no ports, so it has no conflict.
+Container-internal ports (`python:8765`, `python:8766`, `js:5173`) are unchanged.
+To point a host browser at the Python devcontainer's streamer directly, override `VITE_WS_URL=ws://localhost:8767` and `VITE_CAMERA_URL=http://localhost:8768/camera` — `.env` defaults to `8765` and `8766` for the headless/byobu workflows.
+The C++ devcontainer publishes no ports, so it has no conflict.
 
 ### Open the correct workspace in container
 
@@ -123,17 +140,21 @@ Container-internal ports (`python:8765`, `python:8766`, `js:5173`) are unchanged
    - For docs or infrastructure work: no additional action is required; continue with the repository root opened in step 1.
 5. If you need hardware passthrough:
    - For the controller's `hidraw` device, manually uncomment the `devices:` entry in [.devcontainer/python/docker-compose.yml](.devcontainer/python/docker-compose.yml).
-   - To flash the car from VS Code, add `../../docker-compose.car.yml` to `dockerComposeFile` in [.devcontainer/cpp/devcontainer.json](.devcontainer/cpp/devcontainer.json). See [The car's serial port](#the-cars-serial-port).
+   - To flash the car from VS Code, add `../../docker-compose.car.yml` to `dockerComposeFile` in [.devcontainer/cpp/devcontainer.json](.devcontainer/cpp/devcontainer.json).
+     See [The car's serial port](#the-cars-serial-port).
 6. Run `Dev Containers: Reopen in Container` and choose the matching devcontainer (`Python`, `C++`, `JavaScript`, `Observability`, `Docs`, or `Infrastructure`).
 
-The container image includes project dependencies and VS Code extensions required for that stack. On first open, the devcontainer installs the controller package into the virtual environment via `postCreateCommand`.
+The container image includes project dependencies and VS Code extensions required for that stack.
+On first open, the devcontainer installs the controller package into the virtual environment via `postCreateCommand`.
 
 #### Rationale for VS Code workspace files
 
-- A plain single-root workspace is not suitable for this repository layout when using the ESP-IDF extension. The extension expects the workspace root to match an ESP-IDF project structure (see the [ESP-IDF example project layout](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-guides/build-system.html#example-project)).
+- A plain single-root workspace is not suitable for this repository layout when using the ESP-IDF extension.
+  The extension expects the workspace root to match an ESP-IDF project structure (see the [ESP-IDF example project layout](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-guides/build-system.html#example-project)).
 - Pointing `workspaceFolder` directly to [car/](car/) enables reliable ESP-IDF tooling, but editing files at repository root (for example docs or devcontainer config) becomes terminal-only and inefficient.
 - Using [cpp.code-workspace](cpp.code-workspace) keeps [car/](car/) as the active project while still exposing the repository root in the same VS Code session.
-- Keep workspace files (for example [cpp.code-workspace](cpp.code-workspace) and [python.code-workspace](python.code-workspace)) at repository root. If a `.code-workspace` file is stored in a subfolder, Dev Containers cannot resolve that subfolder's parent as the shared directory.
+- Keep workspace files (for example [cpp.code-workspace](cpp.code-workspace) and [python.code-workspace](python.code-workspace)) at repository root.
+  If a `.code-workspace` file is stored in a subfolder, Dev Containers cannot resolve that subfolder's parent as the shared directory.
 
 ## Full stack development session
 
@@ -141,11 +162,16 @@ The container image includes project dependencies and VS Code extensions require
 
 ### The car's serial port
 
-The car's serial port is set once, as `CAR_SERIAL_PORT` in `.env`, with the default `/dev/ttyACM0`. The port has the same path on the host and inside every container. The overlay [docker-compose.car.yml](docker-compose.car.yml) passes it to the `cpp` service as a device, and applies both to the root compose project and to the C++ devcontainer.
+The car's serial port is set once, as `CAR_SERIAL_PORT` in `.env`, with the default `/dev/ttyACM0`.
+The port has the same path on the host and inside every container.
+The overlay [docker-compose.car.yml](docker-compose.car.yml) passes it to the `cpp` service as a device, and applies both to the root compose project and to the C++ devcontainer.
 
-- The headless stack and the byobu session take the overlay, so both need the car connected. The headless serial monitor connects without resetting the car.
+- The headless stack and the byobu session take the overlay, so both need the car connected.
+  The headless serial monitor connects without resetting the car.
 - The DUT run's one-off C++ container takes the overlay.
-- The VS Code C++ devcontainer does not take the overlay, so it starts without the car. To flash from VS Code, add the overlay to its `dockerComposeFile`. `idf.port` reads `CAR_SERIAL_PORT`.
+- The VS Code C++ devcontainer does not take the overlay, so it starts without the car.
+  To flash from VS Code, add the overlay to its `dockerComposeFile`.
+  `idf.port` reads `CAR_SERIAL_PORT`.
 
 ### Byobu session
 
@@ -161,9 +187,13 @@ From the repository root:
 ./scripts/start_byobu.sh
 ```
 
-Each pane runs its workload in the corresponding container via `docker compose exec`. Press `Ctrl-C` to cancel a running command; the pane drops into an interactive shell in the same container. The C++ pane is an exception: `idf_monitor.py` runs in raw terminal mode and forwards `Ctrl-C` to the ESP32 as a break signal. Use `Ctrl-]` to exit the monitor; the pane then drops into an interactive shell.
+Each pane runs its workload in the corresponding container via `docker compose exec`.
+Press `Ctrl-C` to cancel a running command; the pane drops into an interactive shell in the same container.
+The C++ pane is an exception: `idf_monitor.py` runs in raw terminal mode and forwards `Ctrl-C` to the ESP32 as a break signal.
+Use `Ctrl-]` to exit the monitor; the pane then drops into an interactive shell.
 
-Build and flash are performed separately in the C++ devcontainer. Use the byobu C++ pane to observe ESP32 serial output during a full-stack session.
+Build and flash are performed separately in the C++ devcontainer.
+Use the byobu C++ pane to observe ESP32 serial output during a full-stack session.
 
 Basic byobu navigation:
 
@@ -192,19 +222,40 @@ Each new variant must include:
 - [car/](car/) - ESP-IDF firmware for the RC car platform.
 - [controller/](controller/) - Python controller, stream/telemetry integration, and Raspberry Pi camera service source under [controller/src/controller/rpi/camera.py](controller/src/controller/rpi/camera.py).
 - [web/](web/) - JavaScript web frontend (camera stream display, telemetry dashboard).
+- [observability/](observability/) - observability stack configuration and its pipeline tests.
 - [docs/](docs/) - project documentation.
 - [scripts/](scripts/) - repository-level helper scripts.
+- [tools/](tools/) - repository tooling, such as the `afk` package under [tools/afk/](tools/afk/).
 
 ## Development guides
 
-Each guide holds the full development workflow for one area. The entries below give each guide's devcontainer and its check and test commands.
+Each guide holds the full development workflow for one area.
+The entries below give each guide's devcontainer and its check and test commands.
 
-- **Controller** ([controller/](controller/)): Python devcontainer, workspace `/workspaces/dust-mite/controller`. Checks: `./scripts/run_checks.sh`. Tests: `./scripts/run_tests.sh`. Guide: [docs/development/controller.md](docs/development/controller.md).
-- **Web** ([web/](web/)): JavaScript devcontainer, workspace `/workspaces/dust-mite/web`. Checks: `./scripts/run_checks.sh`. Tests: `./scripts/run_tests.sh`. Guide: [docs/development/web.md](docs/development/web.md).
-- **Car** ([car/](car/)): C++ devcontainer, workspace `/workspaces/dust-mite/car`. Checks: `./scripts/run_checks.sh`. Tests: `./scripts/run_tests.sh`. Guide: [docs/development/car.md](docs/development/car.md).
-- **Observability** ([observability/](observability/)): Observability devcontainer, workspace `/workspaces/dust-mite/observability`. Checks: `./scripts/run_checks.sh`. Tests: `./scripts/run_tests.sh`. Guide: [docs/development/observability.md](docs/development/observability.md).
-- **Infrastructure** ([.github/workflows/](.github/workflows/), repository scripts and Dockerfiles): Infrastructure devcontainer, workspace `/workspaces/dust-mite`. Checks: `./scripts/run_infrastructure_checks.sh`. Tests: `./scripts/run_tests.sh` from [tools/afk/](tools/afk/), which the check script also runs. Guide: [docs/development/infrastructure.md](docs/development/infrastructure.md).
-- **AFK** ([tools/afk/](tools/afk/)): Infrastructure devcontainer, workspace `/workspaces/dust-mite/tools/afk`. Checks: `./scripts/run_checks.sh`. Tests: `./scripts/run_tests.sh`. Guide: [docs/development/afk.md](docs/development/afk.md).
+- **Controller** ([controller/](controller/)): Python devcontainer, workspace `/workspaces/dust-mite/controller`.
+  Checks: `./scripts/run_checks.sh`.
+  Tests: `./scripts/run_tests.sh`.
+  Guide: [docs/development/controller.md](docs/development/controller.md).
+- **Web** ([web/](web/)): JavaScript devcontainer, workspace `/workspaces/dust-mite/web`.
+  Checks: `./scripts/run_checks.sh`.
+  Tests: `./scripts/run_tests.sh`.
+  Guide: [docs/development/web.md](docs/development/web.md).
+- **Car** ([car/](car/)): C++ devcontainer, workspace `/workspaces/dust-mite/car`.
+  Checks: `./scripts/run_checks.sh`.
+  Tests: `./scripts/run_tests.sh`.
+  Guide: [docs/development/car.md](docs/development/car.md).
+- **Observability** ([observability/](observability/)): Observability devcontainer, workspace `/workspaces/dust-mite/observability`.
+  Checks: `./scripts/run_checks.sh`.
+  Tests: `./scripts/run_tests.sh`.
+  Guide: [docs/development/observability.md](docs/development/observability.md).
+- **Infrastructure** ([.github/workflows/](.github/workflows/), repository scripts and Dockerfiles): Infrastructure devcontainer, workspace `/workspaces/dust-mite`.
+  Checks: `./scripts/run_infrastructure_checks.sh`.
+  Tests: `./scripts/run_tests.sh` from [tools/afk/](tools/afk/), which the check script also runs.
+  Guide: [docs/development/infrastructure.md](docs/development/infrastructure.md).
+- **AFK** ([tools/afk/](tools/afk/)): Infrastructure devcontainer, workspace `/workspaces/dust-mite/tools/afk`.
+  Checks: `./scripts/run_checks.sh`.
+  Tests: `./scripts/run_tests.sh`.
+  Guide: [docs/development/afk.md](docs/development/afk.md).
 
 ## Documentation
 
@@ -216,9 +267,20 @@ Documentation content should use formal technical language and avoid conversatio
 
 Each CI area, and each tool under `tools/`, has one development guide in `docs/development/`.
 
+### Line breaks
+
+Write every Markdown file with one sentence per line.
+Start each new sentence on a new line, and do not wrap a sentence at a fixed column.
+A list item that holds several sentences continues on lines indented to the item's text.
+Markdown renders a single line break as a space, so the rendered page is unchanged.
+A diff then shows only the sentences that changed, rather than the whole paragraph.
+
+Tables, headings, and code blocks keep their own line structure.
+
 ### Diagrams
 
-Documentation diagrams are written in Mermaid and embedded directly in the relevant markdown files. GitHub renders them natively.
+Documentation diagrams are written in Mermaid and embedded directly in the relevant markdown files.
+GitHub renders them natively.
 
 ### Images
 
@@ -247,17 +309,18 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - The `CI` entry workflow; triggers on pull requests only, including drafts
   - Builds each area's devcontainer image once through [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), in a job named `<area>-image`, without writing the layer cache
   - Calls each area's checks and tests workflows below, in jobs named after the file, so that the jobs appear as, for example, `cpp-car-checks / build`; each needs only its own area's image, so an area's checks and tests start together as soon as that image is built
-  - Calls [docker.yml](.github/workflows/docker.yml) without publishing, in parallel with the image builds
+  - Builds each production image through [production-image.yml](.github/workflows/production-image.yml) without publishing, in a job named `<area>-production-image` after the area that owns the image's directory: `cpp-car-production-image`, `js-web-production-image` and `python-controller-production-image`, in parallel with the devcontainer image builds
   - Grants each call only the `GITHUB_TOKEN` permissions its jobs use, and passes `CODECOV_TOKEN` only to the tests workflows
   - Aggregates every job in the `ci-status` job, which fails when one fails, is cancelled, or is skipped; the **Protect main** ruleset requires this check
   - Cancels a pull request's previous run when a new commit is pushed to it, so the outdated commit shows a failed `ci-status`
 - [publish.yml](.github/workflows/publish.yml)
   - The `Publish` entry workflow; triggers on pushes to `main`
   - Runs no checks; [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) records why this is safe, and why `ci.yml` does not call `Publish`
-  - Calls the same image builds, tests workflows and [docker.yml](.github/workflows/docker.yml) as `ci.yml`, with the layer cache writes and the production image publish on; every pull request therefore runs all of `Publish`'s reusable workflows, with both writes off
+  - Calls the same devcontainer image builds, tests workflows and production image builds as `ci.yml`, with the layer cache writes and the production image publish on; every pull request therefore runs all of `Publish`'s reusable workflows, with both writes off, except that the production image builds write their layer cache to the GitHub Actions cache on every run
   - Queues its runs in a concurrency group of the workflow name and the ref without cancelling the run in progress, so that two quick merges publish in order
 - Areas, each split into a checks workflow, which `ci.yml` calls, and a tests workflow, which both entry workflows call; both build no image themselves, and those whose jobs run in a container take the area's devcontainer image as the `image` input:
-  - A tests workflow holds every job that runs tests, and each of its jobs uploads coverage, test results, or both to Codecov; a checks workflow holds the static checks and the build-only jobs. A new job therefore goes in the tests workflow when it runs tests, so that a push to `main` runs it, and otherwise in the checks workflow
+  - A tests workflow holds every job that runs tests, and each of its jobs uploads coverage, test results, or both to Codecov; a checks workflow holds the static checks and the build-only jobs.
+    A new job therefore goes in the tests workflow when it runs tests, so that a push to `main` runs it, and otherwise in the checks workflow
   - [python-controller-checks.yml](.github/workflows/python-controller-checks.yml) and [python-controller-tests.yml](.github/workflows/python-controller-tests.yml)
     - Run the controller's lint, format check, type checks and requirements checks in the `lint` job, and its tests in the `tests` job, in the Python devcontainer image from [.devcontainer/python/Dockerfile](.devcontainer/python/Dockerfile)
   - [js-web-checks.yml](.github/workflows/js-web-checks.yml) and [js-web-tests.yml](.github/workflows/js-web-tests.yml)
@@ -271,9 +334,12 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
     - Verify the actions lockfile on the runner in the `actions-lock` job, as described in [Actions lockfile](#actions-lockfile)
   - [observability-checks.yml](.github/workflows/observability-checks.yml) and [observability-tests.yml](.github/workflows/observability-tests.yml)
     - Run the observability checks on the runner, and the synthetic pipeline tests against the observability stack on the runner
-- [docker.yml](.github/workflows/docker.yml)
-  - Builds production images for all three components in parallel
-  - Publishes them to GHCR when its `push` input is set, and otherwise only validates the build
+- [production-image.yml](.github/workflows/production-image.yml)
+  - Reusable workflow that builds one production image, called once per image in a job named after the area that owns the image's directory
+  - Takes the build context and the image name as input, and publishes the image to GHCR when its `push` input is set, and otherwise only validates the build
+  - Passes its `fetch-depth` and `submodules` inputs to `actions/checkout` and its `build-contexts` input to `docker/build-push-action`, under the same names; the defaults check out only the commit under build, without submodules, and add no build context
+  - The car's build sets `submodules: recursive`.
+    The controller's build sets `fetch-depth: 0` and `build-contexts: root=.`, because setuptools-scm reads the full history from the `.git` directory that [controller/Dockerfile](controller/Dockerfile) bind-mounts from the `root` context
   - Published images: `ghcr.io/ltowarek/dust-mite-car`, `ghcr.io/ltowarek/dust-mite-controller`, `ghcr.io/ltowarek/dust-mite-web`
 - [devcontainer-image.yml](.github/workflows/devcontainer-image.yml)
   - Reusable workflow that builds and publishes one devcontainer image
@@ -392,7 +458,8 @@ Before opening a pull request, run the relevant local checks in the matching dev
 
 ### Actions lockfile
 
-Every action that a workflow uses, including the dependencies of composite actions, is locked to a verified commit in [.github/workflows/actions.lock](.github/workflows/actions.lock) ([ADR 0005](docs/adr/0005-lock-workflow-actions-in-a-lockfile.md)). The lockfile is generated by the [`github/gh-actions-lock`](https://github.com/github/gh-actions-lock) extension and must not be edited by hand.
+Every action that a workflow uses, including the dependencies of composite actions, is locked to a verified commit in [.github/workflows/actions.lock](.github/workflows/actions.lock) ([ADR 0005](docs/adr/0005-lock-workflow-actions-in-a-lockfile.md)).
+The lockfile is generated by the [`github/gh-actions-lock`](https://github.com/github/gh-actions-lock) extension and must not be edited by hand.
 
 After adding a workflow or editing a `uses:` line, regenerate the lockfile and commit it with the change:
 
@@ -400,15 +467,20 @@ After adding a workflow or editing a `uses:` line, regenerate the lockfile and c
 ./scripts/lock_github_actions.sh
 ```
 
-The script installs the extension at the version that CI uses and passes its arguments to `gh actions-lock`. It runs on the host, because it needs an authenticated `gh`. A partial tag, such as `v4`, is narrowed to the full tag on the same commit.
+The script installs the extension at the version that CI uses and passes its arguments to `gh actions-lock`.
+It runs on the host, because it needs an authenticated `gh`.
+A partial tag, such as `v4`, is narrowed to the full tag on the same commit.
 
-The `actions-lock` job of the `infrastructure` area runs the script with `--verify`. It fails when a workflow uses an action that the lockfile does not pin, or when a locked commit cannot be traced to the action's upstream repository. To run the same check locally:
+The `actions-lock` job of the `infrastructure` area runs the script with `--verify`.
+It fails when a workflow uses an action that the lockfile does not pin, or when a locked commit cannot be traced to the action's upstream repository.
+To run the same check locally:
 
 ```bash
 ./scripts/lock_github_actions.sh --verify
 ```
 
-The verification reports one expected warning: the container image of the CI jobs is chosen at runtime, so the lockfile cannot check it. The warning does not fail verification and must not be suppressed; [ADR 0005](docs/adr/0005-lock-workflow-actions-in-a-lockfile.md) explains why.
+The verification reports one expected warning: the container image of the CI jobs is chosen at runtime, so the lockfile cannot check it.
+The warning does not fail verification and must not be suppressed; [ADR 0005](docs/adr/0005-lock-workflow-actions-in-a-lockfile.md) explains why.
 
 ### Dependency updates
 
@@ -421,30 +493,48 @@ The verification reports one expected warning: the container image of the CI job
 | `pip` | yamllint and zizmor in the infrastructure devcontainer's [requirements.txt](.devcontainer/infrastructure/requirements.txt) | `build(deps)` |
 | `github-actions` | Every action in [.github/workflows/](.github/workflows/), one pull request per action | `ci(deps)` |
 
-Every ecosystem has a cooldown of 7 days: Dependabot proposes a release only after it has been public for 7 days, so that a compromised release can be detected first. A pull request that updates an action also regenerates the action's entry in the [actions lockfile](#actions-lockfile).
+Every ecosystem has a cooldown of 7 days: Dependabot proposes a release only after it has been public for 7 days, so that a compromised release can be detected first.
+A pull request that updates an action also regenerates the action's entry in the [actions lockfile](#actions-lockfile).
 
-[dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) enables auto-merge on Dependabot pull requests of all four ecosystems, for every update type including major versions, and approves them as `github-actions[bot]`. Both steps run only when `dependabot/fetch-metadata` reports one of the four ecosystems. The **Require review** ruleset requires one approval of the most recent push, which the bot's approval satisfies, and the `ci-status` and `ci-status-pr-metadata` checks that **Protect main** requires gate the merge, so a pull request with a failing check stays open. The approval requires the repository setting "Allow GitHub Actions to create and approve pull requests".
+[dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) enables auto-merge on Dependabot pull requests of all four ecosystems, for every update type including major versions, and approves them as `github-actions[bot]`.
+Both steps run only when `dependabot/fetch-metadata` reports one of the four ecosystems.
+The **Require review** ruleset requires one approval of the most recent push, which the bot's approval satisfies, and the `ci-status` and `ci-status-pr-metadata` checks that **Protect main** requires gate the merge, so a pull request with a failing check stays open.
+The approval requires the repository setting "Allow GitHub Actions to create and approve pull requests".
 
 ### Rulesets and auto-merge
 
 Two rulesets protect `main`:
 
-- **Protect main** requires the `ci-status` and `ci-status-pr-metadata` checks on a branch that is up to date with `main`, and blocks force-pushes and deletion of `main`. [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) depends on the up-to-date rule. The Repository admin role can bypass this ruleset as an emergency route; auto-merge never uses a bypass.
-- **Require review** requires one approval of the most recent push and allows squash merges only. The Repository admin role is exempt, so the maintainer's pull requests need no approval, including those that the maintainer auto-merges.
+- **Protect main** requires the `ci-status` and `ci-status-pr-metadata` checks on a branch that is up to date with `main`, and blocks force-pushes and deletion of `main`.
+  [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) depends on the up-to-date rule.
+  The Repository admin role can bypass this ruleset as an emergency route; auto-merge never uses a bypass.
+- **Require review** requires one approval of the most recent push and allows squash merges only.
+  The Repository admin role is exempt, so the maintainer's pull requests need no approval, including those that the maintainer auto-merges.
 
-The [AFK GitHub App](docs/development/afk.md#afk-github-app) is not exempt from **Require review**, so it can never merge a pull request. An AFK push to one of the maintainer's pull requests stays unmerged until the maintainer merges it.
+The [AFK GitHub App](docs/development/afk.md#afk-github-app) is not exempt from **Require review**, so it can never merge a pull request.
+An AFK push to one of the maintainer's pull requests stays unmerged until the maintainer merges it.
 
-Enabling auto-merge on a pull request approves whatever the pull request holds when it merges, including every push made after auto-merge was enabled. [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) and [afk-update-branch.yml](.github/workflows/afk-update-branch.yml) therefore refuse a pull request that has auto-merge on, because their push would merge without review. To run either on such a pull request, turn auto-merge off and send the AFK command again. A run reads the auto-merge state only when it starts: if auto-merge is enabled during a run, the run's push merges once its checks pass.
+Enabling auto-merge on a pull request approves whatever the pull request holds when it merges, including every push made after auto-merge was enabled.
+[afk-run-pr.yml](.github/workflows/afk-run-pr.yml) and [afk-update-branch.yml](.github/workflows/afk-update-branch.yml) therefore refuse a pull request that has auto-merge on, because their push would merge without review.
+To run either on such a pull request, turn auto-merge off and send the AFK command again.
+A run reads the auto-merge state only when it starts: if auto-merge is enabled during a run, the run's push merges once its checks pass.
 
-When `main` moves, a pull request that is behind `main` cannot merge until its branch is updated. Press "Update branch" on each such pull request; auto-merge then merges it once its checks pass on the new head.
+When `main` moves, a pull request that is behind `main` cannot merge until its branch is updated.
+Press "Update branch" on each such pull request; auto-merge then merges it once its checks pass on the new head.
 
-Auto-merge honours the Repository admin exemption: [#416](https://github.com/ltowarek/dust-mite/pull/416) merged by auto-merge with no reviews, while its review decision was still `REVIEW_REQUIRED`. GitHub records the maintainer as the merger, because the maintainer enabled auto-merge. The maintainer's pull requests therefore need no approval workflow.
+Auto-merge honours the Repository admin exemption: [#416](https://github.com/ltowarek/dust-mite/pull/416) merged by auto-merge with no reviews, while its review decision was still `REVIEW_REQUIRED`.
+GitHub records the maintainer as the merger, because the maintainer enabled auto-merge.
+The maintainer's pull requests therefore need no approval workflow.
 
 ## Pull request titles
 
-Pull request titles follow [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/). `main` accepts only squash merges, and the squash commit title is the pull request title, so the title becomes the commit title on `main`. Commits on a branch are not checked and may use any message; they form the body of the squash commit.
+Pull request titles follow [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
+`main` accepts only squash merges, and the squash commit title is the pull request title, so the title becomes the commit title on `main`.
+Commits on a branch are not checked and may use any message; they form the body of the squash commit.
 
-The `ci-status-pr-metadata` check in [pr-metadata.yml](.github/workflows/pr-metadata.yml) runs [commitlint](https://commitlint.js.org/) with [`@commitlint/config-conventional`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional) and the scope list from [commitlint.config.mjs](commitlint.config.mjs). The check runs only in CI. To correct a failing title, edit the title; the check runs again without a new push.
+The `ci-status-pr-metadata` check in [pr-metadata.yml](.github/workflows/pr-metadata.yml) runs [commitlint](https://commitlint.js.org/) with [`@commitlint/config-conventional`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional) and the scope list from [commitlint.config.mjs](commitlint.config.mjs).
+The check runs only in CI.
+To correct a failing title, edit the title; the check runs again without a new push.
 
 A title has the form `type(scope)!: description`, in which the scope and `!` are optional, for example `fix(car): brake when the Drive command times out`.
 
@@ -466,25 +556,31 @@ Types:
 
 Scopes:
 
-- The scope is one of the values in the `scope-enum` rule of [commitlint.config.mjs](commitlint.config.mjs). Dependabot sets `deps` or `deps-dev` on its dependency bumps.
+- The scope is one of the values in the `scope-enum` rule of [commitlint.config.mjs](commitlint.config.mjs).
+  Dependabot sets `deps` or `deps-dev` on its dependency bumps.
 - Omit the scope for a change that spans several areas.
 
 Description:
 
-- Start the description with a lowercase letter and do not end it with a full stop. Glossary terms keep their capitals after the first word, for example `feat: show the Telemetry message age`.
+- Start the description with a lowercase letter and do not end it with a full stop.
+  Glossary terms keep their capitals after the first word, for example `feat: show the Telemetry message age`.
 - Keep the whole title within 100 characters.
 
 Breaking changes:
 
-- Add `!` before the colon for a breaking change, for example `feat(car)!: rename the Drive command fields`. Do not use a `BREAKING CHANGE` footer.
+- Add `!` before the colon for a breaking change, for example `feat(car)!: rename the Drive command fields`.
+  Do not use a `BREAKING CHANGE` footer.
 - A change is breaking when it changes the format exchanged between the car, the streamer and the browser (a Drive command, a Telemetry message or an endpoint path), or when it renames or removes an environment variable declared in [scripts/dump_env.sh](scripts/dump_env.sh).
 
-GitHub's Revert button opens a pull request titled `Revert "…"`. Rename it to `revert: …` before merging.
+GitHub's Revert button opens a pull request titled `Revert "…"`.
+Rename it to `revert: …` before merging.
 
 ## Pull request checklist
 
 - Reference the related GitHub Issue (or explain why none is needed).
-- Write the description in three sections: **Summary** (the smallest diagram, diff sketch or tree that shows the change), **Evidence** (before and after: output, test runs or screenshots) and **Merge Danger** (one-way or two-way door, and blast radius). An agent session writes it with the `mattpocock-skills:pr` skill. An AFK run fills the same sections through its output schema.
+- Write the description in three sections: **Summary** (the smallest diagram, diff sketch or tree that shows the change), **Evidence** (before and after: output, test runs or screenshots) and **Merge Danger** (one-way or two-way door, and blast radius).
+  An agent session writes it with the `mattpocock-skills:pr` skill.
+  An AFK run fills the same sections through its output schema.
 - Run relevant checks/tests for the component you changed.
 - Update docs ([README.md](README.md), [docs/](docs/)) when behavior or workflows change.
 

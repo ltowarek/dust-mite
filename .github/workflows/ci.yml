@@ -52,14 +52,41 @@ jobs:
       image: ghcr.io/ltowarek/dust-mite-python-devcontainer
       write-cache: false
 
-  docker:
+  cpp-car-production-image:
     permissions:
       contents: read
       packages: write
 
-    uses: $/.github/workflows/docker.yml
+    uses: $/.github/workflows/production-image.yml
     with:
+      context: ./car
+      image: ghcr.io/ltowarek/dust-mite-car
       push: false
+      submodules: recursive
+
+  js-web-production-image:
+    permissions:
+      contents: read
+      packages: write
+
+    uses: $/.github/workflows/production-image.yml
+    with:
+      context: ./web
+      image: ghcr.io/ltowarek/dust-mite-web
+      push: false
+
+  python-controller-production-image:
+    permissions:
+      contents: read
+      packages: write
+
+    uses: $/.github/workflows/production-image.yml
+    with:
+      context: ./controller
+      image: ghcr.io/ltowarek/dust-mite-controller
+      push: false
+      fetch-depth: 0
+      build-contexts: root=.
 
   cpp-car-checks:
     needs: cpp-car-image
@@ -167,18 +194,20 @@ jobs:
       - cpp-car-image
       - cpp-car-checks
       - cpp-car-tests
-      - docker
+      - cpp-car-production-image
       - infrastructure-image
       - infrastructure-checks
       - infrastructure-tests
       - js-web-image
       - js-web-checks
       - js-web-tests
+      - js-web-production-image
       - observability-checks
       - observability-tests
       - python-controller-image
       - python-controller-checks
       - python-controller-tests
+      - python-controller-production-image
     if: always()
     permissions: {}
     runs-on: ubuntu-latest

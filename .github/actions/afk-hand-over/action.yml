@@ -1,10 +1,7 @@
 name: AFK hand-over
-description: Upload an AFK agent's commits as a git bundle and its structured output as one artifact for the publish job, or set the agent's error after a failed agent
+description: Write an AFK agent's commits as a git bundle and its structured output into one folder for the publish job, or set the agent's error after a failed agent
 
 inputs:
-  artifact:
-    description: The artifact's name, unique within the workflow run
-    required: true
   agent-outcome:
     description: The outcome of the agent step, such as success, failure or skipped
     required: true
@@ -18,6 +15,9 @@ inputs:
     default: ""
 
 outputs:
+  work-path:
+    description: The folder that holds the agent's work
+    value: ${{ steps.hand-over.outputs.work-path }}
   agent-error:
     description: The error that the agent reports, set only when the agent step failed
     value: ${{ steps.hand-over.outputs.agent-error }}
@@ -34,21 +34,11 @@ runs:
       shell: bash
       env:
         AFK_PYTHON: ${{ steps.afk.outputs.python }}
-        AFK_AGENT_WORK: ${{ runner.temp }}/afk-agent-work
+        AFK_AGENT_WORK_PATH: ${{ runner.temp }}/afk-agent-work
         AFK_AGENT_OUTCOME: ${{ inputs.agent-outcome }}
         AFK_AGENT_OUTPUT: ${{ inputs.agent-output }}
         AFK_EXECUTION_FILE: ${{ inputs.execution-file }}
         GH_REPO: ${{ github.repository }}
       run: |
         "$AFK_PYTHON" -m afk hand-over
-
-    - name: Upload the agent's work
-      if: inputs.agent-outcome != 'failure'
-      uses: actions/upload-artifact@v7.0.2
-      with:
-        name: ${{ inputs.artifact }}
-        path: ${{ runner.temp }}/afk-agent-work
-        if-no-files-found: error
-        retention-days: 1
-        # A re-run of the job replaces the earlier attempt's artifact.
-        overwrite: true
+        echo "work-path=$AFK_AGENT_WORK_PATH" >>"$GITHUB_OUTPUT"

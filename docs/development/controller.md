@@ -23,7 +23,8 @@ If checks fail, apply automatic fixes:
 ## Controller test types
 
 - Unit tests: validate individual controller modules and functions in isolation using focused test doubles where needed; implemented in [controller/tests/unit/](../../controller/tests/unit/).
-- Integration tests: validate interactions across controller boundaries (for example websocket communication and message flow) using multi-component test scenarios; implemented in [controller/tests/integration/](../../controller/tests/integration/). Some require a real, connected device and are marked `@pytest.mark.dut` — skipped by default, run with `./scripts/run_tests.sh -- tests/integration --dut`, never run in CI.
+- Integration tests: validate interactions across controller boundaries (for example websocket communication and message flow) using multi-component test scenarios; implemented in [controller/tests/integration/](../../controller/tests/integration/).
+  Some require a real, connected device and are marked `@pytest.mark.dut` — skipped by default, run with `./scripts/run_tests.sh -- tests/integration --dut`, never run in CI.
 - E2E tests: validate full user-level control flows across the complete stack (controller input to observable car behavior and outputs) in realistic deployment conditions; not implemented yet.
 
 Run specific suites:
@@ -49,7 +50,8 @@ The controller uses three requirement sets:
 - `requirements/dev.in` → `requirements/dev.txt`: development tooling and test dependencies.
 - `requirements/rpi.in` → `requirements/rpi.txt`: Raspberry Pi camera runtime dependencies.
 
-Edit `.in` files only. Generated `.txt` files are pinned dependencies and should be updated via scripts.
+Edit `.in` files only.
+Generated `.txt` files are pinned dependencies and should be updated via scripts.
 
 ### Update and verify dependencies
 
