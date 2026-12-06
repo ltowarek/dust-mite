@@ -39,6 +39,9 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    env:
+      BUILDCACHE: type=gha,scope=${{ inputs.image }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -72,5 +75,5 @@ jobs:
           push: ${{ inputs.push }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: ${{ env.BUILDCACHE }}
+          cache-to: ${{ format('{0},mode=max', env.BUILDCACHE) }}
