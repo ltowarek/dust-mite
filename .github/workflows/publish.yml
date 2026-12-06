@@ -54,14 +54,40 @@ jobs:
       image: ghcr.io/ltowarek/dust-mite-python-devcontainer
       write-cache: true
 
-  docker:
+  cpp-car-production-image:
     permissions:
       contents: read
       packages: write
 
-    uses: $/.github/workflows/docker.yml
+    uses: $/.github/workflows/production-image.yml
     with:
+      context: ./car
+      image: ghcr.io/ltowarek/dust-mite-car
       push: true
+      submodules: true
+
+  js-web-production-image:
+    permissions:
+      contents: read
+      packages: write
+
+    uses: $/.github/workflows/production-image.yml
+    with:
+      context: ./web
+      image: ghcr.io/ltowarek/dust-mite-web
+      push: true
+
+  python-controller-production-image:
+    permissions:
+      contents: read
+      packages: write
+
+    uses: $/.github/workflows/production-image.yml
+    with:
+      context: ./controller
+      image: ghcr.io/ltowarek/dust-mite-controller
+      push: true
+      git-history: true
 
   cpp-car-tests:
     needs: cpp-car-image

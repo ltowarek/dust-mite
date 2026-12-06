@@ -1,0 +1,63 @@
+name: Production image
+
+on:
+  workflow_call:
+    inputs:
+      context:
+        description: Path to the build context, which holds the Dockerfile
+        required: true
+        type: string
+      image:
+        description: Image name without a tag, such as ghcr.io/owner/name
+        required: true
+        type: string
+      push:
+        description: Whether to publish the image to GHCR
+        required: true
+        type: boolean
+      submodules:
+        description: Whether to check out the submodules recursively
+        required: false
+        default: false
+        type: boolean
+      git-history:
+        description: Whether to check out the full history and pass the repository root as the `root` build context
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          submodules: ${{ inputs.submodules && 'recursive' || 'false' }}
+          fetch-depth: ${{ !inputs.git-history && 1 || 0 }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ${{ inputs.context }}
+          build-contexts: ${{ inputs.git-history && 'root=.' || '' }}
+          push: ${{ inputs.push }}
+          tags: ${{ inputs.image }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
