@@ -1,0 +1,96 @@
+# AFK ([tools/afk/](../../tools/afk/))
+
+## AFK commands
+
+The maintainer starts an AFK run with an AFK command: a new conversation comment on an issue or pull request whose first line is exactly one of the following commands. The rest of the comment is ignored, so a ticket's agent brief remains the only instruction to the AFK run.
+
+| Command | On | Starts |
+|---|---|---|
+| `/afk implement` | A ticket or a spec | An AFK run that implements the ticket, or an AFK spec implementation that works through the spec's child tickets one AFK run at a time on one branch |
+| `/afk implement` | A pull request | An AFK run that addresses the pull request's unresolved conversation |
+| `/afk update-branch` | A pull request | An AFK run that merges `main` into the pull request's branch and resolves the conflicts |
+
+Only the repository owner's commands are accepted. An edited comment, a review comment and a review summary are not commands. [afk-dispatch.yml](../../.github/workflows/afk-dispatch.yml) reacts 👀 to an accepted command, and the AFK run reacts 🚀 when it succeeds or 😕 when it fails or is refused. The end reaction replaces the 👀: the App adds it, then removes its own 👀, which it finds by the `AFK_APP_BOT_ID` Actions variable, so that a finished command does not read as still running. To start an AFK run without a comment, run the workflow from the Actions tab with only the target's number. [ADR 0007](../adr/0007-start-afk-runs-by-comment-command.md) explains why commands are comments.
+
+Labels record the state of the AFK loop only, and the AFK GitHub App sets them:
+
+| Label | Meaning |
+|---|---|
+| `afk:queued` | The ticket waits for its open blocking tickets, or the spec for one of its child tickets to be unblocked; its AFK run starts then and reacts to the command that queued it. A command on it is refused. |
+| `afk:in-progress` | An AFK run is queued or running, or an AFK spec implementation is in progress. A command on it is refused. |
+| `afk:blocked` | The last AFK run failed or was refused; its comment says why. A new command clears it. |
+
+## AFK GitHub App
+
+AFK agent sessions act as one GitHub App, installed only on dust-mite. The App has Contents, Pull requests, Issues and Checks write, Actions and Metadata read, and no Workflows permission. Because it has no Actions write permission, a leaked App token cannot start a workflow, and the AFK workflows dispatch AFK runs with their own `GITHUB_TOKEN`. To create the App, run [scripts/wizards/setup_afk_github_app.sh](../../scripts/wizards/setup_afk_github_app.sh) on the host, where `gh` is authenticated. The wizard stores the App's slug, Client ID and bot id in the `AFK_APP_SLUG`, `AFK_APP_CLIENT_ID` and `AFK_APP_BOT_ID` Actions variables, and its private key in the `AFK_APP_PRIVATE_KEY` Actions secret.
+
+Car agent sessions use a second private key of the same App, which is stored on the host outside the repository. To add the Checks permission and the second key, run [scripts/wizards/setup_afk_car_key.sh](../../scripts/wizards/setup_afk_car_key.sh) on the host. The wizard moves the key to a path that you choose, writes that path to `AFK_APP_KEY_FILE` in `.env`, and checks the installation's permissions with the new key.
+
+## AFK actions and dry runs
+
+The AFK loop's decisions live in the `afk` package in [tools/afk/](../../tools/afk/), not in workflow bash ([ADR 0008](../adr/0008-complex-automation-logic-in-tested-python.md)). Its pure core decides a phase's writes, called effects; its shell reads GitHub with `gh` and the repository with `git`, each through its own runner, and passes each effect to a writer, which carries it out with a `gh` subcommand or with `git push`, and sets the phase's step outputs. `git` runs without the phase's token variables. `git push` runs no hooks or credential helpers and takes the App's token as an `http.extraheader` for `https://github.com/` only, set in its environment, not its arguments. Each phase runs in a composite action in [.github/actions/](../../.github/actions/), which a workflow calls with the `$/` self-repository syntax, so the action installs the package from the workflow's own commit without a checkout. Each action first calls the [setup-afk](../../.github/actions/setup-afk/action.yml) action with `$/`, which loads it from the same commit. setup-afk sets up Python 3.11, the version the package's checks and tests run on, with `actions/setup-python`, without changing the calling job's `PATH` or environment, installs the package with the runtime requirements pinned in `base.txt` into a venv in `$RUNNER_TEMP`, and returns the venv's Python in its `python` output. The action then runs `python -m afk <phase>` with that Python. Each run workflow reads its agent's output schema with the [afk-agent-schema](../../.github/actions/afk-agent-schema/action.yml) action, loaded with `$/`, so that the schema comes from the workflow's own commit, not from the commit that the job checked out. [AFK tooling](../../CODING_STANDARDS.md#afk-tooling) holds the rules for the package's layout and its actions' inputs, and [Scripts and tooling](../../CODING_STANDARDS.md#scripts-and-tooling) says how an action passes untrusted values.
+
+Every action that writes takes a `dry-run` input. In a dry run, the action reports each write as JSON in its `effects` output, for example `[{"type": "Comment", "number": 7, "body": "…"}]`, and calls neither `gh` nor `git` for it. Every read, token mint and output stays real. Every AFK App token that a dry run mints has read permissions only. Every AFK action takes the App's token in its `app-token` input, never the App's private key, so that an action can use only the permissions that its caller requested. The caller mints the token with `actions/create-github-app-token`, in the step before the action's. Each run workflow requests write permissions only when its `dry-run` input is `false`, with `${{ inputs.dry-run && 'read' || 'write' }}`, and the action tests request read permissions. [AFK tooling](../../CODING_STANDARDS.md#afk-tooling) says how each mint sets its permissions. A dry run that tries to write therefore fails with a 403 instead of writing; the fix belongs in the action, not in a wider token.
+
+### AFK comment format
+
+Every AFK App comment follows one format: a fixed order of sections, separated by blank lines, in which every section but the run line is optional. The `CommentBody` dataclass in [tools/afk/src/afk/comment.py](../../tools/afk/src/afk/comment.py) takes the sections as optional fields, and its `render()` returns them as text in this order:
+
+1. **Summary**: what happened, in the AFK App's words.
+2. **Reason**: `**Reason:** …`.
+3. **Details**: text that the agent wrote, such as spec gaps, a conflict summary or a reply on a pull request.
+4. **Follow-ups already covered**: the `## Follow-ups already covered` heading and its list.
+5. **Next step**: what the maintainer does now.
+6. **Marker**: the hidden AFK command marker, which the maintainer never sees.
+7. **Run**: `**Run:** <url>`, always present and always last.
+
+A comment has at least a Summary or Details. The check phases build a refusal's full text, its Summary and any Next step, in their `refusal` output, and finish posts it unchanged.
+
+Every AFK App comment, from any workflow, ends with `**Run:** <url>`, a link to the workflow run that posted it: the AFK run for an AFK run's comments, and their own workflow run for the comments of [afk-dispatch.yml](../../.github/workflows/afk-dispatch.yml) and [afk-promote-queued.yml](../../.github/workflows/afk-promote-queued.yml). The writer appends the line to each write that posts a comment before it records or carries out the write, so a dry run's `effects` hold the final text, and no phase writes a run link into a comment itself. Follow-up ticket bodies and pull request bodies are not comments and keep their own run links.
+
+### AFK unit tests
+
+The tests in [tools/afk/tests/](../../tools/afk/tests/) check a phase's writes as effects. [Tests](../../CODING_STANDARDS.md#tests) and [AFK tooling](../../CODING_STANDARDS.md#afk-tooling) hold the rules for writing them.
+
+### AFK action tests
+
+The `infrastructure` area runs each AFK action on GitHub under its production job's read permissions and with a read-only token of the AFK App, as a dry run, so CI never writes to the tracker. Each case runs the action against a real closed ticket; [AFK tooling](../../CODING_STANDARDS.md#afk-tooling) says how a case is named and what it checks. A case relies on its tickets staying in the state that its comment in [infrastructure-checks.yml](../../.github/workflows/infrastructure-checks.yml) describes; when one changes, pick another ticket. The `afk-hand-over-run-receive`, `afk-hand-over-run-pr-receive` and `afk-hand-over-update-branch-receive` tests read no ticket: each case runs the [afk-hand-over](../../.github/actions/afk-hand-over/action.yml) action on commits made in the checkout, resets the checkout to the agent's base, as the `publish` job's fresh checkout starts, and runs the test's receive action on the artifact.
+
+### AFK workflow tests
+
+The `infrastructure` area's `afk-run-workflow` job calls the pull request's own [afk-run.yml](../../.github/workflows/afk-run.yml) through `workflow_call`, as a dry run, on the canary ticket, a closed ticket that asks the agent to create `docs/afk-canary.md` holding the line `canary`. Its number is in the `AFK_CANARY_TICKET` repository variable, and the maintainer is unsubscribed from it, so CI never notifies anyone. The run's agent is real but runs on `claude-haiku-5-5` at `low` effort, so each CI run spends little of the Claude subscription's limits; nothing it commits is pushed, so the file never reaches `main`. The test thereby covers the job wiring, the outputs passed between jobs and the agent's structured output before the workflow merges. The `afk-run-workflow-assertions` job then checks the planned effects with one `jq -e` step per behaviour: publish pushes and opens a draft pull request whose body starts with `Closes #<canary>`, finish clears `afk:in-progress`, finish replaces the App's 👀 on the command with the end reaction, and finish plans no failure comment. A spec gap or needs-car stop from the agent on the canary ticket also fails the test. Each of the three workflow tests passes the id of #375's second AFK command, a comment from a finished run that still holds the App's 👀, so that finish reads the App's reaction as a comment-started run does.
+
+The `afk-run-pr-workflow` job likewise calls the pull request's own [afk-run-pr.yml](../../.github/workflows/afk-run-pr.yml) as a dry run, with the same model and effort, on the canary PR: an open draft pull request that never merges, whose branch creates `docs/afk-canary.md` holding the line `canary`, and which has one unresolved review comment that asks for a second line. Its number is in the `AFK_CANARY_PR` repository variable, and the maintainer is unsubscribed from it. Nothing starts a real AFK run on it, nothing resolves its review thread, and nothing enables auto-merge on it; the run's check goes ahead only with an unresolved thread and auto-merge off. The `afk-run-pr-workflow-assertions` job checks that publish pushes the agent's commits with a lease on the pull request's head, that publish replies in the pull request's review thread, that finish clears `afk:in-progress`, that finish replaces the App's 👀 on the command with the end reaction, and that finish plans no failure comment. The `afk-run-pr-check` action test also reads the canary PR.
+
+The `afk-update-branch-workflow` job likewise calls the pull request's own [afk-update-branch.yml](../../.github/workflows/afk-update-branch.yml) as a dry run, with the same model and effort, on the canary PR. The canary PR's branch sits on an older commit of `main` and does not conflict with it, so the run merges `main` cleanly and runs no agent; nothing is pushed, so the branch stays behind `main` for the next run. Never update the canary PR's branch with `main`: the run would then find nothing to merge, and the test fails. The `afk-update-branch-workflow-assertions` job checks that publish pushes the merge with a lease on the pull request's head and comments the merge on the canary PR, that finish clears `afk:in-progress`, that finish replaces the App's 👀 on the command with the end reaction, and that finish plans no failure comment. The `afk-update-branch-check` action test also reads the canary PR.
+
+A run started through `workflow_call` runs as the pull request's author, not as the AFK dispatcher's `github-actions`, so the `afk-dispatched-run-workflow` job also starts [afk-run.yml](../../.github/workflows/afk-run.yml) on the canary ticket and [afk-run-pr.yml](../../.github/workflows/afk-run-pr.yml) on the canary PR as the dispatcher does: it sends a `workflow_dispatch` with its `GITHUB_TOKEN`, for the pull request's branch, as a dry run with the same model and effort. It then waits for that run and fails, printing the run's jobs and annotations, unless the run succeeds. The dispatched run is separate from the CI run, so it has its own entry in the Actions tab, named with ` (dry run)`, and it keeps running if CI is cancelled. [afk-update-branch.yml](../../.github/workflows/afk-update-branch.yml) is not dispatched, because its canary run starts no agent.
+
+Every workflow test, whether called or dispatched, is a dry run, so each of its `check`, `publish` and `finish` jobs mints a read-only token of the AFK App, as [AFK actions and dry runs](#afk-actions-and-dry-runs) describes. The agent's job holds only its own read-only `GITHUB_TOKEN` in every run.
+
+`ci.yml` grants the infrastructure checks `actions: write` for two reasons. The `afk-dispatched-run-workflow` job dispatches with it, and the called workflow's `finish` job requests it to dispatch a spec's next run, which a dry run never does; GitHub refuses to start a nested job that requests more than its caller grants. It grants `checks: read` for the same reason: each `finish` job reads the failed job's annotations.
+
+`claude-code-action` refuses a run that a bot outside its `allowed_bots` list started. Each run workflow therefore allows `github-actions`, because [afk-dispatch.yml](../../.github/workflows/afk-dispatch.yml), [afk-promote-queued.yml](../../.github/workflows/afk-promote-queued.yml) and a spec's `finish` job dispatch runs with `GITHUB_TOKEN`, whose runs GitHub starts as `github-actions`. The AFK App, which has no Actions permission, cannot start a run, so a real AFK run never allows it.
+
+A dry run in a pull request's CI starts as whoever last pushed to its branch. Dependabot pull requests run the same tests, so the AFK App's private key and `CLAUDE_CODE_OAUTH_TOKEN` are also Dependabot secrets, and in a dry run each run workflow also allows `dependabot`. The AFK App pushes every AFK pull request's branch, so in a dry run each run workflow also allows the App's slug, `vars.AFK_APP_SLUG`. A real AFK run allows neither.
+
+## AFK publish job
+
+[afk-run.yml](../../.github/workflows/afk-run.yml), [afk-run-pr.yml](../../.github/workflows/afk-run-pr.yml) and [afk-update-branch.yml](../../.github/workflows/afk-update-branch.yml) each run the agent in one job and publish its work from a second job, `publish`. The agent runs with `Bash` on a runner whose user has passwordless `sudo`, so it can change anything that later runs on that runner, such as `gh` or `git` on `PATH`, the checkout's hooks, or downloaded action code, and read the job's secrets from the runner's memory. The agent's job therefore holds no write token and no secret of the App: `claude-code-action` takes the job's own `GITHUB_TOKEN`, with `contents`, `issues` and `pull-requests` read, and `CLAUDE_CODE_OAUTH_TOKEN` is the job's only secret. GitHub's guidance for workflows that handle untrusted code works the same way: the job that runs untrusted code holds no secrets, and a separate privileged job consumes only its artifact. The boundary does not rely on any sandbox of `claude-code-action`; [ADR 0011](../adr/0011-publish-afk-work-from-a-job-the-agent-never-ran-in.md) explains why.
+
+The agent's job ends with the [afk-hand-over](../../.github/actions/afk-hand-over/action.yml) action, which runs `python -m afk hand-over`. It uploads one artifact, named after the workflow, for example `afk-run-agent-work`, which holds:
+
+- `agent.bundle`, a `git bundle` of the agent's commits: the commits in `HEAD` that no branch of the checkout holds; the file is absent when the agent made no commits
+- `agent-output.json`, the agent's structured output
+
+After a failed agent step, the action uploads nothing and sets the agent's error for the `finish` job. The artifact holds only the agent's commits, so changes that the agent left uncommitted are dropped.
+
+The `publish` job runs on a fresh runner after the agent's job succeeds. It checks out the workflow's commit, which is `main` in a real run, with every branch, and restores no Actions cache. Its receive action, [afk-run-receive](../../.github/actions/afk-run-receive/action.yml), [afk-run-pr-receive](../../.github/actions/afk-run-pr-receive/action.yml) or [afk-update-branch-receive](../../.github/actions/afk-update-branch-receive/action.yml), downloads only the named artifact and runs `python -m afk run-receive`, `run-pr-receive` or `update-branch-receive`, before the job mints its write token. Each of these phases applies its workflow's base rule, and shares the rest with the others in the `receive` module. receive fetches the bundle and moves `HEAD` to the bundle's tip with `git update-ref`, so that none of the agent's files are written to the checkout. It refuses commits that do not sit on their expected base:
+
+| Workflow | Expected base |
+|---|---|
+| [afk-run.yml](../../.github/workflows/afk-run.yml) | The run's branch when it exists, and the checked-out commit otherwise, as the agent's job chose |
+| [afk-run-pr.yml](../../.github/workflows/afk-run-pr.yml) | The pull request's `head-sha`, which the `check` job read |
+| [afk-update-branch.yml](../../.github/workflows/afk-update-branch.yml) | Both `head-sha` and the merged `main` commit, which must be on `main`; commits that leave out the merged commit hold no committed merge |
+
+receive then re-runs the `.github/` and `tools/` refusal on the agent's commits, with `--diff-merges=remerge` for an update-branch run. Every output of the agent's job is untrusted. The expected base therefore comes from the `check` job or from the `publish` job's own checkout, except the merged `main` commit, which only the agent's job knows and which receive therefore requires to be on `main`. The merge result, `up-to-date`, `clean` or `conflict`, also comes from the agent's job; it decides only the merge comment and whether the job pushes. The job's publish action then runs `python -m afk` from the package that setup-afk installs from the workflow's own commit, never from the bundle's tree.

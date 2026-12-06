@@ -34,6 +34,7 @@ This file is a lightweight navigation guide for coding agents.
   - Car: [docs/development/car.md](docs/development/car.md)
   - Observability: [docs/development/observability.md](docs/development/observability.md)
   - Infrastructure: [docs/development/infrastructure.md](docs/development/infrastructure.md)
+  - AFK: [docs/development/afk.md](docs/development/afk.md)
 - Repo-level automation and helper scripts: [scripts/](scripts/)
 - Observability stack, tracing architecture, service names, and pipeline tests (synthetic + real-data): [docs/development/observability.md](docs/development/observability.md#observability)
 - GitHub issue label taxonomy (type and component labels): [CONTRIBUTING.md](CONTRIBUTING.md#issue-labels)
