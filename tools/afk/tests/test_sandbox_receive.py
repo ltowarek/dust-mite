@@ -63,6 +63,19 @@ def receive(
     return received, outputs, json.loads(outputs["effects"])
 
 
+def receive_from(
+    agent: Repository, desk: Repository, base: str, tmp_path: Path
+) -> tuple[bool, list[dict[str, object]]]:
+    """Bundle the agent's commits after `base`, then take them into `desk`."""
+    work = make_work(tmp_path / "work")
+    commits = agent.git("rev-list", "--count", f"{base}..HEAD").strip()
+    if commits != "0":
+        bundle = str(work / "agent.bundle")
+        agent.git("bundle", "create", "--quiet", bundle, "HEAD", "--not", base)
+    received, _, effects = receive(GIT, desk.env, work, base, tmp_path)
+    return received, effects
+
+
 class TestReceiveHandOver:
     def test_takes_in_the_agent_s_output(self, tmp_path: Path) -> None:
         work = make_work(tmp_path / "work")
@@ -112,82 +125,66 @@ class TestReceiveHandOver:
 
         assert (received, effects) == (False, make_refusal_effects(reason))
 
-    class TestWithRealGit:
-        @staticmethod
-        def receive_from(
-            agent: Repository, desk: Repository, base: str, tmp_path: Path
-        ) -> tuple[bool, list[dict[str, object]]]:
-            """Bundle the agent's commits after `base`, then take them into `desk`."""
-            work = make_work(tmp_path / "work")
-            commits = agent.git("rev-list", "--count", f"{base}..HEAD").strip()
-            if commits != "0":
-                bundle = str(work / "agent.bundle")
-                agent.git("bundle", "create", "--quiet", bundle, "HEAD", "--not", base)
-            received, _, effects = receive(GIT, desk.env, work, base, tmp_path)
-            return received, effects
+    def test_takes_the_agent_s_commits(self, tmp_path: Path) -> None:
+        origin = make_origin(tmp_path)
+        desk, agent = origin.clone("desk"), origin.clone("agent")
+        tip = agent.commit("docs/b.md")
 
-        def test_takes_the_agent_s_commits(self, tmp_path: Path) -> None:
-            origin = make_origin(tmp_path)
-            desk, agent = origin.clone("desk"), origin.clone("agent")
-            tip = agent.commit("docs/b.md")
+        received, _ = receive_from(agent, desk, origin.head(), tmp_path)
 
-            received, _ = self.receive_from(agent, desk, origin.head(), tmp_path)
+        assert (received, desk.head()) == (True, tip)
 
-            assert (received, desk.head()) == (True, tip)
+    def test_stays_on_the_base_without_a_bundle(self, tmp_path: Path) -> None:
+        origin = make_origin(tmp_path)
+        desk, agent = origin.clone("desk"), origin.clone("agent")
 
-        def test_stays_on_the_base_without_a_bundle(self, tmp_path: Path) -> None:
-            origin = make_origin(tmp_path)
-            desk, agent = origin.clone("desk"), origin.clone("agent")
+        received, effects = receive_from(agent, desk, origin.head(), tmp_path)
 
-            received, effects = self.receive_from(agent, desk, origin.head(), tmp_path)
+        assert (received, effects, desk.head()) == (True, [], origin.head())
 
-            assert (received, effects, desk.head()) == (True, [], origin.head())
+    def test_refuses_a_protected_path_and_leaves_head(self, tmp_path: Path) -> None:
+        origin = make_origin(tmp_path)
+        desk, agent = origin.clone("desk"), origin.clone("agent")
+        agent.commit("tools/x.py")
 
-        def test_refuses_a_protected_path_and_leaves_head(self, tmp_path: Path) -> None:
-            origin = make_origin(tmp_path)
-            desk, agent = origin.clone("desk"), origin.clone("agent")
-            agent.commit("tools/x.py")
+        received, effects = receive_from(agent, desk, origin.head(), tmp_path)
 
-            received, effects = self.receive_from(agent, desk, origin.head(), tmp_path)
+        assert (received, effects, desk.head()) == (
+            False,
+            make_refusal_effects(PROTECTED),
+            origin.head(),
+        )
 
-            assert (received, effects, desk.head()) == (
-                False,
-                make_refusal_effects(PROTECTED),
-                origin.head(),
-            )
+    def test_refuses_an_unreadable_bundle_and_leaves_head(self, tmp_path: Path) -> None:
+        origin = make_origin(tmp_path)
+        desk = origin.clone("desk")
+        work = make_work(tmp_path / "work")
+        (work / "agent.bundle").write_text("not a bundle")
+        base = origin.head()
 
-        def test_refuses_an_unreadable_bundle_and_leaves_head(
-            self, tmp_path: Path
-        ) -> None:
-            origin = make_origin(tmp_path)
-            desk = origin.clone("desk")
-            work = make_work(tmp_path / "work")
-            (work / "agent.bundle").write_text("not a bundle")
-            base = origin.head()
+        received, _, effects = receive(GIT, desk.env, work, base, tmp_path)
 
-            received, _, effects = receive(GIT, desk.env, work, base, tmp_path)
+        assert (received, effects, desk.head()) == (
+            False,
+            make_refusal_effects(
+                f"Refused to publish: the agent's commits do not sit on {base}."
+            ),
+            base,
+        )
 
-            assert (received, effects, desk.head()) == (
-                False,
-                make_refusal_effects(
-                    f"Refused to publish: the agent's commits do not sit on {base}."
-                ),
-                base,
-            )
+    def test_refuses_commits_that_rewrite_the_base(self, tmp_path: Path) -> None:
+        origin = make_origin(tmp_path)
+        base = origin.commit("docs/b.md")
+        desk, agent = origin.clone("desk"), origin.clone("agent")
+        agent.git("reset", "--quiet", "--hard", "HEAD~1")
+        agent.commit("docs/c.md")
 
-        def test_refuses_commits_that_rewrite_the_base(self, tmp_path: Path) -> None:
-            origin = make_origin(tmp_path)
-            base = origin.commit("docs/b.md")
-            desk, agent = origin.clone("desk"), origin.clone("agent")
-            agent.git("reset", "--quiet", "--hard", "HEAD~1")
-            agent.commit("docs/c.md")
+        received, effects = receive_from(agent, desk, base, tmp_path)
 
-            received, effects = self.receive_from(agent, desk, base, tmp_path)
-
-            assert (received, effects, desk.head()) == (
-                False,
-                make_refusal_effects(
-                    f"Refused to publish: the agent's commits do not sit on {base}."
-                ),
-                base,
-            )
+        assert (received, effects, desk.head()) == (
+            False,
+            make_refusal_effects(
+                f"Refused to publish: the agent's commits do not sit on {base}."
+            ),
+            base,
+        )
