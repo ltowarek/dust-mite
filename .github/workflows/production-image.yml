@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       image:
-        description: Image reference to tag the build with, such as ghcr.io/owner/name, which Docker tags latest, or ghcr.io/owner/name:v1
+        description: Image name without a tag, such as ghcr.io/owner/name; the workflow tags it latest
         required: true
         type: string
       push:
