@@ -484,7 +484,7 @@ Profiling is on whenever the profiles endpoint is set, like tracing and logs. Pr
 `OTEL_EXPORTER_OTLP_PROFILES_ENDPOINT`, else `OTEL_EXPORTER_OTLP_ENDPOINT` +
 `/v1development/profiles`: the profiles signal is still in development, so the pinned collector
 serves it under the development version rather than `v1`. The headless stack's streamer therefore
-always profiles ([ADR 0007](docs/adr/0007-streamer-always-profiles-car-profiles-in-debug-build.md)).
+always profiles ([ADR 0012](docs/adr/0012-streamer-always-profiles-car-profiles-in-debug-build.md)).
 
 To profile a run:
 
