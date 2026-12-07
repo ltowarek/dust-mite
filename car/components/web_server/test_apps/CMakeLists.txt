@@ -4,16 +4,16 @@ set(COMPONENTS main)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(web_server_test)
 
-# Opt-in via CONFIG_WEB_SERVER_TEST_UBSAN (see CONTRIBUTING.md); scoped to the
-# component under test since enabling UBSan project-wide grows code/data size
-# too much to fit on-target.
+# Opt-in via CONFIG_WEB_SERVER_TEST_UBSAN (see docs/development/car.md);
+# scoped to the component under test since enabling UBSan project-wide grows
+# code/data size too much to fit on-target.
 if(CONFIG_WEB_SERVER_TEST_UBSAN)
     idf_component_get_property(web_server_lib web_server COMPONENT_LIB)
     target_compile_options(${web_server_lib} PRIVATE "-fsanitize=undefined" "-fno-sanitize=shift-base")
 endif()
 
-# Opt-in via CONFIG_WEB_SERVER_TEST_COVERAGE (see CONTRIBUTING.md); scoped to
-# the component under test.
+# Opt-in via CONFIG_WEB_SERVER_TEST_COVERAGE (see docs/development/car.md);
+# scoped to the component under test.
 if(CONFIG_WEB_SERVER_TEST_COVERAGE)
     idf_component_get_property(web_server_lib web_server COMPONENT_LIB)
     target_compile_options(${web_server_lib} PRIVATE "--coverage")

@@ -1,5 +1,6 @@
-# Debug overlay: the off-by-default system metrics and the CPU profiler (see CONTRIBUTING.md
-# "Profiling"). CI builds it so their #ifdef branches compile; flash it to debug the car.
+# Debug overlay: the off-by-default system metrics and the CPU profiler (see
+# docs/development/car.md "Feature flags"). CI builds it so their #ifdef branches compile;
+# flash it to debug the car.
 CONFIG_SYSTEM_METRICS_TASK_STATS_ENABLED=y
 CONFIG_SYSTEM_METRICS_LARGEST_FREE_BLOCK_ENABLED=y
 CONFIG_ESP_OPENTELEMETRY_PROFILING_ENABLED=y

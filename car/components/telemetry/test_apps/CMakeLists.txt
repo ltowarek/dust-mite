@@ -6,16 +6,16 @@ set(COMPONENTS main)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(telemetry_test)
 
-# Opt-in via CONFIG_TELEMETRY_TEST_UBSAN (see CONTRIBUTING.md); scoped to the
-# component under test since enabling UBSan project-wide grows code/data size
-# too much to fit on-target.
+# Opt-in via CONFIG_TELEMETRY_TEST_UBSAN (see docs/development/car.md);
+# scoped to the component under test since enabling UBSan project-wide grows
+# code/data size too much to fit on-target.
 if(CONFIG_TELEMETRY_TEST_UBSAN)
     idf_component_get_property(telemetry_lib telemetry COMPONENT_LIB)
     target_compile_options(${telemetry_lib} PRIVATE "-fsanitize=undefined" "-fno-sanitize=shift-base")
 endif()
 
-# Opt-in via CONFIG_TELEMETRY_TEST_COVERAGE (see CONTRIBUTING.md); scoped to
-# the component under test.
+# Opt-in via CONFIG_TELEMETRY_TEST_COVERAGE (see docs/development/car.md);
+# scoped to the component under test.
 if(CONFIG_TELEMETRY_TEST_COVERAGE)
     idf_component_get_property(telemetry_lib telemetry COMPONENT_LIB)
     target_compile_options(${telemetry_lib} PRIVATE "--coverage")
