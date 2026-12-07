@@ -343,6 +343,8 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - The car's build sets `submodules: recursive`.
     The controller's build sets `fetch-depth: 0` and `build-contexts: root=.`, because setuptools-scm reads the full history from the `.git` directory that [controller/Dockerfile](controller/Dockerfile) bind-mounts from the `root` context
   - Published images: `ghcr.io/ltowarek/dust-mite-car`, `ghcr.io/ltowarek/dust-mite-controller`, `ghcr.io/ltowarek/dust-mite-web`
+  - Tags each image `sha-<short SHA>` of the commit it is built from, which on a pull request is the test merge commit, and adds the default OCI labels, which link the image to the repository and the commit
+  - No package carries a `latest` tag until a release process decides otherwise; old image versions are not deleted ([ADR 0004](docs/adr/0004-ci-jobs-pin-devcontainer-image-by-digest.md))
 - [devcontainer-image.yml](.github/workflows/devcontainer-image.yml)
   - Reusable workflow that builds and publishes one devcontainer image
   - Takes the Dockerfile path and the image name as input and outputs the pushed image by digest; every container job of the area runs in that image ([ADR 0004](docs/adr/0004-ci-jobs-pin-devcontainer-image-by-digest.md))
