@@ -8,7 +8,82 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    permissions:
+      pull-requests: read
+
+    runs-on: ubuntu-latest
+
+    outputs:
+      cpp-car: ${{ steps.filter.outputs.cpp-car }}
+      infrastructure: ${{ steps.filter.outputs.infrastructure }}
+      js-web: ${{ steps.filter.outputs.js-web }}
+      observability: ${{ steps.filter.outputs.observability }}
+      python-controller: ${{ steps.filter.outputs.python-controller }}
+
+    steps:
+      # The API that dorny/paths-filter reads lists at most 3000 of a pull request's files.
+      - name: Fail when the pull request changes more files than the API lists
+        if: github.event.pull_request.changed_files > 3000
+        run: |
+          echo "::error::The pull request changes more than 3000 files, so the change detection cannot see them all; split it into smaller pull requests."
+          exit 1
+
+      - name: Detect the CI areas that the pull request changes
+        id: filter
+        uses: dorny/paths-filter@v4.0.3
+        with:
+          filters: |
+            cpp-car:
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/devcontainer-image.yml'
+              - '.github/workflows/production-image.yml'
+              - 'car/**'
+              - '.gitmodules'
+              - '.devcontainer/cpp/**'
+              - '.github/workflows/cpp-car-checks.yml'
+              - '.github/workflows/cpp-car-tests.yml'
+            infrastructure:
+              - '.github/**'
+              - '.devcontainer/infrastructure/**'
+              - 'scripts/**'
+              - 'tools/**'
+              - '**/*.sh'
+              - '**/*.yml'
+              - '**/*.yaml'
+              - '**/Dockerfile'
+              - '.editorconfig'
+              - '.hadolint.yaml'
+              - '.yamllint.yaml'
+              - '.claude/**'
+              - 'AGENTS.md'
+              - 'CLAUDE.md'
+              - 'docs/agents/**'
+            js-web:
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/devcontainer-image.yml'
+              - '.github/workflows/production-image.yml'
+              - 'web/**'
+              - '.devcontainer/js/**'
+              - '.github/workflows/js-web-checks.yml'
+              - '.github/workflows/js-web-tests.yml'
+            observability:
+              - '.github/workflows/ci.yml'
+              - 'observability/**'
+              - '.github/workflows/observability-checks.yml'
+              - '.github/workflows/observability-tests.yml'
+            python-controller:
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/devcontainer-image.yml'
+              - '.github/workflows/production-image.yml'
+              - 'controller/**'
+              - '.devcontainer/python/**'
+              - '.github/workflows/python-controller-checks.yml'
+              - '.github/workflows/python-controller-tests.yml'
+
   cpp-car-image:
+    needs: changes
+    if: needs.changes.outputs.cpp-car == 'true'
     permissions:
       contents: read
       packages: write
@@ -20,6 +95,8 @@ jobs:
       write-cache: false
 
   infrastructure-image:
+    needs: changes
+    if: needs.changes.outputs.infrastructure == 'true'
     permissions:
       contents: read
       packages: write
@@ -31,6 +108,8 @@ jobs:
       write-cache: false
 
   js-web-image:
+    needs: changes
+    if: needs.changes.outputs.js-web == 'true'
     permissions:
       contents: read
       packages: write
@@ -42,6 +121,8 @@ jobs:
       write-cache: false
 
   python-controller-image:
+    needs: changes
+    if: needs.changes.outputs.python-controller == 'true'
     permissions:
       contents: read
       packages: write
@@ -53,6 +134,8 @@ jobs:
       write-cache: false
 
   cpp-car-production-image:
+    needs: changes
+    if: needs.changes.outputs.cpp-car == 'true'
     permissions:
       contents: read
       packages: write
@@ -65,6 +148,8 @@ jobs:
       submodules: recursive
 
   js-web-production-image:
+    needs: changes
+    if: needs.changes.outputs.js-web == 'true'
     permissions:
       contents: read
       packages: write
@@ -76,6 +161,8 @@ jobs:
       push: false
 
   python-controller-production-image:
+    needs: changes
+    if: needs.changes.outputs.python-controller == 'true'
     permissions:
       contents: read
       packages: write
@@ -89,7 +176,10 @@ jobs:
       build-contexts: root=.
 
   cpp-car-checks:
-    needs: cpp-car-image
+    needs:
+      - changes
+      - cpp-car-image
+    if: needs.changes.outputs.cpp-car == 'true'
     permissions:
       contents: read
 
@@ -98,7 +188,10 @@ jobs:
       image: ${{ needs.cpp-car-image.outputs.image }}
 
   cpp-car-tests:
-    needs: cpp-car-image
+    needs:
+      - changes
+      - cpp-car-image
+    if: needs.changes.outputs.cpp-car == 'true'
     permissions:
       contents: read
 
@@ -109,7 +202,10 @@ jobs:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   infrastructure-checks:
-    needs: infrastructure-image
+    needs:
+      - changes
+      - infrastructure-image
+    if: needs.changes.outputs.infrastructure == 'true'
     permissions:
       actions: write
       checks: read
@@ -125,7 +221,10 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
   infrastructure-tests:
-    needs: infrastructure-image
+    needs:
+      - changes
+      - infrastructure-image
+    if: needs.changes.outputs.infrastructure == 'true'
     permissions:
       contents: read
 
@@ -136,7 +235,10 @@ jobs:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   js-web-checks:
-    needs: js-web-image
+    needs:
+      - changes
+      - js-web-image
+    if: needs.changes.outputs.js-web == 'true'
     permissions:
       contents: read
 
@@ -145,7 +247,10 @@ jobs:
       image: ${{ needs.js-web-image.outputs.image }}
 
   js-web-tests:
-    needs: js-web-image
+    needs:
+      - changes
+      - js-web-image
+    if: needs.changes.outputs.js-web == 'true'
     permissions:
       contents: read
 
@@ -156,12 +261,16 @@ jobs:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   observability-checks:
+    needs: changes
+    if: needs.changes.outputs.observability == 'true'
     permissions:
       contents: read
 
     uses: $/.github/workflows/observability-checks.yml
 
   observability-tests:
+    needs: changes
+    if: needs.changes.outputs.observability == 'true'
     permissions:
       contents: read
 
@@ -170,7 +279,10 @@ jobs:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   python-controller-checks:
-    needs: python-controller-image
+    needs:
+      - changes
+      - python-controller-image
+    if: needs.changes.outputs.python-controller == 'true'
     permissions:
       contents: read
 
@@ -179,7 +291,10 @@ jobs:
       image: ${{ needs.python-controller-image.outputs.image }}
 
   python-controller-tests:
-    needs: python-controller-image
+    needs:
+      - changes
+      - python-controller-image
+    if: needs.changes.outputs.python-controller == 'true'
     permissions:
       contents: read
 
@@ -191,6 +306,7 @@ jobs:
 
   ci-status:
     needs:
+      - changes
       - cpp-car-image
       - cpp-car-checks
       - cpp-car-tests
@@ -212,6 +328,6 @@ jobs:
     permissions: {}
     runs-on: ubuntu-latest
     steps:
-      - name: Fail if any needed job did not succeed
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+      - name: Fail if any needed job failed or was cancelled
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: exit 1

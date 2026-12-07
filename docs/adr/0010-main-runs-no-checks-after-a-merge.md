@@ -1,5 +1,8 @@
 # A push to `main` runs no checks, only publish work
 
+Reversed by [ADR 0013](0013-gate-ci-areas-by-changed-paths-in-the-entry-workflow.md): a push to `main` now runs every check as well, as the backstop for gaps in the filters that gate pull requests.
+The rule that a branch must be up to date with `main` before it merges still holds.
+
 Every push to `main` reran all of CI: each area's linters, formatters, type checks and clang-tidy, the AFK workflow tests against the canary ticket and the canary PR, and the tests, all of which had already run on the pull request.
 Only part of that run did anything that a pull request cannot do: publishing the GHCR images, writing the devcontainer `buildcache` tags and the Docker build cache, and uploading `main`'s Codecov reference data.
 The rest spent runner minutes and the Claude subscription's limits on confirming again what the pull request had proved ([#403](https://github.com/ltowarek/dust-mite/issues/403)).
