@@ -102,7 +102,7 @@ Rules:
 - Extract trace context at the site that opens the span; never pass a parent context down a call chain.
   Each Python module has its own `tracer = trace.get_tracer(__name__)`.
 
-[Adding spans](CONTRIBUTING.md#adding-spans) shows each form.
+[Adding spans](docs/development/observability.md#adding-spans) shows each form.
 
 ## Firmware
 
@@ -112,7 +112,7 @@ Rules:
 - Pass `cJSON` objects by pointer, never by reference, because ESP-IDF's `malloc` misaligns them ([espressif/esp-idf#18685](https://github.com/espressif/esp-idf/issues/18685)).
 - Exclude a test app's hardware-only test files at the CMake level, through a Kconfig boolean set in `sdkconfig.defaults.qemu`, not with `#ifdef` guards inside test cases, so that no test file depends on its environment.
   `app_main` may keep one guard to skip hardware initialisation that would abort on QEMU.
-  [Excluding test files in QEMU mode](CONTRIBUTING.md#excluding-test-files-in-qemu-mode) shows the CMake form.
+  [Excluding test files in QEMU mode](docs/development/car.md#excluding-test-files-in-qemu-mode) shows the CMake form.
 
 ## AFK tooling
 
