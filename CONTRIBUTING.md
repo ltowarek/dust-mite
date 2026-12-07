@@ -1409,6 +1409,29 @@ Car agent sessions use a second private key of the same App, which is stored on 
 To add the Checks permission and the second key, run [scripts/wizards/setup_afk_car_key.sh](scripts/wizards/setup_afk_car_key.sh) on the host.
 The wizard moves the key to a path that you choose, writes that path to `AFK_APP_KEY_FILE` in `.env`, and checks the installation's permissions with the new key.
 
+### Car agent session
+
+A car agent session's agent runs on the host, as the maintainer, until Docker Sandboxes can give it the car's serial port.
+[ADR 0013](docs/adr/0013-car-agent-session-agent-runs-on-the-host.md) explains why, lists the alternatives, and states when the agent moves into an agent sandbox.
+
+The agent can reach everything that the maintainer's user can reach on the host, including:
+
+- the maintainer's `gh` login, which acts as the Repository admin and is therefore exempt from **Require review** ([Rulesets and auto-merge](#rulesets-and-auto-merge))
+- the maintainer's SSH keys
+- the AFK App's second private key at `AFK_APP_KEY_FILE`, which mints a write token
+- the host's Docker socket, which is equivalent to root on the host
+- the maintainer's Claude login
+- `.env`, including `WIFI_SSID` and `WIFI_PASSWORD`, which the firmware it builds and flashes needs
+- the car's serial port, `CAR_SERIAL_PORT`, and every address that the host can reach on the LAN
+
+The agent's `GH_TOKEN` is a read-only AFK App installation token minted for its item, so `gh` acts as the read-only App and not as the maintainer.
+That token, the bundle hand-off and the protected-path check stop only an agent that follows its instructions.
+A prompt-injected agent can still read the credentials above and merge a pull request without review.
+The `DUT run` check run reports the agent's structured output, so its result is the agent's word.
+
+Put the car on a dedicated Wi-Fi network, such as the router's guest network, where the router supports one, so that the Wi-Fi password the agent can read opens no other network.
+The host must still reach the car on that network for the headless stack and a DUT run.
+
 ### Actions lockfile
 
 Every action that a workflow uses, including the dependencies of composite actions, is locked to a verified commit in [.github/workflows/actions.lock](.github/workflows/actions.lock) ([ADR 0005](docs/adr/0005-lock-workflow-actions-in-a-lockfile.md)).
