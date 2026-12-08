@@ -1,6 +1,6 @@
 # A pull request runs only the CI areas whose paths it changes
 
-Partly reversed by [ADR 0014](0014-main-runs-no-checks-that-cannot-run-on-push.md): a push to `main` no longer runs the checks, because the AFK workflow tests cannot run on a push; the change detection on pull requests still holds.
+Partly reversed by [ADR 0014](0014-main-runs-no-checks-because-some-cannot-run-on-push.md): a push to `main` no longer runs the checks, because the AFK workflow tests cannot run on a push; the change detection on pull requests still holds.
 
 Every pull request ran every CI area and built all three production images, whatever it changed.
 A pull request that changed only an AFK workflow still built the C++, Python and JavaScript devcontainer images and ran their checks and tests, and a web-only change still built the car's ESP-IDF production image ([#303](https://github.com/ltowarek/dust-mite/issues/303)).

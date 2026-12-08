@@ -119,8 +119,7 @@ It then waits for that run and fails, printing the run's jobs and annotations, u
 The dispatched run is separate from the CI run, so it has its own entry in the Actions tab, named with ` (dry run)`, and it keeps running if CI is cancelled.
 [afk-update-branch.yml](../../.github/workflows/afk-update-branch.yml) is not dispatched, because its canary run starts no agent.
 
-The AFK workflow tests run only in `CI`: a workflow that `workflow_call` starts runs under its caller's event, and `claude-code-action` rejects the `push` event that starts `Publish` ([ADR 0014](../adr/0014-main-runs-no-checks-that-cannot-run-on-push.md)).
-[test_workflow_events.py](../../tools/afk/tests/test_workflow_events.py) walks every workflow and local action from each event that starts it, whatever their `if:` conditions, and fails when a `claude-code-action` step is reachable under an event that the action rejects.
+The AFK workflow tests run only in `CI`: a workflow that `workflow_call` starts runs under its caller's event, and `claude-code-action` rejects the `push` event that starts `Publish` ([ADR 0014](../adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md)).
 
 Every workflow test, whether called or dispatched, is a dry run, so each of its `check`, `publish` and `finish` jobs mints a read-only token of the AFK App, as [AFK actions and dry runs](#afk-actions-and-dry-runs) describes.
 The agent's job holds only its own read-only `GITHUB_TOKEN` in every run.

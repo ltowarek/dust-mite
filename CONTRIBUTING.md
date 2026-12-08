@@ -316,7 +316,7 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
   - Cancels a pull request's previous run when a new commit is pushed to it, so the outdated commit shows a failed `ci-status`
 - [publish.yml](.github/workflows/publish.yml)
   - The `Publish` entry workflow; triggers on pushes to `main`
-  - Runs no checks; [ADR 0014](docs/adr/0014-main-runs-no-checks-that-cannot-run-on-push.md) records why, since the AFK workflow tests cannot run on a push, and [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) records why this is safe and why `ci.yml` does not call `Publish`
+  - Runs no checks; [ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md) records why, since the AFK workflow tests cannot run on a push, and [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) records why this is safe and why `ci.yml` does not call `Publish`
   - Calls every devcontainer image build, tests workflow and production image build that `ci.yml` calls, ungated, with the layer cache writes and the production image publish on; a failed run notifies the user who triggered it, through GitHub's notifications for failed workflow runs; Dependabot's merges start no `Publish` run yet ([#497](https://github.com/ltowarek/dust-mite/issues/497))
   - A pull request runs the same reusable workflows for the CI areas that it changes, with both writes off, except that the production image builds write their layer cache to the GitHub Actions cache on every run; a pull request that changes `ci.yml` runs them for every area
   - Queues its runs in a concurrency group of the workflow name and the ref without cancelling the run in progress, so that two quick merges publish in order; the group holds one pending run, so a third merge before the first run ends cancels the second merge's pending run, and the third run then tests and publishes both merges together
@@ -332,7 +332,7 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
     - Run the QEMU tests in the `qemu` job, and the `ubsan` and `coverage` jobs, as the tests
   - [infrastructure-checks.yml](.github/workflows/infrastructure-checks.yml) and [infrastructure-tests.yml](.github/workflows/infrastructure-tests.yml)
     - Run the infrastructure checks in the infrastructure devcontainer image from [.devcontainer/infrastructure/Dockerfile](.devcontainer/infrastructure/Dockerfile), as described in [Infrastructure](docs/development/infrastructure.md#infrastructure), and the `afk` package's checks in the `afk-lint` job; the tests workflow runs the `afk` package's unit tests in the `afk-tests` job, which uploads their coverage and results to Codecov under the `afk` flag
-    - Run each AFK action on GitHub in an AFK action test, as described in [AFK action tests](docs/development/afk.md#afk-action-tests), and the pull request's own [afk-run.yml](.github/workflows/afk-run.yml) and [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) in the [AFK workflow tests](docs/development/afk.md#afk-workflow-tests), as checks, so that a push to `main` runs none of them, because `claude-code-action` rejects the `push` event; `ci.yml` grants the checks `actions: write`, `issues: read` and `pull-requests: read` and passes them the AFK App's private key and `CLAUDE_CODE_OAUTH_TOKEN`
+    - Run each AFK action on GitHub in an AFK action test, as described in [AFK action tests](docs/development/afk.md#afk-action-tests), and the pull request's own [afk-run.yml](.github/workflows/afk-run.yml) and [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) in the [AFK workflow tests](docs/development/afk.md#afk-workflow-tests), as checks, so that a push to `main` runs none of them, because `claude-code-action` rejects the `push` event; `ci.yml` grants the checks `actions: write`, `issues: read` and `pull-requests: read` and passes them the AFK App's private key and `CLAUDE_CODE_OAUTH_TOKEN`, and the pull request's branch as the `branch` input, on which the dispatched AFK workflow tests run
     - Verify the actions lockfile on the runner in the `actions-lock` job, as described in [Actions lockfile](#actions-lockfile)
   - [observability-checks.yml](.github/workflows/observability-checks.yml) and [observability-tests.yml](.github/workflows/observability-tests.yml)
     - Run the observability checks on the runner, and the synthetic pipeline tests against the observability stack on the runner
@@ -470,7 +470,7 @@ The API lists at most 3000 files, so the job fails on a pull request that change
 Every job of a CI area, its devcontainer image build, checks, tests and production image build, needs `changes` and has an explicit `if:` on the area's output.
 `ci-status` fails when any job that it needs, `changes` included, fails or is cancelled, and passes when one is skipped.
 A failed `changes` job therefore skips every area and fails `ci-status`.
-`Publish` is not gated, and a push to `main` runs every image build and every tests workflow, but no checks workflow ([ADR 0014](docs/adr/0014-main-runs-no-checks-that-cannot-run-on-push.md)).
+`Publish` is not gated, and a push to `main` runs every image build and every tests workflow, but no checks workflow ([ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md)).
 
 | CI area | Depends on |
 |---|---|
@@ -541,7 +541,7 @@ The approval requires the repository setting "Allow GitHub Actions to create and
 Two rulesets protect `main`:
 
 - **Protect main** requires the `ci-status` and `ci-status-pr-metadata` checks on a branch that is up to date with `main`, and blocks force-pushes and deletion of `main`.
-  [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md), [ADR 0013](docs/adr/0013-gate-ci-areas-by-changed-paths-in-the-entry-workflow.md) and [ADR 0014](docs/adr/0014-main-runs-no-checks-that-cannot-run-on-push.md) depend on the up-to-date rule.
+  [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md), [ADR 0013](docs/adr/0013-gate-ci-areas-by-changed-paths-in-the-entry-workflow.md) and [ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md) depend on the up-to-date rule.
   The Repository admin role can bypass this ruleset as an emergency route; auto-merge never uses a bypass.
 - **Require review** requires one approval of the most recent push and allows squash merges only.
   The Repository admin role is exempt, so the maintainer's pull requests need no approval, including those that the maintainer auto-merges.

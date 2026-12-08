@@ -12,16 +12,13 @@ A push to `main` runs every devcontainer image build, every production image pub
 `main` relies on the **Protect main** ruleset, which requires `ci-status` on a branch that is up to date with `main`, so the squash commit that lands has the same tree as the test merge commit that the pull request's CI areas ran on.
 
 A check runs whole or not at all on a trigger: no `if:` skips part of a checks workflow on one event and runs it on another.
-A test in the `afk` package walks every workflow and local action from each event that starts it, whatever their `if:` conditions, and fails when a `claude-code-action` step is reachable under an event that the action rejects.
 
 ## Considered Options
 
 - **Skip the AFK workflow tests on a push, with an `if:` on the event name.**
-  Rejected: `main` would then run a partial set of checks that reads as the full backstop, and the reusable workflow would read the triggering event, which ADR 0010 keeps in the entry workflows.
+  Rejected: a check runs whole or not at all on a trigger, and only an entry workflow reads the triggering event.
 - **An input that turns the AFK workflow tests off, which `Publish` sets.**
-  Rejected: it leaves the same partial backstop, stated in the caller instead of in an `if:`.
-- **Dispatch every AFK workflow test from `Publish` as a `workflow_dispatch`.**
-  Rejected: a dispatched run's effects outputs are not readable by the run that dispatched it, so the assertion jobs cannot check them, and a dispatched run tests the tip of `main` rather than the pushed commit.
+  Rejected: `main` would still run part of the checks, with the skip stated in the caller instead of in an `if:`.
 
 ## Consequences
 

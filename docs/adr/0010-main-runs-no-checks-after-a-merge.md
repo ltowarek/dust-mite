@@ -1,7 +1,7 @@
 # A push to `main` runs no checks, only publish work
 
 Reversed by [ADR 0013](0013-gate-ci-areas-by-changed-paths-in-the-entry-workflow.md): a push to `main` now runs every check as well, as the backstop for gaps in the filters that gate pull requests.
-Reinstated by [ADR 0014](0014-main-runs-no-checks-that-cannot-run-on-push.md): a push to `main` runs no checks again, because the AFK workflow tests cannot run on a push.
+Reinstated by [ADR 0014](0014-main-runs-no-checks-because-some-cannot-run-on-push.md): a push to `main` runs no checks again, because the AFK workflow tests cannot run on a push.
 The rule that a branch must be up to date with `main` before it merges still holds.
 
 Every push to `main` reran all of CI: each area's linters, formatters, type checks and clang-tidy, the AFK workflow tests against the canary ticket and the canary PR, and the tests, all of which had already run on the pull request.
