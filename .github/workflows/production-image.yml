@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       image:
-        description: Image name without a tag, such as ghcr.io/owner/name, which Docker tags latest
+        description: Image name without a tag, such as ghcr.io/owner/name; the image is tagged sha-<short SHA> of the commit it is built from
         required: true
         type: string
       push:
@@ -57,12 +57,20 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v6.2.0
+        with:
+          images: ${{ inputs.image }}
+          tags: type=sha
+
       - name: Build and push
         uses: docker/build-push-action@v7.4.0
         with:
           context: ${{ inputs.context }}
           build-contexts: ${{ inputs.build-contexts }}
           push: ${{ inputs.push }}
-          tags: ${{ inputs.image }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
