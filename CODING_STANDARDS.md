@@ -96,6 +96,9 @@ Rules:
   [ADR 0008](docs/adr/0008-complex-automation-logic-in-tested-python.md) explains why.
 - Pin each development tool's version, in exactly one place. apt packages are the one exception and stay unpinned ([ADR 0006](docs/adr/0006-leave-apt-package-versions-unpinned.md)).
 - A workflow or action passes untrusted values to a `run:` command only through environment variables, never by expanding them inline in `run:`, where the shell would run them as code.
+- A reusable workflow runs whole on every trigger that calls it: no `if:` or input skips part of it on one trigger and runs it on another, and an entry workflow whose trigger cannot run all of it does not call it.
+  Only an entry workflow reads the triggering event, and passes what a reusable workflow needs from it as an input.
+  [ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md) explains why.
 
 ## Tracing
 
