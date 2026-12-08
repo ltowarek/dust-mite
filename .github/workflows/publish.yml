@@ -55,6 +55,7 @@ jobs:
       write-cache: true
 
   cpp-car-production-image:
+    needs: cpp-car-tests
     permissions:
       contents: read
       packages: write
@@ -67,6 +68,7 @@ jobs:
       submodules: recursive
 
   js-web-production-image:
+    needs: js-web-tests
     permissions:
       contents: read
       packages: write
@@ -78,6 +80,7 @@ jobs:
       push: true
 
   python-controller-production-image:
+    needs: python-controller-tests
     permissions:
       contents: read
       packages: write

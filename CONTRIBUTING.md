@@ -317,7 +317,8 @@ GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/)
 - [publish.yml](.github/workflows/publish.yml)
   - The `Publish` entry workflow; triggers on pushes to `main`
   - Runs no checks; [ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md) records why, since the AFK workflow tests cannot run on a push, and [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) records why this is safe and why `ci.yml` does not call `Publish`
-  - Calls every devcontainer image build, tests workflow and production image build that `ci.yml` calls, ungated, with the layer cache writes and the production image publish on; a failed run notifies the user who triggered it, through GitHub's notifications for failed workflow runs; Dependabot's merges start no `Publish` run yet ([#497](https://github.com/ltowarek/dust-mite/issues/497))
+  - Calls every devcontainer image build, tests workflow and production image build that `ci.yml` calls, not gated by changed paths, with the layer cache writes and the production image publish on; a failed run notifies the user who triggered it, through GitHub's notifications for failed workflow runs; Dependabot's merges start no `Publish` run yet ([#497](https://github.com/ltowarek/dust-mite/issues/497))
+  - Publishes each production image only after its own area's tests pass, as [ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md) describes: `cpp-car-production-image`, `js-web-production-image` and `python-controller-production-image` each need their area's tests job and no other area's; a failed test skips the area's publish, so the area's newest image in GHCR stays that of the last commit whose tests passed
   - A pull request runs the same reusable workflows for the CI areas that it changes, with both writes off, except that the production image builds write their layer cache to the GitHub Actions cache on every run; a pull request that changes `ci.yml` runs them for every area
   - Queues its runs in a concurrency group of the workflow name and the ref without cancelling the run in progress, so that two quick merges publish in order; the group holds one pending run, so a third merge before the first run ends cancels the second merge's pending run, and the third run then tests and publishes both merges together
 - Areas, each split into a checks workflow, which `ci.yml` calls, and a tests workflow, which both entry workflows call; both build no image themselves, and those whose jobs run in a container take the area's devcontainer image as the `image` input:
@@ -471,7 +472,7 @@ The API lists at most 3000 files, so the job fails on a pull request that change
 Every job of a CI area, its devcontainer image build, checks, tests and production image build, needs `changes` and has an explicit `if:` on the area's output.
 `ci-status` fails when any job that it needs, `changes` included, fails or is cancelled, and passes when one is skipped.
 A failed `changes` job therefore skips every area and fails `ci-status`.
-`Publish` is not gated, and a push to `main` runs every image build and every tests workflow, but no checks workflow ([ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md)).
+`Publish` is not gated by changed paths, and a push to `main` runs every image build and every tests workflow, but no checks workflow ([ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md)).
 
 | CI area | Depends on |
 |---|---|
