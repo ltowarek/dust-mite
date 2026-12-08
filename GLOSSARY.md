@@ -109,6 +109,12 @@ _Avoid_: Car check, car test, hardware test, HIL test
 **CI area**: A part of the repository that CI builds, checks and tests on its own, and runs on a pull request only when the pull request changes a file it depends on.
 _Avoid_: Component, job, workflow
 
+**Production image**: An image that runs one part of the system as a service of the full stack, started with no command of its own and talking to the other services over the network.
+_Avoid_: Release image, runtime image, Docker image
+
+**Devcontainer image**: An image that holds the tools to build, check and test one CI area's code, and runs nothing on its own; a developer or a CI job runs commands inside it.
+_Avoid_: CI image, dev image, build image
+
 ### Agent workflow
 
 **AFK agent session**: An agent session that works tickets on its own, with no one answering its questions.
