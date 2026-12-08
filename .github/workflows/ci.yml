@@ -5,6 +5,7 @@ on:
 
 concurrency:
   group: ${{ github.head_ref }}
+  # Cancelling the outdated commit's run fails its ci-status.
   cancel-in-progress: true
 
 jobs:
@@ -172,10 +173,13 @@ jobs:
       context: ./controller
       image: ghcr.io/ltowarek/dust-mite-controller
       push: false
+      # setuptools-scm reads the full history from the .git that controller/Dockerfile bind-mounts from the root context.
       fetch-depth: 0
       build-contexts: root=.
 
+  # Named after the workflow it calls, so that its jobs show as cpp-car-checks / build.
   cpp-car-checks:
+    # Only its own area's image, so that the area's checks and tests start together once it is built.
     needs:
       - changes
       - cpp-car-image
@@ -306,6 +310,7 @@ jobs:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   ci-status:
+    # Every other job, so that the ci-status check that the Protect main ruleset requires covers them all.
     needs:
       - changes
       - cpp-car-image

@@ -7,6 +7,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
+  # Merges publish in order; the group holds one pending run, so a newer merge replaces it and its run tests and publishes both merges.
   cancel-in-progress: false
 
 jobs:
