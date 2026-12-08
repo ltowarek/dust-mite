@@ -40,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
+      # A scope per image, so that the production image builds do not overwrite each other's cache.
       BUILDCACHE: type=gha,scope=${{ inputs.image }}
 
     steps:
@@ -65,6 +66,7 @@ jobs:
         uses: docker/metadata-action@v6.2.0
         with:
           images: ${{ inputs.image }}
+          # No latest tag until a release process decides otherwise, and old versions are never deleted.
           tags: type=sha
 
       - name: Build and push

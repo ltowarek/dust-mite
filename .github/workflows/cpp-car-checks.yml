@@ -126,7 +126,7 @@ jobs:
             ccache-${{ runner.os }}-idf-clang-tidy-
 
       # Building with esp-idf's clang toolchain is still experimental
-      # (see CONTRIBUTING.md). run_clang_tidy.sh tolerates the known
+      # (see docs/development/car.md). run_clang_tidy.sh tolerates the known
       # link-step failure on its own; a non-zero exit here means clang-tidy
       # itself failed (tool crash) or surfaced a finding in a check that
       # WarningsAsErrors promotes, not the expected link failure.

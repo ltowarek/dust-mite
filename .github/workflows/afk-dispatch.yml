@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
+    # One command at a time, so that two commands posted together cannot both pass the afk:in-progress check.
     concurrency:
       group: afk-dispatch
       queue: max
