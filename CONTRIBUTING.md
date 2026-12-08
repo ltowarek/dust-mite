@@ -309,7 +309,7 @@ The entry workflow `CI` calls each CI area's checks and tests workflows and the 
 | Workflow | Trigger | Purpose |
 |---|---|---|
 | [ci.yml](.github/workflows/ci.yml) | `pull_request` | The `CI` entry workflow: runs the CI areas that the pull request changes, as [Change detection](#change-detection) describes, and reports them in the required `ci-status` check |
-| [publish.yml](.github/workflows/publish.yml) | `push` to `main` | The `Publish` entry workflow: runs every tests workflow, publishes the production images and writes the layer caches |
+| [publish.yml](.github/workflows/publish.yml) | `push` to `main` | The `Publish` entry workflow: runs every tests workflow, publishes each production image once its area's tests pass, and writes the layer caches |
 | [devcontainer-image.yml](.github/workflows/devcontainer-image.yml) | `workflow_call` | Builds and pushes one devcontainer image, and outputs it by digest |
 | [production-image.yml](.github/workflows/production-image.yml) | `workflow_call` | Builds one production image, and publishes it to GHCR when its `push` input is set |
 | [cpp-car-checks.yml](.github/workflows/cpp-car-checks.yml) | `workflow_call` | Runs the car's clang-format and clang-tidy checks and builds the car and its component test apps |
@@ -343,7 +343,7 @@ The API lists at most 3000 files, so the job fails on a pull request that change
 Every job of a CI area, its devcontainer image build, checks, tests and production image build, needs `changes` and has an explicit `if:` on the area's output.
 `ci-status` fails when any job that it needs, `changes` included, fails or is cancelled, and passes when one is skipped.
 A failed `changes` job therefore skips every area and fails `ci-status`.
-`Publish` is not gated, and a push to `main` runs every image build and every tests workflow, but no checks workflow ([ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md)).
+`Publish` is not gated by changed paths, and a push to `main` runs every image build and every tests workflow, but no checks workflow ([ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md)).
 
 | CI area | Depends on |
 |---|---|
