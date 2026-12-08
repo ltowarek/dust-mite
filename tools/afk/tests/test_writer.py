@@ -460,6 +460,20 @@ class TestWriter:
 
             assert json.loads(read_outputs(output)["effects"]) == [recorded]
 
+        def test_a_comment_outside_a_workflow_run_has_no_run_line(
+            self, tmp_path: Path
+        ) -> None:
+            output = tmp_path / "output"
+            env = {"GH_REPO": "owner/repo", "AFK_DRY_RUN": "true"}
+            writer = Writer(GhSpy(), GitSpy(), env, output)
+
+            writer.write(Comment(number=7, body="Note."))
+            writer.report()
+
+            assert json.loads(read_outputs(output)["effects"]) == [
+                {"type": "Comment", "number": 7, "body": "Note."}
+            ]
+
         def test_a_dry_run_records_pr_and_issue_bodies_as_they_are(
             self, tmp_path: Path
         ) -> None:
