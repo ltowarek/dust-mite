@@ -13,12 +13,20 @@ A push to `main` runs every devcontainer image build, every production image pub
 
 A check runs whole or not at all on a trigger: no `if:` skips part of a checks workflow on one event and runs it on another.
 
+Each production image publish needs its own area's tests job, so a push to `main` whose area's tests fail publishes no image of that area ([#501](https://github.com/ltowarek/dust-mite/issues/501)).
+A production image publish waits for no other area, so a failure in another area does not hold back an unrelated image.
+`CI` keeps its production image builds in parallel with the checks and tests, because a pull request publishes no image.
+
 ## Considered Options
 
 - **Skip the AFK workflow tests on a push, with an `if:` on the event name.**
   Rejected: a check runs whole or not at all on a trigger, and only an entry workflow reads the triggering event.
 - **An input that turns the AFK workflow tests off, which `Publish` sets.**
   Rejected: `main` would still run part of the checks, with the skip stated in the caller instead of in an `if:`.
+- **Publish the production images in parallel with the tests.**
+  Rejected: a push whose tests fail would still publish an image of the commit that broke `main`.
+- **Publish each production image only after every area's tests pass.**
+  Rejected: a failure in another area would hold back an image that the failure does not affect.
 
 ## Consequences
 
@@ -26,4 +34,7 @@ A check runs whole or not at all on a trigger: no `if:` skips part of a checks w
 - A path that an area's checks read but its filter omits lets a pull request that changes the path merge without the area's checks, and no later run reports it until a pull request that the filter matches runs the area.
 - A path that an area's tests read but its filter omits still turns `main` red after the merge, because `Publish` runs every tests workflow.
 - A merge no longer spends the Claude subscription's limits on the AFK workflow tests.
+- A production image publish starts only after its area's tests finish, so the car's image waits for the QEMU, UBSan and coverage tests before its ESP-IDF build starts.
+- On `main`, a production image's layer cache is written only after its area's tests pass, and a failed area leaves its newest image in GHCR on the last commit whose tests passed.
+- A path that an area's checks read but its filter omits can still let an image of a commit whose checks would fail reach GHCR, because `main` runs no checks.
 - Removing the up-to-date rule from the **Protect main** ruleset makes `main`'s merged commit untested; this decision must then be revisited.
