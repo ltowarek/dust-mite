@@ -368,14 +368,27 @@ class TestRun:
         promote_queued.run(gh, ENV, writer)
         writer.report()
 
-        reads = [(call.args[: len(COMMENTS_READ)], call.token) for call in gh.calls]
-        effects = json.loads(read_outputs(output)["effects"])
-        assert (reads[1:], effects[2:]) == (
+        tokens = {
+            read: {call.token for call in gh.calls if call.args[: len(read)] == [*read]}
+            for read in (COMMENTS_READ, EYES_READ)
+        }
+        assert (tokens, json.loads(read_outputs(output)["effects"])) == (
+            {COMMENTS_READ: {"workflow-token"}, EYES_READ: {"app-token"}},
             [
-                (list(COMMENTS_READ), "workflow-token"),
-                (list(EYES_READ), "app-token"),
-            ],
-            [
+                {
+                    "type": "EditLabels",
+                    "number": 7,
+                    "add": ["afk:blocked"],
+                    "remove": ["afk:queued"],
+                },
+                {
+                    "type": "Comment",
+                    "number": 7,
+                    "body": "Refused to promote: this ticket is a child ticket of "
+                    "#3, and child tickets run only through their spec.\n\n"
+                    "Comment `/afk implement` on #3 instead.\n\n"
+                    "**Run:** https://github.com/owner/repo/actions/runs/99",
+                },
                 {"type": "React", "comment_id": 555, "content": "confused"},
                 {"type": "Unreact", "comment_id": 555, "reaction_id": 44},
             ],

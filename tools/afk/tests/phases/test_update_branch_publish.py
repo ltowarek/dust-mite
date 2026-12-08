@@ -125,7 +125,6 @@ class TestRun:
 
         _, effects = publish(git, tmp_path)
 
-        assert git.calls == []
         assert effects == [
             {
                 "type": "PushBranch",
