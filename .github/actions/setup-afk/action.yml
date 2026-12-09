@@ -1,5 +1,5 @@
 name: Set up afk
-description: Install the afk package from the caller's commit into a venv, on the Python its checks and tests run on
+description: Install the afk package and its locked runtime dependencies into a venv, on the Python its checks and tests run on
 
 outputs:
   python:
@@ -9,23 +9,20 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Set up Python
-      id: python
-      uses: actions/setup-python@v7.1.0
+    # Puts uv on the caller's PATH; activate-environment stays off, so no venv is activated for later steps.
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v10.4.0
       with:
-        python-version: "3.11"
-        # Leaves the caller's PATH and environment as they were; the next step uses python-path.
-        update-environment: false
+        version: "0.13.10"
+        enable-cache: false
 
     # A caller loads this action with $/, which fetches the whole repository at its commit, so the package sits beside it.
-    - name: Install the afk package and its pinned runtime requirements
+    # uv installs the Python that tools/afk/.python-version pins.
+    - name: Install the afk package and its locked runtime dependencies
       id: install
       shell: bash
       env:
-        PYTHON: ${{ steps.python.outputs.python-path }}
+        UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/afk-venv
       run: |
-        "$PYTHON" -m venv "$RUNNER_TEMP/afk-venv"
-        "$RUNNER_TEMP/afk-venv/bin/pip" install --disable-pip-version-check --quiet \
-          --requirement "$GITHUB_ACTION_PATH/../../../tools/afk/requirements/base.txt" \
-          "$GITHUB_ACTION_PATH/../../../tools/afk"
-        echo "python=$RUNNER_TEMP/afk-venv/bin/python" >> "$GITHUB_OUTPUT"
+        uv sync --frozen --no-dev --no-editable --quiet --directory "$GITHUB_ACTION_PATH/../../../tools/afk"
+        echo "python=$UV_PROJECT_ENVIRONMENT/bin/python" >> "$GITHUB_OUTPUT"

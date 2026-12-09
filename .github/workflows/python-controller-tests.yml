@@ -36,14 +36,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Activate venv
-        run: |
-          source /home/vscode/venv/bin/activate
-          echo "VIRTUAL_ENV=$VIRTUAL_ENV" >> "$GITHUB_ENV"
-          echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
-
+      # The image's UV_PROJECT_ENVIRONMENT names its venv, which already holds the locked dependencies.
       - name: Install package
-        run: pip install --disable-pip-version-check --no-cache-dir -e .
+        run: uv sync --frozen
 
       - name: Run tests
         run: ./scripts/run_tests.sh
