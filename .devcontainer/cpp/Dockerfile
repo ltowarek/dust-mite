@@ -44,6 +44,8 @@ RUN git init -q \
 # The digest keeps the image fixed even if Docker Hub re-pushes the tag.
 FROM espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c
 
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
 RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
     && apt-get -y install --no-install-recommends \
     ccache \
@@ -86,8 +88,15 @@ ARG USERNAME=vscode
 ARG USER_UID=1050
 ARG USER_GID=$USER_UID
 
-COPY car/requirements-test.txt /tmp/requirements-test.txt
-RUN /opt/esp/python_env/idf6.1_py3.12_env/bin/pip install -r /tmp/requirements-test.txt
+ARG UV_VERSION=0.13.10
+RUN curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz" \
+    | tar -xz -C /usr/local/bin --strip-components=1 uv-x86_64-unknown-linux-gnu/uv
+ENV UV_PYTHON_DOWNLOADS=never
+
+COPY car/pyproject.toml car/uv.lock car/.python-version /tmp/car/
+RUN uv export --locked --only-group test --no-emit-project --directory /tmp/car --output-file /tmp/car/requirements-test.txt \
+    && uv pip install --no-cache --python /opt/esp/python_env/idf6.1_py3.12_env/bin/python --requirement /tmp/car/requirements-test.txt \
+    && rm -rf /tmp/car/
 
 RUN userdel -r ubuntu \
     && groupadd --gid $USER_GID $USERNAME \

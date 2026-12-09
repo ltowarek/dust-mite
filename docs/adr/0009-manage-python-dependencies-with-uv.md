@@ -39,6 +39,7 @@ A devcontainer keeps its environment in the image, outside the bind-mounted work
 - The controller now runs on Python 3.12 on the development host and 3.13 on the Pi; testing it on both is [#20](https://github.com/ltowarek/dust-mite/issues/20).
 - The infrastructure image holds two uv projects in two venvs, because `uv sync` and `uv run` remove every package their project does not lock: its tools in `/opt/venv`, on `PATH`, and `afk`'s environment in the venv that `UV_PROJECT_ENVIRONMENT` names.
 - The car's test requirements install into ESP-IDF's own venv, through `uv pip install --python` with the file `uv export` writes.
+  The car's `pyproject.toml` copies ESP-IDF's constraints on the packages that its venv shares with the test group into `constraint-dependencies`, so the lock resolves inside them and `idf.py`'s dependency check still passes.
 - The production controller image installs with `uv sync --no-dev`, so its runtime carries no development tools.
 - The checks that [ADR 0008](0008-complex-automation-logic-in-tested-python.md) lists for Python projects become `pytest` through `uv run` and `uv lock --check`.
 - Dependabot updates the locks through its `uv` ecosystem ([#373](https://github.com/ltowarek/dust-mite/issues/373)), but not `UV_VERSION` ([#386](https://github.com/ltowarek/dust-mite/issues/386)).

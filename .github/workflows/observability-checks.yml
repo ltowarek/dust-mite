@@ -21,13 +21,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@v7.1.0
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: "3.12"
+          version: "0.13.10"
 
+      # uv installs the Python that observability/.python-version pins.
       - name: Install dependencies
-        run: pip install --disable-pip-version-check --no-cache-dir -r requirements/dev.txt
+        run: uv sync --frozen
 
       - name: Run linters
         run: ./scripts/run_linters.sh --output-format=github

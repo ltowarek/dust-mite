@@ -163,6 +163,8 @@ Directory naming follows the upstream ESP-IDF convention:
 Test cases use the [Unity](https://www.throwtheswitch.org/unity) framework (`TEST_CASE` macros in C).
 Each `test_apps/` application includes a `pytest_*.py` script using [pytest-embedded](https://github.com/espressif/pytest-embedded) to automate build, flash, and serial output parsing on target and QEMU.
 Host-based tests run directly without pytest-embedded.
+pytest-embedded and the tests' other Python requirements are declared in the `test` group of [car/pyproject.toml](../../car/pyproject.toml) and locked in [car/uv.lock](../../car/uv.lock), as [Python dependencies](../../CONTRIBUTING.md#python-dependencies) describes.
+The C++ devcontainer image installs them into ESP-IDF's own venv, so `idf.py` and pytest-embedded share one interpreter.
 
 ### Execution environment
 

@@ -66,7 +66,10 @@ Its pure core decides a phase's writes, called effects; its shell reads GitHub w
 `git` runs without the phase's token variables.
 `git push` runs no hooks or credential helpers and takes the App's token as an `http.extraheader` for `https://github.com/` only, set in its environment, not its arguments.
 Each phase runs in a composite action in [.github/actions/](../../.github/actions/), which a workflow calls with the `$/` self-repository syntax, so the action installs the package from the workflow's own commit without a checkout.
-Each action first calls the [setup-afk](../../.github/actions/setup-afk/action.yml) action with `$/`, which loads it from the same commit. setup-afk sets up Python 3.11, the version the package's checks and tests run on, with `actions/setup-python`, without changing the calling job's `PATH` or environment, installs the package with the runtime requirements pinned in `base.txt` into a venv in `$RUNNER_TEMP`, and returns the venv's Python in its `python` output.
+Each action first calls the [setup-afk](../../.github/actions/setup-afk/action.yml) action with `$/`, which loads it from the same commit.
+setup-afk sets up uv with `astral-sh/setup-uv`, installs the package and its locked runtime dependencies into a venv in `$RUNNER_TEMP` with `uv sync --frozen --no-dev`, on the Python 3.11 that the package's `.python-version` pins and that its checks and tests run on, and returns the venv's Python in its `python` output.
+setup-uv puts uv on the calling job's `PATH` and sets uv's directory variables, such as `UV_CACHE_DIR`, for the job's later steps; it activates no venv.
+uv's cache stays off, because workflows that issue events trigger call setup-afk, and a cache that they saved would be read by other runs.
 The action then runs `python -m afk <phase>` with that Python.
 Each run workflow reads its agent's output schema with the [afk-agent-schema](../../.github/actions/afk-agent-schema/action.yml) action, loaded with `$/`, so that the schema comes from the workflow's own commit, not from the commit that the job checked out.
 [AFK tooling](../../CODING_STANDARDS.md#afk-tooling) holds the rules for the package's layout and its actions' inputs, and [Scripts and tooling](../../CODING_STANDARDS.md#scripts-and-tooling) says how an action passes untrusted values.

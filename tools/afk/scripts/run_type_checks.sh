@@ -2,4 +2,4 @@
 
 set -e
 
-mypy "$@"
+uv run --locked mypy "$@"

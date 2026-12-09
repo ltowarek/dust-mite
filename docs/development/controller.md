@@ -42,16 +42,12 @@ For Raspberry Pi provisioning, runtime requirements, and camera service executio
 
 ## Dependency management
 
-Dependencies are managed with [pip-compile-multi](https://pypi.org/project/pip-compile-multi/).
+The controller's dependencies are declared in [pyproject.toml](../../controller/pyproject.toml) and locked in [uv.lock](../../controller/uv.lock), as [Python dependencies](../../CONTRIBUTING.md#python-dependencies) describes:
 
-The controller uses three requirement sets:
-
-- `requirements/base.in` → `requirements/base.txt`: main controller runtime dependencies.
-- `requirements/dev.in` → `requirements/dev.txt`: development tooling and test dependencies.
-- `requirements/rpi.in` → `requirements/rpi.txt`: Raspberry Pi camera runtime dependencies.
-
-Edit `.in` files only.
-Generated `.txt` files are pinned dependencies and should be updated via scripts.
+- `[project] dependencies`: the controller's runtime dependencies, which the production image installs without any group.
+- `dev` group: development tooling and test dependencies, which uv installs by default.
+- `rpi` group: the Raspberry Pi camera runtime dependencies, which the [Raspberry Pi playbook](../hw/rpi.md) installs alone.
+  `picamera2` comes from Raspberry Pi OS, so the group does not list it.
 
 ### Update and verify dependencies
 

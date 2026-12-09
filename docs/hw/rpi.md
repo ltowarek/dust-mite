@@ -1,22 +1,27 @@
 # Raspberry Pi synchronization and provisioning
 
-This document defines the high-level workflow for preparing Raspberry Pi OS (Bookworm Lite) to run the dust-mite camera runtime using Ansible automation from the controller workspace.
+This document defines the high-level workflow for preparing Raspberry Pi OS (Trixie Lite) to run the dust-mite camera runtime using Ansible automation from the controller workspace.
 
 ## Files
 
 - Playbook: [controller/ansible/setup_rpi.yml](../../controller/ansible/setup_rpi.yml)
 - Runner script: [controller/scripts/setup_rpi.sh](../../controller/scripts/setup_rpi.sh)
 
-## Python version note
+## Python dependencies
 
-The Python devcontainer uses Python 3.12, while Raspberry Pi OS Bookworm typically provides system Python 3.11.
-The Raspberry Pi provisioning workflow intentionally uses the system Python toolchain to keep runtime setup compatible with `picamera2` packaging on Raspberry Pi OS.
+The Raspberry Pi is another host for the controller, so its dependencies are the `rpi` dependency group of [controller/pyproject.toml](../../controller/pyproject.toml), locked in the controller's [uv.lock](../../controller/uv.lock) ([ADR 0009](../adr/0009-manage-python-dependencies-with-uv.md)).
+Raspberry Pi OS Trixie provides system Python 3.13, which meets the controller's `requires-python`, so the controller's lock covers the Raspberry Pi.
+
+The playbook installs uv from its `armv7-unknown-linux-gnueabihf` release archive, pinned by the playbook's `uv_version` variable, which is kept equal to `UV_VERSION` in the Dockerfiles.
+It creates the venv `~/venv` with `uv venv --system-site-packages` on the system Python, then syncs only the `rpi` group into it with `uv sync --frozen --only-group rpi --no-install-project`.
+The venv must use the system Python, because the Raspberry Pi archive builds `python3-libcamera`, on which the apt `python3-picamera2` package depends, only for that Python; the system site packages keep `picamera2` importable.
+The playbook passes the system interpreter to uv explicitly and sets `UV_PYTHON_DOWNLOADS=never`, because the controller's `.python-version` names Python 3.12.
 
 ## Provisioning workflow
 
 ### 1. Prepare a fresh Raspberry Pi OS image
 
-Flash Raspberry Pi OS (Bookworm Lite) and complete [Raspberry Pi Imager](https://www.raspberrypi.com/documentation/computers/getting-started.html#raspberry-pi-imager) customization before first boot.
+Flash Raspberry Pi OS (Trixie Lite, 32-bit) and complete [Raspberry Pi Imager](https://www.raspberrypi.com/documentation/computers/getting-started.html#raspberry-pi-imager) customization before first boot.
 Configure at minimum:
 
 - user account (for example `pi`)
@@ -33,10 +38,10 @@ sudo apt full-upgrade -y
 sudo reboot
 ```
 
-After reboot, verify that the camera is detected by the Bookworm `libcamera` stack:
+After reboot, verify that the camera is detected by the Trixie `libcamera` stack:
 
 ```bash
-libcamera-hello --list-cameras
+rpicam-hello --list-cameras
 ```
 
 ### 3. Configure repository environment variables
@@ -82,10 +87,16 @@ Validation should confirm that SSH login succeeds without interactive password p
 ### 5. Run automated provisioning
 
 Open the [Python devcontainer](../../.devcontainer/python/), then change to [controller/](../../controller/) and run the provisioning script shown below.
-The script executes the Ansible workflow that synchronizes the repository and configures the Raspberry Pi runtime environment.
+The script executes the Ansible workflow that synchronizes the repository, installs uv and the controller's `rpi` group as [Python dependencies](#python-dependencies) describes, and configures the Raspberry Pi runtime environment.
 
 ```bash
 ./scripts/setup_rpi.sh
+```
+
+Verify that the venv imports `picamera2` and `websockets`:
+
+```bash
+ssh "${RPI_USERNAME}@${RPI_ADDRESS}" '~/venv/bin/python -c "import picamera2, websockets"'
 ```
 
 ### 6. Run camera service over SSH

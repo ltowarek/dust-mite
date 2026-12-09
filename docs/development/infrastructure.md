@@ -26,10 +26,11 @@ Open the repository root in the `Infrastructure` devcontainer and run the checks
 ```
 
 The infrastructure check also checks the [tools/afk/](../../tools/afk/) package, which holds the AFK loop's logic ([ADR 0008](../adr/0008-complex-automation-logic-in-tested-python.md)).
-It runs ruff with every rule, ruff format, mypy in strict mode with `explicit-override`, `pip-compile-multi verify` and pytest through tox, on the devcontainer's Python 3.11, from the package's own `./scripts/run_checks.sh`.
-The package's runtime requirements are pinned in [tools/afk/requirements/base.txt](../../tools/afk/requirements/base.txt), and its development requirements, which include them, in [tools/afk/requirements/dev.txt](../../tools/afk/requirements/dev.txt).
-The devcontainer installs the development requirements into its venv.
-To change them, edit `base.in` or `dev.in`, run `./scripts/update_requirements.sh` from [tools/afk/](../../tools/afk/), and rebuild the devcontainer.
+It runs ruff with every rule, ruff format, mypy in strict mode with `explicit-override`, `uv lock --check` and pytest, through uv on the devcontainer's Python 3.11, from the package's own `./scripts/run_checks.sh`.
+The package's runtime dependencies are declared under `[project] dependencies` in [tools/afk/pyproject.toml](../../tools/afk/pyproject.toml), its development tools in its `dev` group, and both are locked in [tools/afk/uv.lock](../../tools/afk/uv.lock), as [Python dependencies](../../CONTRIBUTING.md#python-dependencies) describes.
+The devcontainer syncs that lock into `/opt/afk-venv`, which `UV_PROJECT_ENVIRONMENT` names for the whole image.
+The infrastructure tools have their own venv, because `uv sync` and `uv run` remove every package that their project does not lock.
+To change the dependencies, edit `pyproject.toml`, run `./scripts/update_requirements.sh` from [tools/afk/](../../tools/afk/), and rebuild the devcontainer.
 
 The script runs every infrastructure check except the lockfile verification, which needs `gh` and runs on the host, as described in [Actions lockfile](../../CONTRIBUTING.md#actions-lockfile).
 Each check also has its own script, for example `./scripts/run_actionlint.sh`.
@@ -50,8 +51,35 @@ The ShellCheck and hadolint steps show their findings in their logs, and the shf
 The `actions-lock` job is the only job outside the image: it runs directly on the runner, where `gh` is preinstalled.
 
 The tool versions are pinned by build arguments in [.devcontainer/infrastructure/Dockerfile](../../.devcontainer/infrastructure/Dockerfile): `ACTIONLINT_VERSION`, `SHELLCHECK_VERSION`, `SHFMT_VERSION`, and `HADOLINT_VERSION`.
-Dependabot does not update them. yamllint and zizmor are installed from PyPI and pinned in [.devcontainer/infrastructure/requirements.txt](../../.devcontainer/infrastructure/requirements.txt), which Dependabot updates.
+Dependabot does not update them.
 To update a tool, set its build argument to the new release from the tool's GitHub releases page, rebuild the devcontainer, and run the checks.
+
+yamllint and zizmor are installed from PyPI: they are pinned in the `dev` group of [.devcontainer/infrastructure/pyproject.toml](../../.devcontainer/infrastructure/pyproject.toml), a project without a package on the image's Python 3.11, and locked in its `uv.lock`.
+The image syncs that lock into `/opt/venv`, which is on `PATH`.
+To update them, edit the pins, run `uv lock` from [.devcontainer/infrastructure/](../../.devcontainer/infrastructure/), and rebuild the devcontainer.
+
+## uv in images and CI
+
+Each image that installs a Python project ([Python dependencies](../../CONTRIBUTING.md#python-dependencies)) builds its environment into the image, outside the bind-mounted workspace:
+
+| Image | Project | Environment |
+|---|---|---|
+| [.devcontainer/python/Dockerfile](../../.devcontainer/python/Dockerfile) | controller | `/home/vscode/venv`, which `UV_PROJECT_ENVIRONMENT` names; the `postCreateCommand` installs the controller package editable |
+| [.devcontainer/observability/Dockerfile](../../.devcontainer/observability/Dockerfile) | observability | `/home/vscode/venv`, which `UV_PROJECT_ENVIRONMENT` names |
+| [.devcontainer/infrastructure/Dockerfile](../../.devcontainer/infrastructure/Dockerfile) | infrastructure tools, `afk` | `/opt/venv` on `PATH` for the tools; `/opt/afk-venv`, which `UV_PROJECT_ENVIRONMENT` names, for `afk` |
+| [.devcontainer/cpp/Dockerfile](../../.devcontainer/cpp/Dockerfile) | car | ESP-IDF's own venv |
+| [controller/Dockerfile](../../controller/Dockerfile) | controller | `/home/dustmite/venv`, runtime dependencies only |
+
+Every image uses its base image's Python and sets `UV_PYTHON_DOWNLOADS=never`.
+
+uv itself is pinned to one version in several places, which must stay equal:
+
+- `ARG UV_VERSION` in each Dockerfile above;
+- `uv_version` in the [Raspberry Pi playbook](../../controller/ansible/setup_rpi.yml);
+- the `version` input of each `astral-sh/setup-uv` step in [.github/](../../.github/).
+
+Dependabot does not update them.
+To update uv, set every one of them to the new release from uv's GitHub releases page, rebuild the devcontainers, and run the checks.
 
 ## Production images
 
@@ -59,7 +87,7 @@ Production Dockerfiles are located at the root of each component directory and a
 
 - [car/Dockerfile](../../car/Dockerfile) — ESP-IDF image with a serial monitor script.
   Build and flash are performed in the C++ devcontainer; this image runs `idf_monitor.py` directly against the connected ESP32.
-- [controller/Dockerfile](../../controller/Dockerfile) — Python streamer image with the controller package installed.
+- [controller/Dockerfile](../../controller/Dockerfile) — Python streamer image with the controller package and its runtime dependencies installed from its lock with `uv sync --frozen --no-dev`, so the image carries no development tools.
 - [web/Dockerfile](../../web/Dockerfile) — Node.js image with the frontend dependencies installed.
 
 All production images run as user `dustmite` (uid=1040).
