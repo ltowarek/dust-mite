@@ -48,27 +48,6 @@ A DUT run does not work from a git worktree.
 A worktree's `.git` file points to a host path that the containers do not mount, so the controller's version, the streamer's image and the car's firmware version cannot read the git metadata.
 Only one car is connected, so only one DUT run happens at a time; check out the branch under test in the main checkout instead.
 
-## Car agent session
-
-A car agent session's agent runs on the host, as the maintainer, until Docker Sandboxes can give it the car's serial port.
-[ADR 0013](docs/adr/0013-car-agent-session-agent-runs-on-the-host.md) explains why, lists the alternatives, and states when the agent moves into an agent sandbox.
-
-The agent can reach everything that the maintainer's user can reach on the host, including:
-
-- the maintainer's `gh` login, which acts as the Repository admin and is therefore exempt from **Require review** ([Rulesets and auto-merge](#rulesets-and-auto-merge))
-- the maintainer's SSH keys
-- the AFK App's second private key at `AFK_APP_KEY_FILE`, which mints a write token ([AFK GitHub App](docs/development/afk.md#afk-github-app))
-- the host's Docker socket, which is equivalent to root on the host
-- the maintainer's Claude login
-- `.env`, including `WIFI_SSID` and `WIFI_PASSWORD`, which the firmware it builds and flashes needs
-- the car's serial port, `CAR_SERIAL_PORT`, and every address that the host can reach on the LAN
-
-The agent's `GH_TOKEN` is a read-only AFK App installation token minted for its item, so `gh` acts as the read-only App and not as the maintainer.
-That token, the bundle hand-off and the protected-path check stop only an agent that follows its instructions.
-A prompt-injected agent can still read the credentials above and merge a pull request without review.
-The `DUT run` check run reports the agent's structured output, so its result is the agent's word.
-The car shares the maintainer's Wi-Fi network, so the Wi-Fi password that the agent can read opens that whole network.
-
 ## Prerequisites
 
 - Docker
