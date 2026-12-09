@@ -60,6 +60,6 @@ One launcher in the `afk` package starts the agent; its host implementation runs
   It can read the maintainer's `gh` login, SSH keys and the AFK App's second private key, and reach the host's Docker socket, so a prompt-injected agent can merge a pull request without review.
 - The read-only token, the bundle hand-off and the protected-path check stop only an agent that follows its instructions: an agent that runs as the maintainer can also change the desk script.
 - The agent can read the Wi-Fi password, because the firmware it builds and flashes needs it.
-  [CONTRIBUTING.md](../../CONTRIBUTING.md#car-agent-session) recommends a dedicated Wi-Fi network for the car.
+  The car shares the maintainer's Wi-Fi network, so the password opens that whole network.
 - The `DUT run` check run reports the agent's structured output, so its result is the agent's word.
 - Moving to Docker Sandboxes replaces the launcher and updates this ADR and [CONTRIBUTING.md](../../CONTRIBUTING.md#car-agent-session); the rest of the car agent session stays as it is.

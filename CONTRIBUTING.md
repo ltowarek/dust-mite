@@ -67,9 +67,7 @@ The agent's `GH_TOKEN` is a read-only AFK App installation token minted for its 
 That token, the bundle hand-off and the protected-path check stop only an agent that follows its instructions.
 A prompt-injected agent can still read the credentials above and merge a pull request without review.
 The `DUT run` check run reports the agent's structured output, so its result is the agent's word.
-
-Put the car on a dedicated Wi-Fi network, such as the router's guest network, where the router supports one, so that the Wi-Fi password the agent can read opens no other network.
-The host must still reach the car on that network for the headless stack and a DUT run.
+The car shares the maintainer's Wi-Fi network, so the Wi-Fi password that the agent can read opens that whole network.
 
 ## Prerequisites
 
