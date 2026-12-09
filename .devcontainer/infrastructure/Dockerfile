@@ -9,7 +9,7 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
     git \
     gnupg \
     locales \
-    python3-venv \
+    python3 \
     xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
@@ -37,11 +37,9 @@ RUN curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/
     | tar -xz -C /usr/local/bin --strip-components=1 uv-x86_64-unknown-linux-gnu/uv
 ENV UV_PYTHON_DOWNLOADS=never
 
-# The tools and afk get a venv each, because uv sync and uv run remove every package their project does not lock.
 ENV PATH="/opt/venv/bin:$PATH"
-COPY .devcontainer/infrastructure/requirements.txt /tmp/infrastructure/requirements.txt
-RUN python3 -m venv /opt/venv \
-    && /opt/venv/bin/pip install --disable-pip-version-check --no-cache-dir -r /tmp/infrastructure/requirements.txt \
+COPY .devcontainer/infrastructure/pyproject.toml .devcontainer/infrastructure/uv.lock .devcontainer/infrastructure/.python-version /tmp/infrastructure/
+RUN UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --locked --no-install-project --no-cache --directory /tmp/infrastructure \
     && rm -rf /tmp/infrastructure/
 
 # hadolint ignore=DL3064 # USERNAME follows VS Code's documented devcontainer convention
