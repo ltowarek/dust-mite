@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       image:
-        description: Image name without a tag, such as ghcr.io/owner/name, which Docker tags latest
+        description: Image name without a tag, such as ghcr.io/owner/name; the image is tagged sha-<short SHA> of the commit it is built from
         required: true
         type: string
       push:
@@ -39,6 +39,10 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    env:
+      # A scope per image, so that the production image builds do not overwrite each other's cache.
+      BUILDCACHE: type=gha,scope=${{ inputs.image }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -57,12 +61,21 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v6.2.0
+        with:
+          images: ${{ inputs.image }}
+          # No latest tag until a release process decides otherwise, and old versions are never deleted.
+          tags: type=sha
+
       - name: Build and push
         uses: docker/build-push-action@v7.4.0
         with:
           context: ${{ inputs.context }}
           build-contexts: ${{ inputs.build-contexts }}
           push: ${{ inputs.push }}
-          tags: ${{ inputs.image }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: ${{ env.BUILDCACHE }}
+          cache-to: ${{ format('{0},mode=max', env.BUILDCACHE) }}

@@ -7,6 +7,10 @@ on:
         description: The infrastructure devcontainer image, referenced by digest
         required: true
         type: string
+      branch:
+        description: The pull request's branch, which the dispatched AFK workflow tests run on
+        required: true
+        type: string
     secrets:
       AFK_APP_PRIVATE_KEY:
         required: true
@@ -17,7 +21,7 @@ env:
   RUN_LINE: "**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
 jobs:
-  actionlint:
+  lint:
     permissions:
       contents: read
 
@@ -39,150 +43,30 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      # The checkout is owned by the runner user, not the container's root.
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Run actionlint
         run: ./scripts/run_actionlint.sh -format '{{range .}}::error file={{.Filepath}},line={{.Line}},col={{.Column}}::{{.Message}}\n{{end}}'
 
-  shellcheck:
-    permissions:
-      contents: read
-
-    runs-on: ubuntu-latest
-
-    container:
-      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
-      options: --user root
-      credentials:
-        username: ${{ github.repository_owner }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-
-    defaults:
-      run:
-        shell: bash
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Run ShellCheck
-        run: |
-          # The checkout is owned by the runner user, not the container's root.
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          ./scripts/run_shellcheck.sh
-
-  shfmt:
-    permissions:
-      contents: read
-
-    runs-on: ubuntu-latest
-
-    container:
-      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
-      options: --user root
-      credentials:
-        username: ${{ github.repository_owner }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-
-    defaults:
-      run:
-        shell: bash
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
+        run: ./scripts/run_shellcheck.sh
 
       - name: Run shfmt
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          ./scripts/run_shfmt.sh --diff
-
-  yamllint:
-    permissions:
-      contents: read
-
-    runs-on: ubuntu-latest
-
-    container:
-      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
-      options: --user root
-      credentials:
-        username: ${{ github.repository_owner }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-
-    defaults:
-      run:
-        shell: bash
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
+        run: ./scripts/run_shfmt.sh --diff
 
       - name: Run yamllint
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          ./scripts/run_yamllint.sh -f github
-
-  zizmor:
-    permissions:
-      contents: read
-
-    runs-on: ubuntu-latest
-
-    container:
-      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
-      options: --user root
-      credentials:
-        username: ${{ github.repository_owner }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-
-    defaults:
-      run:
-        shell: bash
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
+        run: ./scripts/run_yamllint.sh -f github
 
       - name: Run zizmor
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./scripts/run_zizmor.sh --format=github
 
-  hadolint:
-    permissions:
-      contents: read
-
-    runs-on: ubuntu-latest
-
-    container:
-      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
-      options: --user root
-      credentials:
-        username: ${{ github.repository_owner }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-
-    defaults:
-      run:
-        shell: bash
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Run hadolint
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          ./scripts/run_hadolint.sh
+        run: ./scripts/run_hadolint.sh
 
   afk-lint:
     permissions:
@@ -1729,7 +1613,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           WORKFLOW: ${{ matrix.workflow }}
           NUMBER: ${{ matrix.number }}
-          REF: ${{ github.head_ref }}
+          REF: ${{ inputs.branch }}
         run: |
           url=$(gh workflow run "$WORKFLOW" --ref "$REF" -f number="$NUMBER" -f dry-run=true -f model=claude-haiku-5-5 -f effort=low \
             | grep -o 'https://[^ ]*/actions/runs/[0-9]*')

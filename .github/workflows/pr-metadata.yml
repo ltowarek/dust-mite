@@ -1,5 +1,6 @@
 name: Pull request metadata
 
+# Outside the CI entry workflow, so that a title edit reruns only this check.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]

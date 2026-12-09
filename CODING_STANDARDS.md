@@ -34,6 +34,8 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
   Where a real collaborator is impractical, use a hand-written stub, spy, or fake as described in [Test doubles](#test-doubles).
   Never use mocks or monkeypatching.
 - A test checks one thing, so that a failing test names one broken behavior.
+- A test checks what the unit leaves behind, which is its result, its writes, or the state of a real collaborator, not the calls that the unit makes.
+  Check a spy's calls only when the call is the behavior: the token that a read uses, a write that a dry run cannot show, or an order that the unit must keep.
 - Prefer one parametrized test for tests that share their steps and differ only in their data, and give each case an id that reads like a test name.
   In pytest, use `@pytest.mark.parametrize` with a `pytest.param(…, id="…")` per case, such as `id="skips a closed ticket"`.
   In Vitest, use `test.each` with a name that interpolates the case, such as `test.each(cases)("D-pad $direction sends its command", …)`.
@@ -94,6 +96,9 @@ Rules:
   [ADR 0008](docs/adr/0008-complex-automation-logic-in-tested-python.md) explains why.
 - Pin each development tool's version, in exactly one place. apt packages are the one exception and stay unpinned ([ADR 0006](docs/adr/0006-leave-apt-package-versions-unpinned.md)).
 - A workflow or action passes untrusted values to a `run:` command only through environment variables, never by expanding them inline in `run:`, where the shell would run them as code.
+- A reusable workflow runs whole on every trigger that calls it: no `if:` or input skips part of it on one trigger and runs it on another, and an entry workflow whose trigger cannot run all of it does not call it.
+  Only an entry workflow reads the triggering event, and passes what a reusable workflow needs from it as an input.
+  [ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md) explains why.
 
 ## Tracing
 
@@ -102,7 +107,7 @@ Rules:
 - Extract trace context at the site that opens the span; never pass a parent context down a call chain.
   Each Python module has its own `tracer = trace.get_tracer(__name__)`.
 
-[Adding spans](CONTRIBUTING.md#adding-spans) shows each form.
+[Adding spans](docs/development/observability.md#adding-spans) shows each form.
 
 ## Firmware
 
@@ -112,7 +117,7 @@ Rules:
 - Pass `cJSON` objects by pointer, never by reference, because ESP-IDF's `malloc` misaligns them ([espressif/esp-idf#18685](https://github.com/espressif/esp-idf/issues/18685)).
 - Exclude a test app's hardware-only test files at the CMake level, through a Kconfig boolean set in `sdkconfig.defaults.qemu`, not with `#ifdef` guards inside test cases, so that no test file depends on its environment.
   `app_main` may keep one guard to skip hardware initialisation that would abort on QEMU.
-  [Excluding test files in QEMU mode](CONTRIBUTING.md#excluding-test-files-in-qemu-mode) shows the CMake form.
+  [Excluding test files in QEMU mode](docs/development/car.md#excluding-test-files-in-qemu-mode) shows the CMake form.
 
 ## AFK tooling
 
@@ -122,9 +127,11 @@ Rules:
 - Modules that the phases share sit directly in `afk` and never import from `afk.phases`.
   The tests mirror this layout under [tools/afk/tests/](tools/afk/tests/).
 - Each token mint sets every permission it requests to `read` or `write`, never to an empty value, because a token that requests no permission gets every permission of the App's installation.
-- Test a phase's `run` as a dry run with the `GhSpy` and `GitSpy` doubles from [tools/afk/tests/test_doubles.py](tools/afk/tests/test_doubles.py): check the reads, and the token of each read, in the spies' calls, and the writes in the `effects` output.
+- Test a phase's `run` as a dry run with the `GhSpy` and `GitSpy` doubles from [tools/afk/tests/test_doubles.py](tools/afk/tests/test_doubles.py): check the result and the writes in the `effects` output, and check a read in the spies' calls only when the read is the behaviour, such as the token that it uses.
 - Only [tools/afk/tests/test_writer.py](tools/afk/tests/test_writer.py) checks the `gh` or `git` command that each effect becomes.
 - Tests of the hand-over and receive phases, which make no writes, run real `git` in temporary repositories from [tools/afk/tests/git_repository.py](tools/afk/tests/git_repository.py), because they guard how `git` treats a bundle and its base.
+  Tests of the update-branch merge phase run real `git` in the same way, because its writes stay in the checkout, where a dry run cannot show them, and check the state that the merge leaves there.
+- Tests of `receive_hand_over`, which writes only a refusal, check its refusals in the `effects` output with `GitSpy`, and run real `git` to check where the clone's `HEAD` ends, for the same reason as the hand-over and receive phases.
 - Three kinds of test run without a dry run and check the spies' calls instead: a failed write, because a dry run makes no write that can fail; the order of a write and a read, such as a check phase that labels its target `afk:in-progress` before its reads; and a phase that must make no call at all.
 - Each behaviour that an AFK action test checks is one matrix case, named after the behaviour, that checks the action's outputs, such as its `effects`, with one `jq -e` assertion, so that a failing case names the broken behaviour.
   A refusal case, which fails the action, checks the step's outcome instead.

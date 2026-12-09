@@ -1,3 +1,4 @@
+# Expects the afk:in-progress, afk:queued, afk:blocked and source:follow-up labels to exist.
 name: AFK run
 run-name: "afk implement #${{ inputs.number }}${{ inputs.dry-run && ' (dry run)' || '' }}"
 
@@ -68,6 +69,7 @@ on:
 permissions: {}
 
 concurrency:
+  # A dry run has its own group, so that CI never waits behind, or holds up, a real AFK run.
   group: ${{ inputs.dry-run && format('afk-run-dry-run-{0}', github.run_id) || 'afk-run' }}
   queue: max
 
@@ -99,6 +101,7 @@ jobs:
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
           permission-issues: ${{ inputs.dry-run && 'read' || 'write' }}
 
+      # Decided when the run starts, so that a run that waited in the queue acts on the current state.
       - name: Mark the ticket in progress, and decide whether its run goes ahead
         id: check
         uses: $/.github/actions/afk-run-check
@@ -149,7 +152,7 @@ jobs:
 
       - name: Run the AFK agent session
         id: agent
-        uses: anthropics/claude-code-action@v1.0.286
+        uses: anthropics/claude-code-action@v1.0.290
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -236,6 +239,7 @@ jobs:
           work-path: ${{ steps.download.outputs.download-path }}
           branch: ${{ env.BRANCH }}
 
+      # The App, not GITHUB_TOKEN, pushes and opens the PR, so that CI runs on it.
       - name: Mint the App's token for the push, PR, labels and comments, read-only in a dry run
         id: app-token
         uses: actions/create-github-app-token@v3.4.0

@@ -1,3 +1,4 @@
+# Expects the afk:in-progress, afk:blocked and source:follow-up labels to exist.
 name: AFK update branch
 run-name: 'afk update-branch #${{ inputs.number }}'
 
@@ -66,6 +67,7 @@ on:
 permissions: {}
 
 concurrency:
+  # Shares afk-run.yml's group and its dry-run rule, so that ticket and PR runs queue together.
   group: ${{ inputs.dry-run && format('afk-update-branch-dry-run-{0}', github.run_id) || 'afk-run' }}
   queue: max
 
@@ -150,7 +152,7 @@ jobs:
       - name: Run the AFK agent session
         id: agent
         if: steps.merge.outputs.merge == 'conflict'
-        uses: anthropics/claude-code-action@v1.0.286
+        uses: anthropics/claude-code-action@v1.0.290
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}

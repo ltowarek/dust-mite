@@ -9,7 +9,7 @@ jobs:
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'ltowarek/dust-mite'
     permissions:
       contents: write
-      pull-requests: write
+      pull-requests: write  # The only workflow whose GITHUB_TOKEN may write pull requests.
     steps:
       - name: Fetch Dependabot metadata
         id: metadata

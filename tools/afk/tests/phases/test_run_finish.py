@@ -636,11 +636,11 @@ class TestRun:
             "The AFK run failed",
             f"`implement{SEP}Agent` failed. Its job reported:\n\n> Add the bot.",
         )
-        assert (gh.calls, written(read_outputs(output)["effects"])) == (
-            [
-                GhCall(list(FAILED_STEP_READ), "workflow-token", "owner/repo"),
-                GhCall(list(JOB_ERRORS_READ), "workflow-token", "owner/repo"),
-            ],
+        assert (
+            {call.token for call in gh.calls},
+            written(read_outputs(output)["effects"]),
+        ) == (
+            {"workflow-token"},
             [
                 {
                     "type": "EditLabels",
@@ -672,8 +672,11 @@ class TestRun:
         run_finish.run(gh, env, writer)
         writer.report()
 
-        assert (gh.calls, written(read_outputs(output)["effects"])) == (
-            [make_gh_call(*EYES_READ)],
+        assert (
+            {call.token for call in gh.calls},
+            written(read_outputs(output)["effects"]),
+        ) == (
+            {"app-token"},
             [
                 UNBLOCK_JSON,
                 RELEASE_JSON,
@@ -724,19 +727,21 @@ class TestRun:
         self, tmp_path: Path
     ) -> None:
         gh, git = GhSpy(failing=("api",)), GitSpy()
-        env = make_env(make_needs_context("implement", agent_result="failure"))
+        env = make_env(
+            make_needs_context("implement", agent_result="failure"), dry_run=True
+        )
+        output = tmp_path / "output"
+        writer = Writer(gh, git, env, output)
 
         with pytest.raises(subprocess.CalledProcessError):
-            run_finish.run(gh, env, Writer(gh, git, env, tmp_path / "output"))
+            run_finish.run(gh, env, writer)
+        writer.report()
 
-        assert gh.calls[2] == make_gh_call(
-            "issue",
-            "comment",
-            "12",
-            "--body",
-            make_posted_body(
-                make_failure_report(
-                    "The AFK run failed", f"`finish{SEP}Read the failed step` failed."
-                )
-            ),
+        report = make_failure_report(
+            "The AFK run failed", f"`finish{SEP}Read the failed step` failed."
         )
+        assert written(read_outputs(output)["effects"]) == [
+            {"type": "EditLabels", "number": 12, "add": ["afk:blocked"], "remove": []},
+            {"type": "Comment", "number": 12, "body": make_posted_body(report)},
+            RELEASE_JSON,
+        ]
