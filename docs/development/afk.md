@@ -41,7 +41,7 @@ The wizard moves the key to a path that you choose, writes that path to `AFK_APP
 ## Car agent session
 
 A car agent session's agent runs on the host, as the maintainer, until Docker Sandboxes can give it the car's serial port.
-[ADR 0013](../adr/0013-car-agent-session-agent-runs-on-the-host.md) explains why, lists the alternatives, and states when the agent moves into an agent sandbox.
+[ADR 0015](../adr/0015-car-agent-session-agent-runs-on-the-host.md) explains why, lists the alternatives, and states when the agent moves into an agent sandbox.
 
 The agent can reach everything that the maintainer's user can reach on the host, including:
 
