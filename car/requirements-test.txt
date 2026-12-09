@@ -1,4 +1,0 @@
-pytest-embedded-idf==2.8.0
-pytest-embedded-serial-esp==2.8.0
-pytest-embedded-qemu==2.8.0
-websockets==14.1
