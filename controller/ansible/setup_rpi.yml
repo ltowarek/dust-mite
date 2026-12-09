@@ -5,6 +5,7 @@
     repo_remote_path: "/home/{{ ansible_user }}/dust-mite"
     rpi_python_bin: "/usr/bin/python3"
     rpi_venv_path: "/home/{{ ansible_user }}/venv"
+    uv_version: "0.13.10"
 
   tasks:
     - name: Install runtime packages on Raspberry Pi OS
@@ -28,8 +29,27 @@
         archive: true
         delete: true
 
-    - name: Create virtual environment and install Raspberry Pi runtime requirements
-      ansible.builtin.pip:
-        requirements: "{{ repo_remote_path }}/controller/requirements/rpi.txt"
-        virtualenv: "{{ rpi_venv_path }}"
-        virtualenv_command: "{{ rpi_python_bin }} -m venv --system-site-packages"
+    - name: Install uv
+      become: true
+      ansible.builtin.unarchive:
+        src: "https://github.com/astral-sh/uv/releases/download/{{ uv_version }}/uv-armv7-unknown-linux-gnueabihf.tar.gz"
+        dest: /usr/local/bin
+        remote_src: true
+        extra_opts:
+          - --strip-components=1
+
+    - name: Create the virtual environment on the system Python
+      ansible.builtin.command:
+        cmd: /usr/local/bin/uv venv --system-site-packages --python {{ rpi_python_bin }} {{ rpi_venv_path }}
+        creates: "{{ rpi_venv_path }}/pyvenv.cfg"
+      environment:
+        UV_PYTHON_DOWNLOADS: never
+
+    - name: Install the controller's rpi dependency group from its lock
+      ansible.builtin.command:
+        cmd: /usr/local/bin/uv sync --frozen --only-group rpi --no-install-project --python {{ rpi_python_bin }}
+        chdir: "{{ repo_remote_path }}/controller"
+      environment:
+        UV_PROJECT_ENVIRONMENT: "{{ rpi_venv_path }}"
+        UV_PYTHON_DOWNLOADS: never
+      changed_when: true

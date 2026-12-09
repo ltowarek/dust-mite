@@ -2,4 +2,4 @@
 
 set -e
 
-pip-compile-multi verify
+uv lock --check

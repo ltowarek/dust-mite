@@ -56,5 +56,5 @@
         }
     },
     "remoteUser": "vscode",
-    "postCreateCommand": "pip install --disable-pip-version-check --no-cache-dir -e controller/"
+    "postCreateCommand": "uv sync --frozen --directory controller"
 }

@@ -6,32 +6,45 @@ build-backend = "setuptools.build_meta"
 name = "controller"
 dynamic = ["version"]
 requires-python = ">=3.12"
+dependencies = [
+    "pydualsense",
+    "websockets",
+    "aiohttp",
+    "numpy",
+    "opencv-python-headless",
+    "opentelemetry-api",
+    "opentelemetry-sdk",
+    "opentelemetry-exporter-otlp-proto-http",
+    "opentelemetry-proto",
+    "opentelemetry-instrumentation-logging",
+    "opentelemetry-semantic-conventions",
+    "requests",
+]
 
 [project.scripts]
 controller = "controller.controller:main"
 streamer = "controller.streamer:main"
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "pytest-cov",
+    "ruff",
+    "mypy",
+    "types-protobuf",
+    "types-requests",
+]
+# picamera2 is provided by Raspberry Pi OS (system package), so it is not listed here.
+rpi = [
+    "websockets",
+]
 
 [tool.setuptools_scm]
 root = ".."
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.tox]
-legacy_tox_ini = """
-    [tox]
-    env_list =
-        py312
-
-    [testenv]
-    package = editable
-    deps = -r requirements/dev.txt
-    passenv =
-        DRIVE_CLIENT_URI
-        STREAM_CLIENT_URI
-        TELEMETRY_CLIENT_URI
-    commands = pytest --cov=src --cov-report=xml:coverage.xml --junitxml=results.xml -o junit_family=legacy {posargs:tests/}
-"""
 
 [tool.mypy]
 python_version = "3.12"
