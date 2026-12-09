@@ -38,6 +38,27 @@ Car agent sessions use a second private key of the same App, which is stored on 
 To add the Checks permission and the second key, run [scripts/wizards/setup_afk_car_key.sh](../../scripts/wizards/setup_afk_car_key.sh) on the host.
 The wizard moves the key to a path that you choose, writes that path to `AFK_APP_KEY_FILE` in `.env`, and checks the installation's permissions with the new key.
 
+## Car agent session
+
+A car agent session's agent runs on the host, as the maintainer, until Docker Sandboxes can give it the car's serial port.
+[ADR 0015](../adr/0015-car-agent-session-agent-runs-on-the-host.md) explains why, lists the alternatives, and states when the agent moves into an agent sandbox.
+
+The agent can reach everything that the maintainer's user can reach on the host, including:
+
+- the maintainer's `gh` login, which acts as the Repository admin and is therefore exempt from **Require review** ([Rulesets and auto-merge](../../CONTRIBUTING.md#rulesets-and-auto-merge))
+- the maintainer's SSH keys
+- the AFK App's second private key at `AFK_APP_KEY_FILE`, which mints a write token ([AFK GitHub App](#afk-github-app))
+- the host's Docker socket, which is equivalent to root on the host
+- the maintainer's Claude login
+- `.env`, including `WIFI_SSID` and `WIFI_PASSWORD`, which the firmware it builds and flashes needs
+- the car's serial port, `CAR_SERIAL_PORT`, and every address that the host can reach on the LAN
+
+The agent's `GH_TOKEN` is a read-only AFK App installation token minted for its item, so `gh` acts as the read-only App and not as the maintainer.
+That token, the bundle hand-off and the protected-path check stop only an agent that follows its instructions.
+A prompt-injected agent can still read the credentials above and merge a pull request without review.
+The `DUT run` check run reports the agent's structured output, so its result is the agent's word.
+The car shares the maintainer's Wi-Fi network, so the Wi-Fi password that the agent can read opens that whole network.
+
 ## AFK actions and dry runs
 
 The AFK loop's decisions live in the `afk` package in [tools/afk/](../../tools/afk/), not in workflow bash ([ADR 0008](../adr/0008-complex-automation-logic-in-tested-python.md)).
