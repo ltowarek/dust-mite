@@ -50,13 +50,36 @@ Its zizmor step runs the online audits with the workflow token.
 The ShellCheck and hadolint steps show their findings in their logs, and the shfmt step shows the required changes as a diff in its log.
 The `actions-lock` job is the only job outside the image: it runs directly on the runner, where `gh` is preinstalled.
 
-The tool versions are pinned by build arguments in [.devcontainer/infrastructure/Dockerfile](../../.devcontainer/infrastructure/Dockerfile): `ACTIONLINT_VERSION`, `SHELLCHECK_VERSION`, `SHFMT_VERSION`, `HADOLINT_VERSION`, and `UV_VERSION`.
+The tool versions are pinned by build arguments in [.devcontainer/infrastructure/Dockerfile](../../.devcontainer/infrastructure/Dockerfile): `ACTIONLINT_VERSION`, `SHELLCHECK_VERSION`, `SHFMT_VERSION`, and `HADOLINT_VERSION`.
 Dependabot does not update them.
 To update a tool, set its build argument to the new release from the tool's GitHub releases page, rebuild the devcontainer, and run the checks.
 
 yamllint and zizmor are installed from PyPI: they are pinned in the `dev` group of [.devcontainer/infrastructure/pyproject.toml](../../.devcontainer/infrastructure/pyproject.toml), a project without a package on the image's Python 3.11, and locked in its `uv.lock`.
 The image syncs that lock into `/opt/venv`, which is on `PATH`.
 To update them, edit the pins, run `uv lock` from [.devcontainer/infrastructure/](../../.devcontainer/infrastructure/), and rebuild the devcontainer.
+
+## uv in images and CI
+
+Each image that installs a Python project ([Python dependencies](../../CONTRIBUTING.md#python-dependencies)) builds its environment into the image, outside the bind-mounted workspace:
+
+| Image | Project | Environment |
+|---|---|---|
+| [.devcontainer/python/Dockerfile](../../.devcontainer/python/Dockerfile) | controller | `/home/vscode/venv`, which `UV_PROJECT_ENVIRONMENT` names; the `postCreateCommand` installs the controller package editable |
+| [.devcontainer/observability/Dockerfile](../../.devcontainer/observability/Dockerfile) | observability | `/home/vscode/venv`, which `UV_PROJECT_ENVIRONMENT` names |
+| [.devcontainer/infrastructure/Dockerfile](../../.devcontainer/infrastructure/Dockerfile) | infrastructure tools, `afk` | `/opt/venv` on `PATH` for the tools; `/opt/afk-venv`, which `UV_PROJECT_ENVIRONMENT` names, for `afk` |
+| [.devcontainer/cpp/Dockerfile](../../.devcontainer/cpp/Dockerfile) | car | ESP-IDF's own venv |
+| [controller/Dockerfile](../../controller/Dockerfile) | controller | `/home/dustmite/venv`, runtime dependencies only |
+
+Every image uses its base image's Python and sets `UV_PYTHON_DOWNLOADS=never`.
+
+uv itself is pinned to one version in several places, which must stay equal:
+
+- `ARG UV_VERSION` in each Dockerfile above;
+- `uv_version` in the [Raspberry Pi playbook](../../controller/ansible/setup_rpi.yml);
+- the `version` input of each `astral-sh/setup-uv` step in [.github/](../../.github/).
+
+Dependabot does not update them.
+To update uv, set every one of them to the new release from uv's GitHub releases page, rebuild the devcontainers, and run the checks.
 
 ## Production images
 

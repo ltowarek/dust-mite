@@ -277,9 +277,8 @@ The linter, formatter, type-check and test scripts run their tool with `uv run -
 The car and the infrastructure tools have no scripts: relock them with `uv lock` from their folder, in the C++ and infrastructure devcontainers respectively.
 Their devcontainer images fail to build from a stale lock.
 
-A devcontainer builds its project's environment into the image, outside the bind-mounted workspace, in the venv that `UV_PROJECT_ENVIRONMENT` names, so rebuild the devcontainer after a lock changes.
-Every image uses its base image's Python and sets `UV_PYTHON_DOWNLOADS=never`.
-uv itself is pinned by `ARG UV_VERSION` in each Dockerfile, by `uv_version` in the Raspberry Pi playbook and by the `version` input of each `astral-sh/setup-uv` step; keep them equal.
+A devcontainer installs its project's dependencies into the image, so rebuild the devcontainer after a lock changes.
+[uv in images and CI](docs/development/infrastructure.md#uv-in-images-and-ci) describes where each image installs them and where uv itself is pinned.
 
 ## Documentation
 
