@@ -289,7 +289,7 @@ It requires two things: profiling data tagged with three resource attributes, an
 `service_repository` and `service_git_ref` are mandatory; `service_root_path` is optional (the subtree within the repository where a given service's code lives).
 
 - **Python streamer**: `service_repository` comes from the `SERVICE_REPOSITORY` env var, catalogued in `scripts/dump_env.sh`; `service_root_path` is fixed to `controller` in [controller/src/controller/profiling.py](../../controller/src/controller/profiling.py).
-  `service_git_ref` comes from the installed `controller` package's own version (`setuptools_scm`, derived from git at `pip install .` time) rather than an env var, so it can't go stale relative to `.env`.
+  `service_git_ref` comes from the installed `controller` package's own version (`setuptools_scm`, derived from git when the image installs the package) rather than an env var, so it can't go stale relative to `.env`.
   `controller/Dockerfile` bind-mounts `.git` for that one install step only, via `additional_contexts: {root: .}` in `docker-compose.yml`.
 - **Car firmware**: `service_repository`/`service_root_path` are static Kconfig options, set in `car/sdkconfig.defaults`.
   `service_git_ref` comes from ESP-IDF's own `esp_app_desc_t.version` (`git describe` at build time), read via `esp_git_ref.cpp`.
@@ -352,4 +352,4 @@ Run from the Observability devcontainer with `--dut`:
 It needs the car built with `sdkconfig.defaults.debug`.
 Each test records its figures as JUnit properties in `results.xml`.
 
-Dependencies use [pip-compile-multi](https://pypi.org/project/pip-compile-multi/), same as [controller/](../../controller/): edit `requirements/base.in`/`requirements/dev.in`, then run `./scripts/update_requirements.sh` (or `upgrade_requirements.sh`/`upgrade_package.sh <name>`).
+The tests' dependencies are declared in the `dev` group of [pyproject.toml](../../observability/pyproject.toml), a project without a package, and locked in [uv.lock](../../observability/uv.lock), as [Python dependencies](../../CONTRIBUTING.md#python-dependencies) describes: edit `pyproject.toml`, then run `./scripts/update_requirements.sh` (or `upgrade_requirements.sh`/`upgrade_package.sh <name>`).

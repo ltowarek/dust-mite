@@ -257,6 +257,30 @@ The entries below give each guide's devcontainer and its check and test commands
   Tests: `./scripts/run_tests.sh`.
   Guide: [docs/development/afk.md](docs/development/afk.md).
 
+## Python dependencies
+
+Every Python project is a [uv](https://docs.astral.sh/uv/) project ([ADR 0009](docs/adr/0009-manage-python-dependencies-with-uv.md)): [controller/](controller/), [observability/](observability/), [tools/afk/](tools/afk/), [car/](car/) for the car's QEMU and DUT test requirements, and [.devcontainer/infrastructure/](.devcontainer/infrastructure/) for yamllint and zizmor.
+Each project declares its runtime dependencies under `[project] dependencies` in its `pyproject.toml` and its development tools in a dependency group, pins its interpreter in a `.python-version` file, and commits one universal `uv.lock` that covers every group, platform and allowed Python version.
+Edit `pyproject.toml` and regenerate `uv.lock`; never edit `uv.lock` by hand.
+
+The controller, observability and `afk` projects run uv through their scripts, from the project's folder in its devcontainer:
+
+| Script | Runs | Purpose |
+|---|---|---|
+| `./scripts/update_requirements.sh` | `uv lock` | Relocks after an edit to `pyproject.toml`, keeping every locked version that still satisfies it |
+| `./scripts/upgrade_requirements.sh` | `uv lock --upgrade` | Upgrades every locked dependency |
+| `./scripts/upgrade_package.sh <name>` | `uv lock --upgrade-package <name>` | Upgrades one locked dependency |
+| `./scripts/run_requirements_checks.sh` | `uv lock --check` | Fails when `uv.lock` no longer matches `pyproject.toml` |
+| `./scripts/create_venv.sh` | `uv sync --locked` | Builds the project's environment from the lock |
+
+The linter, formatter, type-check and test scripts run their tool with `uv run --locked`, so a stale lock fails them instead of being relocked.
+The car and the infrastructure tools have no scripts: relock them with `uv lock` from their folder, in the C++ and infrastructure devcontainers respectively.
+Their devcontainer images fail to build from a stale lock.
+
+A devcontainer builds its project's environment into the image, outside the bind-mounted workspace, in the venv that `UV_PROJECT_ENVIRONMENT` names, so rebuild the devcontainer after a lock changes.
+Every image uses its base image's Python and sets `UV_PYTHON_DOWNLOADS=never`.
+uv itself is pinned by `ARG UV_VERSION` in each Dockerfile, by `uv_version` in the Raspberry Pi playbook and by the `version` input of each `astral-sh/setup-uv` step; keep them equal.
+
 ## Documentation
 
 Use the `Docs` devcontainer for documentation updates that require Graphviz/ImageMagick tooling.
@@ -398,7 +422,7 @@ The warning does not fail verification and must not be suppressed; [ADR 0005](do
 |---|---|---|
 | `docker` | Base images of the C++ and infrastructure devcontainers and the car production image; an `espressif/idf` bump updates the C++ devcontainer and the car production image in one pull request | `build(deps)` |
 | `npm` | The root [package.json](package.json) | `build(deps)` or `build(deps-dev)` |
-| `pip` | yamllint and zizmor in the infrastructure devcontainer's [requirements.txt](.devcontainer/infrastructure/requirements.txt) | `build(deps)` |
+| `pip` | Its entry for [.devcontainer/infrastructure/](.devcontainer/infrastructure/) has no `requirements.txt` left to update, because yamllint and zizmor moved to a uv lock; [#373](https://github.com/ltowarek/dust-mite/issues/373) replaces it with `uv` entries | `build(deps)` |
 | `github-actions` | Every action in [.github/workflows/](.github/workflows/), one pull request per action | `ci(deps)` |
 
 Every ecosystem has a cooldown of 7 days: Dependabot proposes a release only after it has been public for 7 days, so that a compromised release can be detected first.
