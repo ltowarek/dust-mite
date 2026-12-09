@@ -6,21 +6,18 @@ build-backend = "setuptools.build_meta"
 name = "afk"
 version = "0.1.0"
 requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "ruff==0.15.2",
+    "mypy",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
-
-[tool.tox]
-legacy_tox_ini = """
-    [tox]
-    env_list =
-        py311
-
-    [testenv]
-    package = editable
-    deps = -r requirements/dev.txt
-    commands = pytest --cov=src --cov-report=xml:coverage.xml --junitxml=results.xml -o junit_family=legacy {posargs:tests/}
-"""
 
 [tool.mypy]
 python_version = "3.11"

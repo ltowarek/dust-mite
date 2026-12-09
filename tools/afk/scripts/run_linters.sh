@@ -2,4 +2,4 @@
 
 set -e
 
-ruff check "$@"
+uv run --locked ruff check "$@"
