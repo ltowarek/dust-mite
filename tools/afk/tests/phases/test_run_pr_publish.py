@@ -19,7 +19,7 @@ from afk.github import PullRequest
 from afk.phases import run_pr_publish
 from afk.phases.run_pr_publish import acted, plan
 from afk.writer import Writer
-from tests.test_doubles import GhSpy, GitCall, GitSpy, read_outputs
+from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 PR = PullRequest(number=9, branch="feature", head_sha="head123")
 PUSH = PushBranch(repository="owner/repo", branch="feature", lease="head123")
@@ -177,17 +177,13 @@ class TestRun:
 
         assert gh.calls == []
 
-    def test_reads_only_the_commit_count_and_head_without_a_token(
-        self, tmp_path: Path
-    ) -> None:
+    def test_reads_without_a_token(self, tmp_path: Path) -> None:
+        env = {**ENV, "AFK_DRY_RUN": "true"}
         gh, git = GhSpy(), GitSpy(GIT_READS)
 
-        run_pr_publish.run(git, ENV, Writer(gh, git, ENV, tmp_path / "out"))
+        run_pr_publish.run(git, env, Writer(gh, git, env, tmp_path / "out"))
 
-        assert git.calls[:2] == [
-            GitCall(["rev-list", "--count", "head123..HEAD"], {}),
-            GitCall(["rev-parse", "HEAD"], {}),
-        ]
+        assert [call.config for call in git.calls if call.config] == []
 
     def test_reports_the_planned_writes_in_a_dry_run(self, tmp_path: Path) -> None:
         env = {**ENV, "AFK_DRY_RUN": "true"}

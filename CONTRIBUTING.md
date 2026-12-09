@@ -304,157 +304,65 @@ When adding new documentation images:
 ## CI/CD
 
 GitHub Actions workflows are defined in [.github/workflows/](.github/workflows/).
+The entry workflow `CI` calls each CI area's checks and tests workflows and the two image workflows; the entry workflow `Publish` calls the same workflows except the checks workflows ([ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md)).
 
-- [ci.yml](.github/workflows/ci.yml)
-  - The `CI` entry workflow; triggers on pull requests only, including drafts
-  - Builds each area's devcontainer image once through [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), in a job named `<area>-image`, without writing the layer cache
-  - Calls each area's checks and tests workflows below, in jobs named after the file, so that the jobs appear as, for example, `cpp-car-checks / build`; each needs only its own area's image, so an area's checks and tests start together as soon as that image is built
-  - Builds each production image through [production-image.yml](.github/workflows/production-image.yml) without publishing, in a job named `<area>-production-image` after the area that owns the image's directory: `cpp-car-production-image`, `js-web-production-image` and `python-controller-production-image`, in parallel with the devcontainer image builds
-  - Grants each call only the `GITHUB_TOKEN` permissions its jobs use, and passes `CODECOV_TOKEN` only to the tests workflows
-  - Aggregates every job in the `ci-status` job, which fails when one fails, is cancelled, or is skipped; the **Protect main** ruleset requires this check
-  - Cancels a pull request's previous run when a new commit is pushed to it, so the outdated commit shows a failed `ci-status`
-- [publish.yml](.github/workflows/publish.yml)
-  - The `Publish` entry workflow; triggers on pushes to `main`
-  - Runs no checks; [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) records why this is safe, and why `ci.yml` does not call `Publish`
-  - Calls the same devcontainer image builds, tests workflows and production image builds as `ci.yml`, with the layer cache writes and the production image publish on; every pull request therefore runs all of `Publish`'s reusable workflows, with both writes off, except that the production image builds write their layer cache to the GitHub Actions cache on every run
-  - Queues its runs in a concurrency group of the workflow name and the ref without cancelling the run in progress, so that two quick merges publish in order
-- Areas, each split into a checks workflow, which `ci.yml` calls, and a tests workflow, which both entry workflows call; both build no image themselves, and those whose jobs run in a container take the area's devcontainer image as the `image` input:
-  - A tests workflow holds every job that runs tests, and each of its jobs uploads coverage, test results, or both to Codecov; a checks workflow holds the static checks and the build-only jobs.
-    A new job therefore goes in the tests workflow when it runs tests, so that a push to `main` runs it, and otherwise in the checks workflow
-  - [python-controller-checks.yml](.github/workflows/python-controller-checks.yml) and [python-controller-tests.yml](.github/workflows/python-controller-tests.yml)
-    - Run the controller's lint, format check, type checks and requirements checks in the `lint` job, and its tests in the `tests` job, in the Python devcontainer image from [.devcontainer/python/Dockerfile](.devcontainer/python/Dockerfile)
-  - [js-web-checks.yml](.github/workflows/js-web-checks.yml) and [js-web-tests.yml](.github/workflows/js-web-tests.yml)
-    - Run the web frontend's lint, format check and production build in the `lint` job, and its tests in the `tests` job, in the JavaScript devcontainer image from [.devcontainer/js/Dockerfile](.devcontainer/js/Dockerfile)
-  - [cpp-car-checks.yml](.github/workflows/cpp-car-checks.yml) and [cpp-car-tests.yml](.github/workflows/cpp-car-tests.yml)
-    - Run clang-format, clang-tidy, and the build of [car/](car/) and of each component test app without QEMU tests in the `build` job, in the C++ devcontainer image from [.devcontainer/cpp/Dockerfile](.devcontainer/cpp/Dockerfile)
-    - Run the QEMU tests in the `qemu` job, and the `ubsan` and `coverage` jobs, as the tests
-  - [infrastructure-checks.yml](.github/workflows/infrastructure-checks.yml) and [infrastructure-tests.yml](.github/workflows/infrastructure-tests.yml)
-    - Run the infrastructure checks in the infrastructure devcontainer image from [.devcontainer/infrastructure/Dockerfile](.devcontainer/infrastructure/Dockerfile), as described in [Infrastructure](docs/development/infrastructure.md#infrastructure), and the `afk` package's checks in the `afk-lint` job; the tests workflow runs the `afk` package's unit tests in the `afk-tests` job, which uploads their coverage and results to Codecov under the `afk` flag
-    - Run each AFK action on GitHub in an AFK action test, as described in [AFK action tests](docs/development/afk.md#afk-action-tests), and the pull request's own [afk-run.yml](.github/workflows/afk-run.yml) and [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) in the [AFK workflow tests](docs/development/afk.md#afk-workflow-tests), as checks, so that a push to `main` runs none of them; `ci.yml` grants the checks `actions: write`, `issues: read` and `pull-requests: read` and passes them the AFK App's private key and `CLAUDE_CODE_OAUTH_TOKEN`
-    - Verify the actions lockfile on the runner in the `actions-lock` job, as described in [Actions lockfile](#actions-lockfile)
-  - [observability-checks.yml](.github/workflows/observability-checks.yml) and [observability-tests.yml](.github/workflows/observability-tests.yml)
-    - Run the observability checks on the runner, and the synthetic pipeline tests against the observability stack on the runner
-- [production-image.yml](.github/workflows/production-image.yml)
-  - Reusable workflow that builds one production image, called once per image in a job named after the area that owns the image's directory
-  - Takes the build context and the image name as input, and publishes the image to GHCR when its `push` input is set, and otherwise only validates the build
-  - Passes its `fetch-depth` and `submodules` inputs to `actions/checkout` and its `build-contexts` input to `docker/build-push-action`, under the same names; the defaults check out only the commit under build, without submodules, and add no build context
-  - The car's build sets `submodules: recursive`.
-    The controller's build sets `fetch-depth: 0` and `build-contexts: root=.`, because setuptools-scm reads the full history from the `.git` directory that [controller/Dockerfile](controller/Dockerfile) bind-mounts from the `root` context
-  - Published images: `ghcr.io/ltowarek/dust-mite-car`, `ghcr.io/ltowarek/dust-mite-controller`, `ghcr.io/ltowarek/dust-mite-web`
-- [devcontainer-image.yml](.github/workflows/devcontainer-image.yml)
-  - Reusable workflow that builds and publishes one devcontainer image
-  - Takes the Dockerfile path and the image name as input and outputs the pushed image by digest; every container job of the area runs in that image ([ADR 0004](docs/adr/0004-ci-jobs-pin-devcontainer-image-by-digest.md))
-  - Tags each image `sha-<short SHA>` of the commit it is built from, which on a pull request is the test merge commit
-  - Reads a layer cache from each package's `buildcache` tag on every run and writes it only when its `write-cache` input is set
-- [pr-metadata.yml](.github/workflows/pr-metadata.yml)
-  - Triggers on pull requests, including drafts and title edits; it stays outside the entry workflow, so a title edit reruns only the `ci-status-pr-metadata` check
-  - Checks the pull request title against the rules in [Pull request titles](#pull-request-titles)
-- [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml)
-  - Triggers on pull requests opened by Dependabot
-  - Enables auto-merge and approves the pull request as described in [Dependency updates](#dependency-updates)
-  - Is the only workflow whose `GITHUB_TOKEN` has `pull-requests: write`
-- [afk-dispatch.yml](.github/workflows/afk-dispatch.yml)
-  - Is an entry workflow: one job mints the App's write token and passes the comment and its target to the [afk-dispatch](.github/actions/afk-dispatch/action.yml) action, which runs `python -m afk dispatch` from the same commit
-  - Triggers on each new issue or pull request conversation comment, and acts only on an [AFK command](docs/development/afk.md#afk-commands) whose author's account id is the repository owner's; it ignores every other comment without a reply or a reaction
-  - Triggers on `issue_comment`, which runs on a pull request that conflicts with `main`, with a `zizmor: ignore[dangerous-triggers]` comment whose reason [ADR 0007](docs/adr/0007-start-afk-runs-by-comment-command.md) gives
-  - Handles one command at a time in the `afk-dispatch` concurrency group with `queue: max`, so that two commands posted together cannot both pass the `afk:in-progress` check
-  - Replies and reacts 😕 to an unknown verb, and to a command on a target labelled `afk:in-progress` or `afk:queued`; the reply to an unknown verb gives the known commands as its Next step
-  - Labels a ticket or spec with open blocking tickets `afk:queued` for `/afk implement`, replies with a Summary that names the blocking tickets and a Marker that holds the command's id, and reacts 👀
-  - Otherwise reacts 👀, replaces `afk:blocked` with `afk:in-progress`, and dispatches [afk-run.yml](.github/workflows/afk-run.yml) for `/afk implement` on an issue, [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) for `/afk implement` on a pull request, or [afk-update-branch.yml](.github/workflows/afk-update-branch.yml) for `/afk update-branch`, with the comment's id and, on a pull request, its head commit
-  - When the job fails, reacts 😕 in place of the App's 👀 through the [afk-dispatch-release](.github/actions/afk-dispatch-release/action.yml) action, which also removes `afk:in-progress` if the command was accepted; the afk-dispatch action sets its `accepted` output before its first write, so that a failed write still releases the target
-  - Labels, reacts and replies as the [AFK GitHub App](docs/development/afk.md#afk-github-app); only the dispatch uses its own `GITHUB_TOKEN`, which has `actions: write`
-  - Times out after 5 minutes
-- [afk-run.yml](.github/workflows/afk-run.yml)
-  - Runs an AFK run on a ticket or on a spec, which is an issue with child tickets
-  - Triggers on `workflow_dispatch`, with the inputs `number`, the ticket or spec, and `comment-id`, the AFK command, which is empty when the run starts from the Actions tab, plus `dry-run`, `model` and `effort` for the [AFK workflow tests](docs/development/afk.md#afk-workflow-tests), which default to a real run on `claude-opus-5-5` at `medium`; the run is named `afk implement #<number>`, with ` (dry run)` appended in a dry run
-  - Also triggers on `workflow_call`, for the [AFK workflow tests](docs/development/afk.md#afk-workflow-tests), with the same inputs; it then takes the AFK App's private key and `CLAUDE_CODE_OAUTH_TOKEN` as secrets and returns its publish and finish phases' `effects` as the `publish-effects` and `finish-effects` outputs
-  - Expects the `afk:in-progress`, `afk:queued`, `afk:blocked` and `source:follow-up` labels to exist in the repository
-  - Queues every AFK run in one concurrency group, `afk-run`, with `queue: max`, so that runs go one at a time in the order that they were requested and no run is cancelled; a dry run uses its own group, `afk-run-dry-run-<run id>`, so that CI never waits behind, or holds up, a real AFK run
-  - Adds `afk:in-progress` when it starts, so that a run started from the Actions tab is labelled as well
-  - Makes that label and the refuse, queue or go-ahead decision below in its `check` job, which mints the App's write token and passes it and the ticket's number to the [afk-run-check](.github/actions/afk-run-check/action.yml) action, which runs `python -m afk run-check` from the same commit
-  - Refuses, with a comment, a child ticket, which it also labels `afk:blocked`, a ticket or spec that has an open blocking ticket, a ticket that an open pull request is linked to close, as its Development sidebar shows, and a spec whose child tickets are all closed; the refusals are checked when the run starts, so that a run that waited in the queue acts on the current state
-  - Implements a spec one child ticket per run, as an AFK spec implementation:
-    - Each run implements the first child ticket of the spec's frontier, the open child tickets with no open blocking ticket, in sub-issue order, on the spec's branch `agent/prd-<spec>-<slug>`, which keeps the commits of the earlier child tickets
-    - When the frontier is empty, the run labels the spec `afk:queued` and comments with the AFK command's id in a hidden marker, so that [afk-promote-queued.yml](.github/workflows/afk-promote-queued.yml) resumes it; when the open child tickets block only each other, it refuses the spec with a comment and labels it `afk:blocked`
-    - The first run opens the spec's draft pull request, which closes the spec; the run on the last child ticket replaces its title and body with the agent's, written for the branch's whole change
-    - After the push, the run closes the child ticket with `Implemented in <sha>` and dispatches the next run with its `GITHUB_TOKEN`, passing on the AFK command's id; the spec keeps `afk:in-progress` until its implementation ends
-    - Only the run on the last child ticket marks the pull request ready or labels it `needs-car:<variant>`, so that an incomplete spec never reaches review or a car agent session
-    - A run that fails, finds a spec gap or needs the car to find the fix labels the spec `afk:blocked`, comments on it and starts no further run; the spec gap or the car hand-off lands on the child ticket as for a ticket
-  - Runs Matt Pocock's `implement` skill on the ticket through `claude-code-action`, which holds the job's read-only `GITHUB_TOKEN` and makes its commits as the [AFK GitHub App](docs/development/afk.md#afk-github-app)'s bot
-  - Validates the agent's structured output against [afk-run-output.schema.json](.github/afk-run-output.schema.json)
-  - Runs the agent in its `implement` job, which mints no write token, and publishes the agent's work from its `publish` job, as [AFK publish job](docs/development/afk.md#afk-publish-job) describes
-  - Refuses to publish, and fails the run, when any of the agent's own commits changes a file under `.github/` or `tools/`, because code there runs with the App's write token in later runs ([ADR 0008](docs/adr/0008-complex-automation-logic-in-tested-python.md)); the agent's own commits are those after the commit that the run's branch held before the agent step, which is the branch's head when the branch exists and the workflow's commit otherwise
-  - Then mints one write token of the App in the `publish` job, and passes it and the agent's structured output to the [afk-run-publish](.github/actions/afk-run-publish/action.yml) action, which runs `python -m afk run-publish` from the workflow's commit
-  - Otherwise pushes the run's `afk/issue-<ticket>-<run id>` branch, or a spec's branch, and opens a draft pull request as the App's bot, so that CI runs on it; the run renders the body from the agent's `pr_body` fields as the template of Matt Pocock's `pr` skill, with `Closes #<ticket>` before it and the run link after it
-  - Grants its own `GITHUB_TOKEN` no write permission, except `actions: write` in its last job, which dispatches a spec's next run
-  - Marks the pull request ready for review when the agent judges that the change needs no DUT run; otherwise labels it `needs-car:<variant>` and leaves it as a draft
-  - Pushes nothing when the agent reports a spec gap, as described in [docs/agents/spec-gaps.md](docs/agents/spec-gaps.md); instead, as the App, it:
-    - Replaces the ticket's `ready-for-agent` label with `needs-triage`
-    - Posts the gaps as a comment on the ticket, with the follow-ups already covered under their own heading
-  - Pushes nothing when the agent reports that finding the fix needs the car; instead, as the App, it labels the ticket `needs-car:<variant>` and comments the agent's reason on it, with the follow-ups already covered under their own heading
-  - Files the follow-up tickets that the agent lists, whether or not the run opens a pull request, as [docs/agents/follow-up-tickets.md](docs/agents/follow-up-tickets.md) describes, and posts the follow-ups already covered as one comment on the pull request
-  - Removes `afk:in-progress` when the run ends, unless it has dispatched the spec's next run; after a failure, including a failed write in its last job, labels the ticket or spec `afk:blocked` and comments the failed step, the agent's error when it reports one, the errors that the failed job's annotations report and the command that retries
-  - Reacts 🚀 to the AFK command in place of the App's 👀 when the run, or a spec's whole implementation, implements its work, and 😕 when it fails, is refused, or stops at a spec gap or because finding the fix needs the car; a run that dispatches the spec's next run or queues the spec does not react, and keeps the 👀
-  - Makes these last writes in its `finish` job, which mints the App's write token and passes it and the `needs` context to the [afk-run-finish](.github/actions/afk-run-finish/action.yml) action, which runs `python -m afk run-finish` from the same commit: the refusal, the follow-up tickets, the follow-ups already covered, closing a child ticket, stopping, queueing or continuing a spec, the labels, the failure report and the reaction; it reads the agent's error and output from the `implement` job, and the outcome, the pull request and the pushed commit from the `publish` job; a failed write stops the rest, as in every other phase, and the action then labels the ticket or spec `afk:blocked`, comments the failed write, removes `afk:in-progress`, reacts 😕 and fails
-  - Times out after 180 minutes
-- [afk-promote-queued.yml](.github/workflows/afk-promote-queued.yml)
-  - Is an entry workflow: one job mints the App's write token and passes the closed ticket's number to the [afk-promote-queued](.github/actions/afk-promote-queued/action.yml) action, which runs `python -m afk promote-queued` from the same commit
-  - Starts an AFK run on a ticket labelled `afk:queued`, when its last open blocking ticket closes, and on a spec that [afk-run.yml](.github/workflows/afk-run.yml) labelled `afk:queued`, when the last open blocking ticket of one of its child tickets closes
-  - Expects the `afk:queued`, `afk:in-progress` and `afk:blocked` labels to exist in the repository
-  - Counts a blocking ticket closed for any reason, including as not planned, as no longer blocking
-  - Dispatches [afk-run.yml](.github/workflows/afk-run.yml) with its `GITHUB_TOKEN`, which has `actions: write`, passing the AFK command's id from the hidden marker in the App's latest queued comment, so that the run reacts to the command that queued the ticket or spec
-  - Then replaces `afk:queued` with `afk:in-progress` as the [AFK GitHub App](docs/development/afk.md#afk-github-app) and comments the blocking ticket that unblocked the ticket or spec
-  - Refuses a child ticket with a comment whose Next step is to comment `/afk implement` on its spec; it replaces the child ticket's `afk:queued` label with `afk:blocked`, and replaces the App's 👀 reaction on the AFK command that queued the ticket with 😕
-  - Skips a ticket or spec that still has `afk:in-progress`
-  - Runs one promotion at a time, so that two blocking tickets closing together promote a ticket or spec once
-  - Times out after 5 minutes
-- [afk-run-pr.yml](.github/workflows/afk-run-pr.yml)
-  - Runs an AFK run on an open pull request whose branch is in this repository
-  - Triggers on `workflow_dispatch`, with the inputs `number`, `comment-id` and `head-sha`, the pull request's head when the AFK command was accepted, plus `dry-run`, `model` and `effort`, as [afk-run.yml](.github/workflows/afk-run.yml) does; without `head-sha`, the run reads the current head; the run is named as [afk-run.yml](.github/workflows/afk-run.yml) names its runs
-  - Also triggers on `workflow_call`, for the [AFK workflow tests](docs/development/afk.md#afk-workflow-tests), with the same inputs, and returns its publish and finish phases' `effects` as the `publish-effects` and `finish-effects` outputs
-  - Shares the `afk-run` concurrency group with [afk-run.yml](.github/workflows/afk-run.yml), so that ticket and pull request runs go one at a time in the order that they were requested; a dry run uses its own group, `afk-run-pr-dry-run-<run id>`
-  - Adds `afk:in-progress` when it starts
-  - Refuses, with a comment, a closed pull request, a pull request that has auto-merge on, as [Rulesets and auto-merge](#rulesets-and-auto-merge) describes, a pull request whose branch is in a fork, and one with no unresolved review threads, review summaries or top-level comments other than AFK commands
-  - Makes that label and refusal, and reads the unresolved conversation, in its `check` job, which mints the App's write token and passes it, the pull request's number and `head-sha` to the [afk-run-pr-check](.github/actions/afk-run-pr-check/action.yml) action, which runs `python -m afk run-pr-check` from the same commit
-  - Runs Matt Pocock's `implement-pr` prompt on the unresolved conversation through `claude-code-action`, with the job's read-only `GITHUB_TOKEN`; the agent changes code, replies, or neither, per comment, replies in every thread whose request it changed code for, and never resolves a thread
-  - Validates the agent's structured output against [afk-run-pr-output.schema.json](.github/afk-run-pr-output.schema.json)
-  - Runs the agent in its `implement` job and publishes from its `publish` job, as [afk-run.yml](.github/workflows/afk-run.yml) does
-  - Refuses to publish, and fails the run, when any of the agent's own commits, those after `head-sha`, changes a file under `.github/` or `tools/`, as [afk-run.yml](.github/workflows/afk-run.yml) does, and when the agent neither commits nor comments
-  - Then mints one write token of the App in the `publish` job, and passes it and the agent's structured output to the [afk-run-pr-publish](.github/actions/afk-run-pr-publish/action.yml) action, which runs `python -m afk run-pr-publish` from the workflow's commit
-  - Otherwise pushes the agent's commits to the pull request's branch with a lease on `head-sha`, and posts the agent's thread replies, inline comments and top-level comments, in that order, each with the agent's text as its Details and no Summary; the run fails at the first write that fails, such as an inline comment that GitHub rejects because its line is outside the pull request's diff, after the earlier writes are made
-  - Labels the pull request `needs-car:<variant>` when the agent judges that its commits need a DUT run, and leaves the draft or ready state untouched
-  - Files follow-up tickets and comments the follow-ups already covered, as [afk-run.yml](.github/workflows/afk-run.yml) does
-  - Removes `afk:in-progress` when the run ends; after a failure, labels the pull request `afk:blocked` and comments the failed step, the agent's error when it reports one, the errors that the failed job's annotations report and the command that retries
-  - Reacts 🚀 to the AFK command in place of the App's 👀 when the run succeeds, and 😕 when it fails or is refused
-  - Makes these last writes in its `finish` job, which passes the `needs` context to the [afk-run-pr-finish](.github/actions/afk-run-pr-finish/action.yml) action, which runs `python -m afk run-pr-finish`, as [afk-run.yml](.github/workflows/afk-run.yml) does; after a failed write, the action labels the pull request `afk:blocked`, comments the failed write, removes `afk:in-progress`, reacts 😕 and fails
-- [afk-update-branch.yml](.github/workflows/afk-update-branch.yml)
-  - Runs an AFK run that merges `main` into an open pull request's branch
-  - Triggers on `workflow_dispatch`, with the inputs `number`, `comment-id` and `head-sha`, as [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) does; the run is named `afk update-branch #<number>`
-  - Also triggers on `workflow_call`, for the [AFK workflow tests](docs/development/afk.md#afk-workflow-tests), with the same inputs plus `dry-run`, `model` and `effort`, as [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) does, and returns its publish and finish phases' `effects` as the `publish-effects` and `finish-effects` outputs
-  - Expects the `afk:in-progress`, `afk:blocked` and `source:follow-up` labels to exist in the repository
-  - Queues in the same concurrency group as [afk-run.yml](.github/workflows/afk-run.yml), so that ticket and pull request runs go one at a time in the order that they were requested; a dry run uses its own group, `afk-update-branch-dry-run-<run id>`
-  - Adds `afk:in-progress` when it starts
-  - Refuses, with a comment, an issue, a closed pull request, a pull request that has auto-merge on, as [Rulesets and auto-merge](#rulesets-and-auto-merge) describes, and a pull request whose branch is in a fork
-  - Makes that label and refusal, and reads the pull request, in its `check` job, which mints the App's write token and passes it, the pull request's number and `head-sha` to the [afk-update-branch-check](.github/actions/afk-update-branch-check/action.yml) action, which runs `python -m afk update-branch-check` from the workflow's commit
-  - Merges `origin/main` into `head-sha` as the [AFK GitHub App](docs/development/afk.md#afk-github-app)'s bot, through the [afk-update-branch-merge](.github/actions/afk-update-branch-merge/action.yml) action, which runs `python -m afk update-branch-merge` from the workflow's commit; it pushes nothing when the branch already contains `main`, and pushes a merge without conflicts without running the agent
-  - On conflicts, runs `claude-code-action` with the job's read-only `GITHUB_TOKEN`; the agent resolves each conflict keeping both intents, or the intent that best matches the pull request's goal when they are incompatible, and commits the merge
-  - Validates the agent's structured output against [afk-update-branch-output.schema.json](.github/afk-update-branch-output.schema.json)
-  - Merges and runs the agent in its `update-branch` job, and publishes the merge from its `publish` job, as [afk-run.yml](.github/workflows/afk-run.yml) does; the `publish` job also refuses a merged `main` commit that `main` does not hold, and fails when the agent's commits leave out `head-sha`, because the agent rewrote the branch's existing commits, or leave out the merged `main` commit, because the agent did not commit the merge; changes that the agent leaves uncommitted after the merge commit are dropped, as in the other run workflows
-  - Refuses to publish, and fails the run, when any of the agent's own commits, those in `HEAD` but in neither `head-sha` nor `main`, changes a file under `.github/` or `tools/`, as [afk-run.yml](.github/workflows/afk-run.yml) does; it lists them with `git log --diff-merges=remerge`, so the merge commit shows only what differs from git's own re-merge of its parents, and files that the merge brings in from `main` are not refused; a conflict in a file under `.github/` or `tools/` is therefore always refused, so a human updates such a pull request
-  - Then mints one write token of the App in the `publish` job, and passes it, the merge result and the agent's structured output to the [afk-update-branch-publish](.github/actions/afk-update-branch-publish/action.yml) action, which runs `python -m afk update-branch-publish` from the workflow's commit
-  - Otherwise pushes to the pull request's branch with a lease on `head-sha`
-  - Comments the merge on the pull request; after conflicts, the comment's Summary names the merged `main` commit, its Details are the agent's explanation of each resolution, and the follow-ups already covered follow them
-  - Labels the pull request `needs-car:<variant>` when the agent judges that its resolutions need a DUT run, and leaves its draft or ready state unchanged
-  - Files the follow-up tickets that the agent lists, as [docs/agents/follow-up-tickets.md](docs/agents/follow-up-tickets.md) describes
-  - Grants its own `GITHUB_TOKEN` no write permission
-  - Removes `afk:in-progress` when the run ends; after a failure, labels the pull request `afk:blocked` and comments the failed step, the agent's error when it reports one, the errors that the failed job's annotations report and the command that retries
-  - Reacts 🚀 to the AFK command in place of the App's 👀 when the run succeeds, and 😕 when it fails or is refused
-  - Makes these last writes in its `finish` job, which passes the `needs` context to the [afk-update-branch-finish](.github/actions/afk-update-branch-finish/action.yml) action, which runs `python -m afk update-branch-finish`, as [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) does; the action reads the agent's error and output from the `update-branch` job, and leaves the follow-ups already covered to the merge comment; after a failed write, the action labels the pull request `afk:blocked`, comments the failed write, removes `afk:in-progress`, reacts 😕 and fails
-  - Times out after 180 minutes
-- [claude.yml](.github/workflows/claude.yml)
-  - Runs `claude-code-action` when a comment, review or issue mentions `@claude`, only if the repository owner wrote it
+| Workflow | Trigger | Purpose |
+|---|---|---|
+| [ci.yml](.github/workflows/ci.yml) | `pull_request` | The `CI` entry workflow: runs the CI areas that the pull request changes, as [Change detection](#change-detection) describes, and reports them in the required `ci-status` check |
+| [publish.yml](.github/workflows/publish.yml) | `push` to `main` | The `Publish` entry workflow: runs every tests workflow, publishes each production image once its area's tests pass, and writes the layer caches |
+| [devcontainer-image.yml](.github/workflows/devcontainer-image.yml) | `workflow_call` | Builds and pushes one devcontainer image, and outputs it by digest |
+| [production-image.yml](.github/workflows/production-image.yml) | `workflow_call` | Builds one production image, and publishes it to GHCR when its `push` input is set |
+| [cpp-car-checks.yml](.github/workflows/cpp-car-checks.yml) | `workflow_call` | Runs the car's clang-format and clang-tidy checks and builds the car and its component test apps |
+| [cpp-car-tests.yml](.github/workflows/cpp-car-tests.yml) | `workflow_call` | Runs the car's QEMU, UBSan and coverage tests |
+| [python-controller-checks.yml](.github/workflows/python-controller-checks.yml) | `workflow_call` | Runs the controller's lint, format check, type checks and requirements checks |
+| [python-controller-tests.yml](.github/workflows/python-controller-tests.yml) | `workflow_call` | Runs the controller's tests |
+| [js-web-checks.yml](.github/workflows/js-web-checks.yml) | `workflow_call` | Runs the web frontend's lint and format check, and its production build |
+| [js-web-tests.yml](.github/workflows/js-web-tests.yml) | `workflow_call` | Runs the web frontend's tests |
+| [infrastructure-checks.yml](.github/workflows/infrastructure-checks.yml) | `workflow_call` | Runs the infrastructure checks, the `afk` package's checks, the [AFK action tests](docs/development/afk.md#afk-action-tests), the [AFK workflow tests](docs/development/afk.md#afk-workflow-tests) and the [actions lockfile](#actions-lockfile) verification |
+| [infrastructure-tests.yml](.github/workflows/infrastructure-tests.yml) | `workflow_call` | Runs the `afk` package's unit tests |
+| [observability-checks.yml](.github/workflows/observability-checks.yml) | `workflow_call` | Runs the observability checks |
+| [observability-tests.yml](.github/workflows/observability-tests.yml) | `workflow_call` | Runs the synthetic pipeline tests against the observability stack |
+| [pr-metadata.yml](.github/workflows/pr-metadata.yml) | `pull_request`, including title edits | Checks the pull request title in the required `ci-status-pr-metadata` check, as [Pull request titles](#pull-request-titles) describes |
+| [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) | `pull_request` | Enables auto-merge on a Dependabot pull request and approves it, as [Dependency updates](#dependency-updates) describes |
+| [afk-dispatch.yml](.github/workflows/afk-dispatch.yml) | `issue_comment` | Refuses, queues or dispatches an [AFK command](docs/development/afk.md#afk-commands) |
+| [afk-run.yml](.github/workflows/afk-run.yml) | `workflow_dispatch`, `workflow_call` | Runs an AFK run on a ticket, or on the next child ticket of a spec |
+| [afk-run-pr.yml](.github/workflows/afk-run-pr.yml) | `workflow_dispatch`, `workflow_call` | Runs an AFK run on a pull request's unresolved conversation |
+| [afk-update-branch.yml](.github/workflows/afk-update-branch.yml) | `workflow_dispatch`, `workflow_call` | Runs an AFK run that merges `main` into a pull request's branch |
+| [afk-promote-queued.yml](.github/workflows/afk-promote-queued.yml) | `issues` closed | Starts the AFK run of a queued ticket or spec when its last open blocking ticket closes |
+| [claude.yml](.github/workflows/claude.yml) | `issue_comment`, `pull_request_review_comment`, `pull_request_review`, `issues` | Runs `claude-code-action` on an `@claude` mention in a comment, review or issue that the repository owner wrote |
 
 Before opening a pull request, run the relevant local checks in the matching devcontainer to reduce CI failures.
+
+### Change detection
+
+On a pull request, `CI` runs a CI area only when the pull request changes a file that the area depends on ([ADR 0013](docs/adr/0013-gate-ci-areas-by-changed-paths-in-the-entry-workflow.md)).
+Its first job, `changes`, runs [`dorny/paths-filter`](https://github.com/dorny/paths-filter) with one inline filter per CI area and outputs one boolean per area.
+The job reads the pull request's changed files through the API, so it checks out nothing and its `GITHUB_TOKEN` has only `pull-requests: read`.
+The API lists at most 3000 files, so the job fails on a pull request that changes more; split such a change into smaller pull requests.
+
+Every job of a CI area, its devcontainer image build, checks, tests and production image build, needs `changes` and has an explicit `if:` on the area's output.
+`ci-status` fails when any job that it needs, `changes` included, fails or is cancelled, and passes when one is skipped.
+A failed `changes` job therefore skips every area and fails `ci-status`.
+`Publish` is not gated by changed paths, and a push to `main` runs every image build and every tests workflow, but no checks workflow ([ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md)).
+
+| CI area | Depends on |
+|---|---|
+| every area except `infrastructure` | [ci.yml](.github/workflows/ci.yml) |
+| `cpp-car` | `car/**`, `.gitmodules`, `.devcontainer/cpp/**`, its checks and tests workflows, [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), [production-image.yml](.github/workflows/production-image.yml) |
+| `python-controller` | `controller/**`, `.devcontainer/python/**`, its checks and tests workflows, [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), [production-image.yml](.github/workflows/production-image.yml) |
+| `js-web` | `web/**`, `.devcontainer/js/**`, its checks and tests workflows, [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), [production-image.yml](.github/workflows/production-image.yml) |
+| `observability` | `observability/**`, its checks and tests workflows |
+| `infrastructure` | `.github/**`, `.devcontainer/infrastructure/**`, `scripts/**`, `tools/**`, `**/*.sh`, `**/*.yml`, `**/*.yaml`, `**/Dockerfile`, `.editorconfig`, `.hadolint.yaml`, `.yamllint.yaml`, `.claude/**`, `AGENTS.md`, `CLAUDE.md`, `docs/agents/**` |
+
+The `infrastructure` globs match what its linters check, the `afk` package, and the instructions and settings that the AFK workflow tests' agent reads.
+Files that no area tests run only the linters that cover them: [publish.yml](.github/workflows/publish.yml), the root compose files and the observability and docs devcontainers run only `infrastructure`.
+The rest of `docs/**` and of Markdown, the root `package.json` and its lockfile, the commitlint configuration and the code workspaces run no area.
+
+An area's filter must list every path that the area reads.
+A path that an area reads but its filter omits lets a pull request that changes the path merge without running the area.
+`Publish` runs every tests workflow on `main`, so a gap that breaks an area's tests turns `main` red after the merge.
+A gap that breaks only an area's checks goes unreported until a pull request that the filter matches runs the area.
+When a change makes an area read a new path, such as a Dockerfile that copies a file from another directory, add that path to the area's filter in the same change.
 
 ### Actions lockfile
 
@@ -506,7 +414,7 @@ The approval requires the repository setting "Allow GitHub Actions to create and
 Two rulesets protect `main`:
 
 - **Protect main** requires the `ci-status` and `ci-status-pr-metadata` checks on a branch that is up to date with `main`, and blocks force-pushes and deletion of `main`.
-  [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md) depends on the up-to-date rule.
+  [ADR 0010](docs/adr/0010-main-runs-no-checks-after-a-merge.md), [ADR 0013](docs/adr/0013-gate-ci-areas-by-changed-paths-in-the-entry-workflow.md) and [ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md) depend on the up-to-date rule.
   The Repository admin role can bypass this ruleset as an emergency route; auto-merge never uses a bypass.
 - **Require review** requires one approval of the most recent push and allows squash merges only.
   The Repository admin role is exempt, so the maintainer's pull requests need no approval, including those that the maintainer auto-merges.

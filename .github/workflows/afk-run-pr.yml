@@ -76,6 +76,7 @@ on:
 permissions: {}
 
 concurrency:
+  # Shares afk-run.yml's group and its dry-run rule, so that ticket and PR runs queue together.
   group: ${{ inputs.dry-run && format('afk-run-pr-dry-run-{0}', github.run_id) || 'afk-run' }}
   queue: max
 

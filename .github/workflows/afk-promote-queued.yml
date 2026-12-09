@@ -1,3 +1,4 @@
+# Expects the afk:queued, afk:in-progress and afk:blocked labels to exist.
 name: AFK promote queued
 
 on:
@@ -6,6 +7,7 @@ on:
 
 permissions: {}
 
+# One promotion at a time, so that two blocking tickets closing together promote a ticket or spec once.
 concurrency:
   group: afk-promote-queued
   queue: max

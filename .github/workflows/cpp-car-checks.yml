@@ -66,7 +66,7 @@ jobs:
           idf.py build
         working-directory: ${{ matrix.path }}
 
-  clang-format:
+  lint:
     permissions:
       contents: read
 
@@ -88,32 +88,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
-          persist-credentials: false
-
-      - name: Run clang-format
-        run: ./scripts/run_clang_format.sh -n --Werror
-
-  clang-tidy:
-    permissions:
-      contents: read
-
-    runs-on: ubuntu-latest
-
-    container:
-      image: ${{ inputs.image }}  # zizmor: ignore[unpinned-images] the run's own devcontainer image, pinned by digest (ADR 0004)
-      options: --user root
-      credentials:
-        username: ${{ github.repository_owner }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-
-    defaults:
-      run:
-        shell: bash
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-        with:
           submodules: recursive
           persist-credentials: false
 
@@ -125,8 +99,11 @@ jobs:
           restore-keys: |
             ccache-${{ runner.os }}-idf-clang-tidy-
 
+      - name: Run clang-format
+        run: ./scripts/run_clang_format.sh -n --Werror
+
       # Building with esp-idf's clang toolchain is still experimental
-      # (see CONTRIBUTING.md). run_clang_tidy.sh tolerates the known
+      # (see docs/development/car.md). run_clang_tidy.sh tolerates the known
       # link-step failure on its own; a non-zero exit here means clang-tidy
       # itself failed (tool crash) or surfaced a finding in a check that
       # WarningsAsErrors promotes, not the expected link failure.
@@ -134,4 +111,3 @@ jobs:
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: ./scripts/run_clang_tidy.sh
-        working-directory: car

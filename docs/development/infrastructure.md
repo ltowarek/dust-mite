@@ -44,8 +44,9 @@ Locally, zizmor runs offline by default and skips its online audits, such as kno
 To run them, pass a GitHub token to the devcontainer command, for example `docker exec -e GH_TOKEN="$(gh auth token)" -w /workspaces/dust-mite <container> ./scripts/run_infrastructure_checks.sh`.
 
 The `infrastructure` area of the [CI entry workflow](../../CONTRIBUTING.md#cicd), defined in [infrastructure-checks.yml](../../.github/workflows/infrastructure-checks.yml), runs the same scripts in the same devcontainer image, and annotates each actionlint, yamllint, and zizmor finding on the offending line of the pull request.
-The zizmor job runs the online audits with the workflow token.
-The ShellCheck and hadolint jobs show their findings in their logs, and the shfmt job shows the required changes as a diff in its log.
+The `lint` job runs each check as its own step and stops at the first check that fails.
+Its zizmor step runs the online audits with the workflow token.
+The ShellCheck and hadolint steps show their findings in their logs, and the shfmt step shows the required changes as a diff in its log.
 The `actions-lock` job is the only job outside the image: it runs directly on the runner, where `gh` is preinstalled.
 
 The tool versions are pinned by build arguments in [.devcontainer/infrastructure/Dockerfile](../../.devcontainer/infrastructure/Dockerfile): `ACTIONLINT_VERSION`, `SHELLCHECK_VERSION`, `SHFMT_VERSION`, and `HADOLINT_VERSION`.
