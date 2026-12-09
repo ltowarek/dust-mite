@@ -2,4 +2,4 @@
 
 set -e
 
-pip-compile-multi --upgrade
+uv lock --upgrade
