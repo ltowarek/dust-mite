@@ -13,10 +13,10 @@ from afk.car_agent import (
     AgentInputs,
     AgentRun,
     AgentTools,
-    Checkout,
     launch_on_host,
     start_agent,
 )
+from afk.github import PullRequest
 from afk.runner import Runner
 from tests.car_key import CarKey
 from tests.test_doubles import GhSpy, GitCall, GitSpy
@@ -93,7 +93,7 @@ def start(tmp_path: Path, car_key: CarKey, exit_status: int = 0) -> Started:
     run = start_agent(
         AgentTools(gh, git, launcher),
         env,
-        Checkout("afk/issue-7", "head111"),
+        PullRequest(7, "afk/issue-7", "head111"),
         tmp_path,
         "Run the DUT run.",
     )

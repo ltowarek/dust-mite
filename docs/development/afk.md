@@ -79,7 +79,7 @@ It reads the queue again after each item, takes no pull request twice, and ends 
 For each pull request, the session mints a read-only token for the agent and a token with Contents, Pull requests, Issues and Checks write for its own writes.
 It starts one fresh agent in a full clone of the pull request's branch, with the prompt and the output schema in the `car_session` package.
 The agent runs the DUT run on the pull request's head; when a suite fails, it fixes the failure and runs the whole DUT run again, until no suite fails or it gives up.
-The agent stops after 200 turns or 180 minutes; at the time cap, the session sends SIGTERM to the agent's process group, so the DUT run's exit trap stops the headless stack.
+The agent stops after 200 turns or 180 minutes; at the time cap, the session sends SIGTERM to the agent's process group, so the DUT run's exit trap stops the headless stack, and SIGKILL to what still runs a minute later.
 The session takes in the agent's hand-over with `receive_hand_over`, with the pull request's head as the base.
 
 The agent's structured output lists every DUT run that it made, each with the commit that it tested and each suite as `pass`, `fail` or `not_run`.
@@ -88,11 +88,11 @@ The session writes, by outcome:
 
 | Outcome | Writes |
 |---|---|
-| Passing | Pushes the agent's commits, if any, with a lease on the head; reports a `DUT run` check run on each tested commit that is on GitHub; files follow-up tickets; removes `needs-car:copper`; marks the pull request ready |
+| Passing | Pushes the agent's commits, if any, with a lease on the head; reports a `DUT run` check run for each DUT run whose commit is on GitHub; files follow-up tickets; removes `needs-car:copper`; marks the pull request ready |
 | Not passing | Pushes nothing; reports a failing `DUT run` check run on the head; files follow-up tickets; adds `afk:blocked` with a comment that gives the reason |
 | Spec gap | Pushes nothing; files follow-up tickets; adds `afk:blocked` and posts the spec-gap comment, as [docs/agents/spec-gaps.md](../agents/spec-gaps.md) says |
-| Agent failure | Adds `afk:blocked` with a comment that names the exit status, the time cap, or the missing or unreadable output |
-| Head moved | Adds `afk:blocked` with a comment, when the leased push finds that the head moved during the DUT run |
+| Agent failure | Adds `afk:blocked` with a comment that names the exit status, the time cap, or the missing or unreadable output; an output that lacks a field that the session reads is unreadable |
+| Push failed | Adds `afk:blocked` with a comment that names the head that moved during the DUT run, or says that the head did not move |
 
 A pull request keeps `needs-car:copper` unless it passes, so removing `afk:blocked` hands it to the next car agent session.
 The `DUT run` check run succeeds when no suite failed, even when a suite that needs the maintainer's hands was not run.

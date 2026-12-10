@@ -26,8 +26,11 @@ def runner(program: str, cwd: Path | None = None) -> Runner:
     return run
 
 
-def group_runner(program: str, cwd: Path, timeout: float) -> Runner:
-    """Return a runner that stops `program`'s process group at `timeout` or Ctrl-C."""
+def group_runner(program: str, cwd: Path, timeout: float, grace: float = 60) -> Runner:
+    """Return a runner that stops `program`'s process group at `timeout` or Ctrl-C.
+
+    The group gets SIGTERM, then SIGKILL if it still runs `grace` seconds later.
+    """
 
     def run(args: Sequence[str], env: Mapping[str, str]) -> str:
         # Its own process group, so Ctrl-C reaches the desk script, which stops it.
@@ -42,9 +45,12 @@ def group_runner(program: str, cwd: Path, timeout: float) -> Runner:
         try:
             stdout, _ = process.communicate(timeout=timeout)
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
-            # SIGTERM lets the DUT run's exit trap stop the headless stack.
             os.killpg(process.pid, signal.SIGTERM)
-            process.wait()
+            try:
+                process.wait(timeout=grace)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
             raise
         if process.returncode != 0:
             raise subprocess.CalledProcessError(process.returncode, args, stdout)

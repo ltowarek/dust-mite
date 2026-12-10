@@ -11,6 +11,7 @@ from pathlib import Path
 import jwt
 
 from afk.git import run_git
+from afk.github import PullRequest
 from afk.runner import Runner
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 TIMED_OUT = 124
 # As long as an AFK run's job may take.
 AGENT_TIMEOUT_MINUTES = 180
+MAX_TURNS = 200
 
 
 @dataclass(frozen=True)
@@ -40,7 +42,7 @@ def launch_on_host(
 ) -> int:
     """Run `claude -p` in the agent's workspace on this host, as the maintainer."""
     args = ["-p", agent.prompt, "--permission-mode", "auto"]
-    args += ["--max-turns", "200"]
+    args += ["--max-turns", str(MAX_TURNS)]
     # The item's read-only gh token is the only token the agent holds.
     clean = {key: value for key, value in env.items() if not key.endswith("_TOKEN")}
     agent_env = {
@@ -58,14 +60,6 @@ def launch_on_host(
         return error.returncode
     logger.info("The agent exited with 0: %s", output)
     return 0
-
-
-@dataclass(frozen=True)
-class Checkout:
-    """The branch that an item's agent works on, at the commit that the queue read."""
-
-    branch: str
-    commit: str
 
 
 @dataclass(frozen=True)
@@ -134,19 +128,19 @@ def mint_read_only_gh_token(gh: Runner, env: Mapping[str, str]) -> str:
 def start_agent(
     tools: AgentTools,
     env: Mapping[str, str],
-    checkout: Checkout,
+    pr: PullRequest,
     parent: Path,
     prompt: str,
 ) -> AgentRun:
-    """Start the agent on `checkout` in a fresh clone under `parent`."""
+    """Start the agent on `pr`'s head in a fresh clone under `parent`."""
     gh_token = mint_read_only_gh_token(tools.gh, env)
     workspace, drop = parent / "workspace", parent / "drop"
     # A full clone, not a worktree, so the DUT run's rule against worktrees holds.
     url = f"https://github.com/{env['GH_REPO']}.git"
-    clone = ["clone", "--quiet", "--branch", checkout.branch, url, str(workspace)]
+    clone = ["clone", "--quiet", "--branch", pr.branch, url, str(workspace)]
     run_git(tools.git, env, clone)
     # The branch may have moved since the queue read it; the agent tests that commit.
-    reset = ["-C", str(workspace), "reset", "--quiet", "--hard", checkout.commit]
+    reset = ["-C", str(workspace), "reset", "--quiet", "--hard", pr.head_sha]
     run_git(tools.git, env, reset)
     drop.mkdir(parents=True)
     exit_status = tools.launcher(AgentInputs(workspace, drop, prompt, gh_token))

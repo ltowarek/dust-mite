@@ -11,14 +11,14 @@ from pathlib import Path
 from string import Template
 from typing import Any
 
-from afk.agent import already_covered
+from afk.agent import already_covered, follow_up_issues
 from afk.car_agent import (
     AGENT_TIMEOUT_MINUTES,
+    MAX_TURNS,
     TIMED_OUT,
     AgentLauncher,
     AgentRun,
     AgentTools,
-    Checkout,
     mint_gh_token,
     mint_read_only_gh_token,
     start_agent,
@@ -27,12 +27,12 @@ from afk.comment import CommentBody
 from afk.effects import (
     Comment,
     CreateCheckRun,
-    CreateIssue,
     EditLabels,
     Effect,
     MarkPullRequestReady,
     PushBranch,
 )
+from afk.finish import stop
 from afk.git import read_head, run_git
 from afk.github import PullRequest
 from afk.labels import CAR_VARIANT, Label, needs_car
@@ -82,14 +82,17 @@ def _check_run(commit: str, suites: list[Mapping[str, str]]) -> CreateCheckRun:
         )
         if result in results
     ]
-    rows = "\n".join(f"| {s['suite']} | {s['result']} |" for s in suites)
+    rows = "\n".join(
+        f"| {suite['suite']} | {suite['result'].replace('_', ' ')} |"
+        for suite in suites
+    )
     # The last 50 lines show where a suite failed, without its whole log.
     failing = [
         "### {}\n\n```\n{}\n```".format(
-            s["suite"], "\n".join(s["output"].rstrip().splitlines()[-50:])
+            suite["suite"], "\n".join(suite["output"].rstrip().splitlines()[-50:])
         )
-        for s in suites
-        if s["result"] == "fail"
+        for suite in suites
+        if suite["result"] == "fail"
     ]
     return CreateCheckRun(
         name="DUT run",
@@ -103,9 +106,12 @@ def _check_run(commit: str, suites: list[Mapping[str, str]]) -> CreateCheckRun:
 
 
 def _check_runs(runs: list[Mapping[str, Any]], published: set[str]) -> list[Effect]:
-    """Return a check run for each commit on GitHub, from its last DUT run."""
-    last = {run["commit"]: run["suites"] for run in runs if run["commit"] in published}
-    return [_check_run(commit, suites) for commit, suites in last.items()]
+    """Return a check run for each DUT run whose commit is on GitHub."""
+    return [
+        _check_run(run["commit"], run["suites"])
+        for run in runs
+        if run["commit"] in published
+    ]
 
 
 def _pass_refusal(item: Item, runs: list[Mapping[str, Any]]) -> str:
@@ -127,19 +133,7 @@ def _reported(pr: PullRequest, output: Mapping[str, Any]) -> list[Effect]:
     """Return the follow-up tickets, and the comment that lists those covered."""
     worked = f"while working #{pr.number}"
     header = f"> *Follow-up ticket filed by an AFK agent session {worked}.*"
-    issues: list[Effect] = [
-        CreateIssue(
-            title=follow_up["title"],
-            body=f"{header}\n\n{follow_up['body']}\n",
-            labels=(
-                "needs-triage",
-                "source:follow-up",
-                follow_up["type"],
-                *follow_up["components"],
-            ),
-        )
-        for follow_up in output.get("follow_ups") or []
-    ]
+    issues: list[Effect] = [*follow_up_issues(output, header)]
     covered = already_covered(output)
     if not covered:
         return issues
@@ -150,11 +144,7 @@ def _reported(pr: PullRequest, output: Mapping[str, Any]) -> list[Effect]:
 
 def _blocked(pr: PullRequest, summary: str, reason: str) -> list[Effect]:
     retry = "Remove `afk:blocked` for the next car agent session to take this PR again."
-    body = CommentBody(summary=summary, reason=reason, next_step=retry).render()
-    return [
-        EditLabels(number=pr.number, add=(Label.BLOCKED,)),
-        Comment(number=pr.number, body=body),
-    ]
+    return stop(pr.number, summary, reason, retry)
 
 
 def _passed(item: Item, runs: list[Mapping[str, Any]], reported: list[Effect]) -> Plan:
@@ -175,7 +165,7 @@ def _passed(item: Item, runs: list[Mapping[str, Any]], reported: list[Effect]) -
 def _not_passed(
     pr: PullRequest, runs: list[Mapping[str, Any]], reported: list[Effect], reason: str
 ) -> Plan:
-    summary = "The car agent session could not make this PR pass its DUT run."
+    summary = "The car agent session could not make this PR pass its DUT run"
     # Only the PR's head is on GitHub: nothing of the agent's is pushed.
     return Plan(
         None,
@@ -222,22 +212,45 @@ def _agent_failure(run: AgentRun) -> tuple[str, Mapping[str, Any]]:
         return f"The agent ran out of its {minutes} minutes and was stopped.", {}
     if run.exit_status != 0:
         # Claude Code exits with an error status at its --max-turns cap, too.
-        cause = "from an error or at its 200-turn cap"
+        cause = f"from an error or at its {MAX_TURNS}-turn cap"
         return f"The agent exited with status {run.exit_status}, {cause}.", {}
     path = run.drop / "agent-output.json"
     if not path.exists():
         return "The agent handed over no structured output.", {}
-    try:
-        output = json.loads(path.read_text())
-    except json.JSONDecodeError:
-        output = None
-    outcomes = {"passed", "blocked", "spec_gap"}
-    if not isinstance(output, dict) or output.get("outcome") not in outcomes:
+    output = _read_output(path)
+    if output is None:
         unread = (
             "The agent's structured output is not one that a car agent session reads."
         )
         return unread, {}
     return "", output
+
+
+def _read_output(path: Path) -> Mapping[str, Any] | None:
+    """Return the output at `path` if it holds every field that planning reads."""
+    texts = {"passed": (), "blocked": ("reason",), "spec_gap": ("spec_gaps",)}
+    try:
+        output = json.loads(path.read_text())
+        runs = output.get("dut_runs") or []
+        suites = [suite for run in runs for suite in run["suites"]]
+        strings = [
+            *(output[name] for name in texts[output["outcome"]]),
+            *(run["commit"] for run in runs),
+            *(suite[key] for suite in suites for key in ("suite", "output")),
+            *(
+                follow_up[key]
+                for follow_up in output.get("follow_ups") or []
+                for key in ("title", "body", "type")
+            ),
+            *(item["problem"] for item in output.get("already_covered") or []),
+        ]
+        results = {suite["result"] for suite in suites}
+    except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
+        return None
+    readable = all(isinstance(text, str) for text in strings)
+    if not readable or not results <= {"pass", "fail", "not_run"}:
+        return None
+    return dict(output)
 
 
 def prompt(pr: PullRequest, repository: str) -> str:
@@ -305,15 +318,12 @@ class _Session:
     def _run_agent(self, git: Runner, pr: PullRequest, parent: Path) -> None:
         tools, env = self.tools, self.env
         agent_tools = AgentTools(tools.gh, tools.git_in(self.workdir), tools.launcher)
-        checkout = Checkout(pr.branch, pr.head_sha)
-        run = start_agent(
-            agent_tools, env, checkout, parent, prompt(pr, env["GH_REPO"])
-        )
+        run = start_agent(agent_tools, env, pr, parent, prompt(pr, env["GH_REPO"]))
         writer = self.writer_for(_mint_write_token(tools.gh, env), git)
         failure, output = _agent_failure(run)
         receive_env = {**env, "AFK_AGENT_WORK_PATH": str(run.drop)}
         if failure:
-            summary = "The car agent session's agent failed on this PR."
+            summary = "The car agent session's agent failed on this PR"
             for effect in _blocked(pr, summary, failure):
                 writer.write(effect)
         elif receive_hand_over(git, receive_env, writer, pr.head_sha, pr.number):
@@ -326,18 +336,18 @@ class _Session:
         writer.report()
 
     def _write(self, git: Runner, writer: Writer, pr: PullRequest, plan: Plan) -> None:
-        """Push, then write the rest; a push refused by a moved head blocks the PR."""
+        """Push, then write the rest; a failed push blocks the PR instead."""
         if plan.push is not None:
             try:
                 writer.write(plan.push)
             except subprocess.CalledProcessError:
                 remote = ["ls-remote", "origin", f"refs/heads/{pr.branch}"]
                 remote_head = run_git(git, self.env, remote).split("\t")[0]
-                if remote_head == pr.head_sha:
-                    raise
-                summary = "The car agent session could not push its fix to this PR."
+                summary = "The car agent session could not push its fix to this PR"
                 reason = (
-                    f"The PR's head moved from {pr.head_sha} to {remote_head} "
+                    f"The push failed with the PR's head still at {pr.head_sha}."
+                    if remote_head == pr.head_sha
+                    else f"The PR's head moved from {pr.head_sha} to {remote_head} "
                     "during the DUT run."
                 )
                 for effect in _blocked(pr, summary, reason):
