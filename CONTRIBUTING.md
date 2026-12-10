@@ -25,6 +25,7 @@ Every issue should carry one type label and at least one component label.
 An issue or pull request that waits for a car agent session also carries `needs-car:<variant>`.
 A `needs-car` label exists only for a variant whose firmware is in the repository, which today is `needs-car:copper`.
 A label created for another variant also needs the variant added to the `car_variant` enum in [afk-run-output.schema.json](.github/afk-run-output.schema.json), [afk-run-pr-output.schema.json](.github/afk-run-pr-output.schema.json) and [afk-update-branch-output.schema.json](.github/afk-update-branch-output.schema.json).
+The car agent session works only `CAR_VARIANT` in [tools/afk/src/afk/labels.py](tools/afk/src/afk/labels.py), so a second variant also gives [scripts/run_car_agent_session.sh](scripts/run_car_agent_session.sh) a variant argument.
 [DUT run](#dut-run) describes how a DUT run of such an item starts.
 
 See each label's description on the [GitHub labels page](https://github.com/ltowarek/dust-mite/labels) for what it covers.
@@ -47,6 +48,8 @@ The car's tests leave the debug build flashed.
 A DUT run does not work from a git worktree.
 A worktree's `.git` file points to a host path that the containers do not mount, so the controller's version, the streamer's image and the car's firmware version cannot read the git metadata.
 Only one car is connected, so only one DUT run happens at a time; check out the branch under test in the main checkout instead.
+
+A [car agent session](docs/development/afk.md#running-a-car-agent-session) gives every `needs-car:copper` pull request its DUT run, one agent per pull request, with `./scripts/run_car_agent_session.sh`.
 
 ## Prerequisites
 

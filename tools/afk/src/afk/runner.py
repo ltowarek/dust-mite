@@ -1,5 +1,7 @@
 """Run `gh`, `git` or another program as a subprocess; tests pass a spy in its place."""
 
+import os
+import signal
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -20,5 +22,32 @@ def runner(program: str, cwd: Path | None = None) -> Runner:
             stdout=subprocess.PIPE,
             text=True,
         ).stdout
+
+    return run
+
+
+def group_runner(program: str, cwd: Path, timeout: float) -> Runner:
+    """Return a runner that stops `program`'s process group at `timeout` or Ctrl-C."""
+
+    def run(args: Sequence[str], env: Mapping[str, str]) -> str:
+        # Its own process group, so Ctrl-C reaches the desk script, which stops it.
+        process = subprocess.Popen(  # noqa: S603 - ADR 0008 makes the command lines the shell's interface
+            [program, *args],
+            env=dict(env),
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+        try:
+            stdout, _ = process.communicate(timeout=timeout)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            # SIGTERM lets the DUT run's exit trap stop the headless stack.
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait()
+            raise
+        if process.returncode != 0:
+            raise subprocess.CalledProcessError(process.returncode, args, stdout)
+        return stdout
 
     return run

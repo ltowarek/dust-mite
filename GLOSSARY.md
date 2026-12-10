@@ -142,6 +142,9 @@ _Avoid_: Car session, hardware session, bench session
 **Agent sandbox**: The isolated environment a car agent session's agent runs in, which holds none of the maintainer's credentials.
 _Avoid_: Agent user, jail, container, sandbox mode
 
+**Hand-over**: An AFK agent session's commits and structured output, passed from where the agent ran to a publisher that the agent never ran in.
+_Avoid_: Hand-off
+
 **Interactive agent session**: An agent session in which the maintainer and the agent take turns: the agent asks and the maintainer answers.
 _Avoid_: HITL session
 

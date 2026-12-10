@@ -8,18 +8,17 @@ from pathlib import Path
 from typing import Any
 
 import jwt
-import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 
 from afk.car_agent import (
     AgentInputs,
     AgentRun,
     AgentTools,
+    Checkout,
     launch_on_host,
     start_agent,
 )
 from afk.runner import Runner
+from tests.car_key import CarKey
 from tests.test_doubles import GhSpy, GitCall, GitSpy
 
 MINTED = "ghs_ro"
@@ -33,6 +32,8 @@ INSTALLATION = ("api", "repos/ltowarek/dust-mite/installation")
 ACCESS_TOKENS = ("api", "--method", "POST", "app/installations/42/access_tokens")
 GH_ANSWERS = {INSTALLATION: '{"id": 42}', ACCESS_TOKENS: json.dumps({"token": MINTED})}
 EXIT_STATUS = 3
+# timeout(1)'s exit status for a command that ran out of time.
+TIMED_OUT = 124
 
 
 @dataclass(frozen=True)
@@ -59,31 +60,6 @@ class ClaudeSpy:
             return ""
 
         return run
-
-
-@dataclass(frozen=True)
-class CarKey:
-    """A throwaway App private key, written to a file, and its public half."""
-
-    file: Path
-    public: str
-
-
-@pytest.fixture(scope="module")
-def car_key(tmp_path_factory: pytest.TempPathFactory) -> CarKey:
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    file = tmp_path_factory.mktemp("keys") / "afk-car.pem"
-    file.write_bytes(
-        key.private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        )
-    )
-    public = key.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-    )
-    return CarKey(file, public.decode())
 
 
 class LauncherSpy:
@@ -115,7 +91,11 @@ def start(tmp_path: Path, car_key: CarKey, exit_status: int = 0) -> Started:
     launcher = LauncherSpy(git, exit_status)
     env = {**ENV, "AFK_APP_KEY_FILE": str(car_key.file)}
     run = start_agent(
-        AgentTools(gh, git, launcher), env, "afk/issue-7", tmp_path, "Run the DUT run."
+        AgentTools(gh, git, launcher),
+        env,
+        Checkout("afk/issue-7", "head111"),
+        tmp_path,
+        "Run the DUT run.",
     )
     return Started(run, gh, launcher)
 
@@ -186,7 +166,7 @@ class TestStartAgent:
             ),
         ]
 
-    def test_clones_the_item_s_branch_in_full_before_the_agent_starts(
+    def test_clones_the_item_s_branch_in_full_at_its_commit_before_the_agent_starts(
         self, tmp_path: Path, car_key: CarKey
     ) -> None:
         started = start(tmp_path, car_key)
@@ -199,7 +179,12 @@ class TestStartAgent:
             "https://github.com/ltowarek/dust-mite.git",
             str(tmp_path / "workspace"),
         ]
-        assert started.launcher.git_calls_before == [GitCall(clone, {})]
+        workspace = str(tmp_path / "workspace")
+        reset = ["-C", workspace, "reset", "--quiet", "--hard", "head111"]
+        assert started.launcher.git_calls_before == [
+            GitCall(clone, {}),
+            GitCall(reset, {}),
+        ]
 
     def test_makes_the_drop_folder_before_the_agent_starts(
         self, tmp_path: Path, car_key: CarKey
@@ -215,7 +200,7 @@ def launch(tmp_path: Path, host_env: Mapping[str, str], claude: ClaudeSpy) -> in
 
 
 class TestLaunchOnHost:
-    def test_runs_claude_on_the_prompt_in_auto_mode_in_the_workspace(
+    def test_runs_claude_on_the_prompt_in_auto_mode_capped_in_the_workspace(
         self, tmp_path: Path
     ) -> None:
         claude = ClaudeSpy()
@@ -229,7 +214,7 @@ class TestLaunchOnHost:
         }
         assert claude.calls == [
             ClaudeCall(
-                ["-p", "Run.", "--permission-mode", "auto"],
+                ["-p", "Run.", "--permission-mode", "auto", "--max-turns", "200"],
                 tmp_path / "workspace",
                 agent_env,
             )
@@ -251,3 +236,16 @@ class TestLaunchOnHost:
         status = launch(tmp_path, HOST_ENV, claude)
 
         assert status == EXIT_STATUS
+
+    def test_returns_timeout_s_status_when_the_agent_runs_out_of_time(
+        self, tmp_path: Path
+    ) -> None:
+        def out_of_time(_: Path) -> Runner:
+            def run(args: Sequence[str], _: Mapping[str, str]) -> str:
+                raise subprocess.TimeoutExpired(["claude", *args], 180 * 60)
+
+            return run
+
+        agent = AgentInputs(tmp_path / "workspace", tmp_path / "drop", "Run.", MINTED)
+
+        assert launch_on_host(out_of_time, HOST_ENV, agent) == TIMED_OUT

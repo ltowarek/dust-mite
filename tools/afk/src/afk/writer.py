@@ -12,6 +12,7 @@ from afk.effects import (
     CloseIssue,
     Comment,
     CommentPullRequest,
+    CreateCheckRun,
     CreateIssue,
     CreatePullRequest,
     CreateReviewComment,
@@ -29,6 +30,7 @@ from afk.effects import (
 from afk.git import push_args, run_git
 from afk.github import (
     Token,
+    check_run_args,
     dispatch_args,
     issue_args,
     pull_request_args,
@@ -86,6 +88,8 @@ def command_for(effect: Effect) -> Command:
             command = GhCommand(pull_request_args(effect), Token.APP)
         case ReplyToReviewComment() | CreateReviewComment():
             command = GhCommand(review_args(effect), Token.APP)
+        case CreateCheckRun():
+            command = GhCommand(check_run_args(effect), Token.APP)
         case _:
             assert_never(effect)
     return command
@@ -113,6 +117,7 @@ def _with_run_line(effect: Effect, url: str) -> Effect:
             | EditPullRequest()
             | EditPullRequestLabels()
             | MarkPullRequestReady()
+            | CreateCheckRun()
         ):
             return effect
         case _:

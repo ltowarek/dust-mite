@@ -54,10 +54,52 @@ The agent can reach everything that the maintainer's user can reach on the host,
 - the car's serial port, `CAR_SERIAL_PORT`, and every address that the host can reach on the LAN
 
 The agent's `GH_TOKEN` is a read-only AFK App installation token minted for its item, so `gh` acts as the read-only App and not as the maintainer.
-That token, the bundle hand-off and the protected-path check stop only an agent that follows its instructions.
+That token, the bundle hand-over and the protected-path check stop only an agent that follows its instructions.
 A prompt-injected agent can still read the credentials above and merge a pull request without review.
 The `DUT run` check run reports the agent's structured output, so its result is the agent's word.
 The car shares the maintainer's Wi-Fi network, so the Wi-Fi password that the agent can read opens that whole network.
+
+### Running a car agent session
+
+With the car connected, the maintainer starts a car agent session from the main checkout, on the host:
+
+```bash
+./scripts/run_car_agent_session.sh
+```
+
+The script needs uv on the host.
+It syncs the `afk` package and its locked runtime dependencies into a venv outside the repository, as the [setup-afk](../../.github/actions/setup-afk/action.yml) action does, loads `.env`, and runs the thin [scripts/run_car_agent_session.py](../../scripts/run_car_agent_session.py).
+The session's decisions live in the `car_session` module of the `afk` package.
+The session takes no variant: `copper` is the only variant whose firmware is in the repository, so the package holds it as `CAR_VARIANT`.
+With `--dry-run`, every token that the session mints for its writes has read permissions only, and the session prints each item's planned writes as an `effects` output instead of making them; the agent and the car still run.
+
+The session works through the open pull requests labelled `needs-car:copper`, oldest first, and skips those labelled `afk:blocked` or `afk:in-progress`.
+It reads the queue again after each item, takes no pull request twice, and ends when the queue is empty.
+
+For each pull request, the session mints a read-only token for the agent and a token with Contents, Pull requests, Issues and Checks write for its own writes.
+It starts one fresh agent in a full clone of the pull request's branch, with the prompt and the output schema in the `car_session` package.
+The agent runs the DUT run on the pull request's head; when a suite fails, it fixes the failure and runs the whole DUT run again, until no suite fails or it gives up.
+The agent stops after 200 turns or 180 minutes; at the time cap, the session sends SIGTERM to the agent's process group, so the DUT run's exit trap stops the headless stack.
+The session takes in the agent's hand-over with `receive_hand_over`, with the pull request's head as the base.
+
+The agent's structured output lists every DUT run that it made, each with the commit that it tested and each suite as `pass`, `fail` or `not_run`.
+The session counts a pull request as passing only when its last DUT run is on the commit that the agent handed over and no suite of it failed.
+The session writes, by outcome:
+
+| Outcome | Writes |
+|---|---|
+| Passing | Pushes the agent's commits, if any, with a lease on the head; reports a `DUT run` check run on each tested commit that is on GitHub; files follow-up tickets; removes `needs-car:copper`; marks the pull request ready |
+| Not passing | Pushes nothing; reports a failing `DUT run` check run on the head; files follow-up tickets; adds `afk:blocked` with a comment that gives the reason |
+| Spec gap | Pushes nothing; files follow-up tickets; adds `afk:blocked` and posts the spec-gap comment, as [docs/agents/spec-gaps.md](../agents/spec-gaps.md) says |
+| Agent failure | Adds `afk:blocked` with a comment that names the exit status, the time cap, or the missing or unreadable output |
+| Head moved | Adds `afk:blocked` with a comment, when the leased push finds that the head moved during the DUT run |
+
+A pull request keeps `needs-car:copper` unless it passes, so removing `afk:blocked` hands it to the next car agent session.
+The `DUT run` check run succeeds when no suite failed, even when a suite that needs the maintainer's hands was not run.
+Its summary lists each suite's result, and its text holds the last 50 lines of each failing suite's output.
+The check run is not required by either ruleset ([Rulesets and auto-merge](../../CONTRIBUTING.md#rulesets-and-auto-merge)).
+
+Ctrl-C stops the agent, makes no write for the current item, leaves its labels as they are, and ends the session; the writes of finished items stay.
 
 ## AFK actions and dry runs
 

@@ -21,6 +21,9 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"afk.car_session" = ["prompt.md", "output.schema.json"]
+
 [tool.mypy]
 python_version = "3.11"
 files = [
