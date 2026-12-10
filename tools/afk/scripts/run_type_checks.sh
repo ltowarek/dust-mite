@@ -2,4 +2,4 @@
 
 set -e
 
-uv run --locked mypy "$@"
+uv run --locked ty check "$@"

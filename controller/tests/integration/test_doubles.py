@@ -12,7 +12,7 @@ import http.client
 import json
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, override
 
@@ -60,7 +60,7 @@ class CarEndpointSpy:
     @contextlib.contextmanager
     def connected(
         self, websocket: websockets.sync.server.ServerConnection | None = None
-    ) -> Iterator[None]:
+    ) -> Generator[None, None, None]:
         with self._lock:
             self.accepted_connections += 1
             self.open_connections += 1
@@ -83,7 +83,7 @@ class CarEndpointSpy:
             websocket.close()
 
     @contextlib.contextmanager
-    def stopped(self) -> Iterator[None]:
+    def stopped(self) -> Generator[None, None, None]:
         """Stop serving for the context, then serve again on the same port."""
         assert self._restart is not None
         self._servers.close()
@@ -98,7 +98,7 @@ def serve(
     handler: Callable[[websockets.sync.server.ServerConnection], None],
     process_request: ProcessRequest = None,
     port: int = 0,
-) -> Iterator[websockets.sync.server.Server]:
+) -> Generator[websockets.sync.server.Server, None, None]:
     with websockets.sync.server.serve(
         handler, "localhost", port, process_request=process_request
     ) as server:
@@ -117,7 +117,7 @@ def car_endpoint_spy(
         [websockets.sync.server.ServerConnection, CarEndpointSpy], None
     ],
     process_request: ProcessRequest = None,
-) -> Iterator[CarEndpointSpy]:
+) -> Generator[CarEndpointSpy, None, None]:
     endpoint: CarEndpointSpy
 
     def handler(websocket: websockets.sync.server.ServerConnection) -> None:
@@ -255,7 +255,7 @@ def car_camera_stub(
     stalled: bool = False,
     camera_frames: Callable[[], Iterable[bytes]] = _endless_camera_frames,
     corrupted: int = 0,
-) -> Iterator[CarEndpointSpy]:
+) -> Generator[CarEndpointSpy, None, None]:
     """The car's Camera endpoint: refuses, corrupts, then streams `camera_frames`."""
     endpoint: CarEndpointSpy
     refuse = _first(refusals)
@@ -282,7 +282,7 @@ def car_camera_stub(
                 self.rfile.read(1)
 
         @override
-        def log_message(self, *args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:
             """Silence the default per-request stderr logging."""
 
     with ThreadingHTTPServer(("localhost", 0), CameraHandler) as server:

@@ -26,7 +26,7 @@ def _make_tracer_provider() -> TracerProvider:
 
 @pytest.fixture
 def exporter() -> Generator[InMemoryLogRecordExporter, None, None]:
-    log_exporter = InMemoryLogRecordExporter()  # type: ignore[no-untyped-call]  # the OpenTelemetry SDK leaves this constructor unannotated
+    log_exporter = InMemoryLogRecordExporter()
     log_provider = LoggerProvider()
     log_provider.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
     root_handlers = list(logging.getLogger().handlers)

@@ -99,7 +99,10 @@ def mint_read_only_gh_token(gh: Runner, env: Mapping[str, str]) -> str:
         f"repositories[]={owner_repo.split('/')[1]}",
         *permissions,
     ]
-    token: str = json.loads(gh(args, app_env))["token"]
+    token = json.loads(gh(args, app_env))["token"]
+    if not isinstance(token, str):
+        msg = f"Expected a string token, got {type(token).__name__}"
+        raise TypeError(msg)
     return token
 
 

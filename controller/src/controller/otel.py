@@ -1,6 +1,5 @@
 """Dust-mite-specific OpenTelemetry helpers shared across signals."""
 
-import re
 from importlib.metadata import PackageNotFoundError, version
 
 from opentelemetry.sdk.resources import SERVICE_NAME, Resource
@@ -9,13 +8,11 @@ from opentelemetry.semconv._incubating.attributes.vcs_attributes import (
     VCS_REPOSITORY_URL_FULL,
 )
 
-_COMMIT_ID_RE = re.compile(r"\+g([0-9a-f]+)")
-
 
 def resolve_git_ref(package_version: str) -> str:
     """Extract the short commit hash from a `setuptools_scm`-derived version."""
-    match = _COMMIT_ID_RE.search(package_version)
-    return match.group(1) if match else ""
+    _, separator, local = package_version.partition("+g")
+    return local.split(".", 1)[0] if separator else ""
 
 
 def resolve_current_git_ref() -> str:
@@ -28,7 +25,7 @@ def resolve_current_git_ref() -> str:
 
 def resolve_vcs_attributes(repository: str | None, git_ref: str) -> dict[str, str]:
     """Return OpenTelemetry `vcs.*` resource attributes, or {} if unset."""
-    if not repository or not git_ref:
+    if repository is None or repository == "" or not git_ref:
         return {}
     return {
         VCS_REPOSITORY_URL_FULL: repository,

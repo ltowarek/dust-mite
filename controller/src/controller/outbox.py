@@ -5,7 +5,12 @@ import asyncio
 import collections
 import contextlib
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Coroutine,
+)
 from types import TracebackType
 from typing import Any, Self, override
 
@@ -168,7 +173,7 @@ class RefCountFeed[M]:
         self._outboxes_changed = asyncio.Event()
 
     @contextlib.asynccontextmanager
-    async def outbox(self) -> AsyncIterator[Outbox[M]]:
+    async def outbox(self) -> AsyncGenerator[Outbox[M], None]:
         """Receive the feed through an Outbox while the context is open."""
         async with Outbox(self._broadcast) as outbox:
             self._add_outboxes(1)

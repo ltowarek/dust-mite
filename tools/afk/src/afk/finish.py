@@ -18,7 +18,7 @@ from afk.effects import (
     Reaction,
     Unreact,
 )
-from afk.github import Token, read_own_reaction, run_gh, run_url
+from afk.github import Token, read_own_reaction, run_gh, run_url, text
 from afk.labels import Label
 from afk.runner import Runner
 from afk.writer import Writer
@@ -95,23 +95,23 @@ class WorkflowFinish(Protocol):
         """The AFK command that retries the run."""
         ...
 
-    def worked(self, run: AfkRun) -> int:
+    def worked(self, run: AfkRun, /) -> int:
         """Return the ticket or PR that the run worked on."""
         ...
 
-    def refused(self, run: AfkRun) -> list[Effect]:
+    def refused(self, run: AfkRun, /) -> list[Effect]:
         """Return the writes that refuse the run, empty when the check job did not."""
         ...
 
-    def failure(self, run: AfkRun) -> str:
+    def failure(self, run: AfkRun, /) -> str:
         """Return the sentence that opens the run's failure report."""
         ...
 
-    def published(self, run: AfkRun) -> list[Effect]:
+    def published(self, run: AfkRun, /) -> list[Effect]:
         """Return the writes after the follow-up tickets, before afk:blocked clears."""
         ...
 
-    def ended(self, run: AfkRun) -> list[Effect]:
+    def ended(self, run: AfkRun, /) -> list[Effect]:
         """Return the writes that end the run, after any failure report."""
         ...
 
@@ -141,7 +141,7 @@ def failed_step(response: Mapping[str, Any]) -> FailedStep | None:
 def job_errors(annotations: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:
     """Return the messages of a job's failure annotations that name a cause."""
     return tuple(
-        a["message"]
+        text(a["message"])
         for a in annotations
         if a["annotation_level"] == "failure" and not _EXIT_CODE.fullmatch(a["message"])
     )
