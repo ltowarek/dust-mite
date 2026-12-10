@@ -33,7 +33,7 @@ def group_runner(program: str, cwd: Path, timeout: float, grace: float = 60) -> 
     """
 
     def run(args: Sequence[str], env: Mapping[str, str]) -> str:
-        # Its own process group, so Ctrl-C reaches the desk script, which stops it.
+        # Its own process group, so Ctrl-C reaches only the session, which stops it.
         process = subprocess.Popen(  # noqa: S603 - ADR 0008 makes the command lines the shell's interface
             [program, *args],
             env=dict(env),

@@ -1,16 +1,18 @@
-"""Give each needs-car PR on the car its DUT run, one fresh agent per PR."""
+"""Give one needs-car PR its DUT run on the car, with one fresh agent."""
 
+import functools
 import json
-import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 from string import Template
-from typing import Any
+from typing import Any, assert_never
 
+from afk import pr_check
 from afk.agent import already_covered, follow_up_issues
 from afk.car_agent import (
     AGENT_TIMEOUT_MINUTES,
@@ -19,8 +21,8 @@ from afk.car_agent import (
     AgentLauncher,
     AgentRun,
     AgentTools,
+    launch_on_host,
     mint_gh_token,
-    mint_read_only_gh_token,
     start_agent,
 )
 from afk.comment import CommentBody
@@ -34,23 +36,15 @@ from afk.effects import (
 )
 from afk.finish import stop
 from afk.git import read_head, run_git
-from afk.github import PullRequest
+from afk.github import PullRequest, Token, run_gh
 from afk.labels import CAR_VARIANT, Label, needs_car
-from afk.runner import Runner
+from afk.pr_check import Refusal, Target
+from afk.runner import Runner, group_runner, runner
 from afk.sandbox_receive import receive_hand_over
 from afk.writer import Writer
 
-# Returns one item's writer, which writes with its token and pushes with its `git`.
-WriterFor = Callable[[str, Runner], Writer]
-
-
-@dataclass(frozen=True)
-class SessionTools:
-    """The programs that a session runs, and the launcher that starts each agent."""
-
-    gh: Runner
-    git_in: Callable[[Path], Runner]
-    launcher: AgentLauncher
+# What the session reads to refuse the PR or to prompt its agent.
+VIEW_FIELDS = (*pr_check.VIEW_FIELDS, "labels", "title", "body", "comments", "reviews")
 
 
 @dataclass(frozen=True)
@@ -143,7 +137,7 @@ def _reported(pr: PullRequest, output: Mapping[str, Any]) -> list[Effect]:
 
 
 def _blocked(pr: PullRequest, summary: str, reason: str) -> list[Effect]:
-    retry = "Remove `afk:blocked` for the next car agent session to take this PR again."
+    retry = "Remove `afk:blocked` for a car agent session to take this PR again."
     return stop(pr.number, summary, reason, retry)
 
 
@@ -253,7 +247,27 @@ def _read_output(path: Path) -> Mapping[str, Any] | None:
     return dict(output)
 
 
-def prompt(pr: PullRequest, repository: str) -> str:
+def _author(entry: Mapping[str, Any]) -> str:
+    # GitHub returns no author for a deleted account.
+    return (entry.get("author") or {}).get("login") or "ghost"
+
+
+def _pull_request_text(view: Mapping[str, Any]) -> str:
+    """Return the PR's title, body, comments and reviews, as the agent reads them."""
+    parts = [f"### {view['title']}", view["body"]]
+    parts += [
+        f"### Comment by {_author(comment)}\n\n{comment['body']}"
+        for comment in view["comments"]
+    ]
+    parts += [
+        f"### Review by {_author(review)}: {review['state']}\n\n{review['body']}"
+        for review in view["reviews"]
+        if review["body"]
+    ]
+    return "\n\n".join(parts)
+
+
+def prompt(pr: PullRequest, repository: str, view: Mapping[str, Any]) -> str:
     """Return the agent's prompt for `pr`, read from this package."""
     files = resources.files(__package__)
     template = Template(files.joinpath("prompt.md").read_text())
@@ -262,64 +276,86 @@ def prompt(pr: PullRequest, repository: str) -> str:
         repository=repository,
         branch=pr.branch,
         head=pr.head_sha,
-        # The package that the desk script runs from also writes the hand-over.
+        pull_request=_pull_request_text(view),
+        # The package that the session runs from also writes the hand-over.
         python=sys.executable,
         schema=files.joinpath("output.schema.json").read_text().strip(),
     )
 
 
-def _mint_write_token(gh: Runner, env: Mapping[str, str]) -> str:
-    """Return the item's write token; a dry run's has read permissions only."""
+def _with_token(gh: Runner, env: Mapping[str, str]) -> dict[str, str]:
+    """Return `env` with a new write token; a dry run's has read permissions only."""
     access = "read" if env.get("AFK_DRY_RUN") == "true" else "write"
     writes = ("contents", "pull_requests", "issues", "checks")
-    return mint_gh_token(gh, env, {**dict.fromkeys(writes, access), "metadata": "read"})
+    permissions = {**dict.fromkeys(writes, access), "metadata": "read"}
+    return {**env, Token.APP: mint_gh_token(gh, env, permissions)}
 
 
-def _read_queue(gh: Runner, env: Mapping[str, str]) -> list[PullRequest]:
-    """Return the open needs-car PRs that a session may take, oldest first."""
-    label = needs_car(CAR_VARIANT)
-    fields = "number,headRefName,headRefOid,createdAt,labels"
-    args = ["pr", "list", "--state", "open", "--label", label, "--json", fields]
-    token = mint_read_only_gh_token(gh, env)
-    listed = json.loads(gh([*args, "--limit", "100"], {**env, "GH_TOKEN": token}))
+def _target(view: Mapping[str, Any]) -> PullRequest:
+    """Return the PR that `gh pr view` read, or exit with why the session refuses it."""
+    labels = {label["name"] for label in view["labels"]}
     # A blocked PR waits for the maintainer; an AFK run is changing one in progress.
-    skipped = {Label.BLOCKED, Label.IN_PROGRESS}
-    return [
-        PullRequest(pr["number"], pr["headRefName"], pr["headRefOid"])
-        for pr in sorted(listed, key=lambda pr: pr["createdAt"])
-        if not skipped & {label["name"] for label in pr["labels"]}
-    ]
+    stops = [label for label in (Label.BLOCKED, Label.IN_PROGRESS) if label in labels]
+    decision = pr_check.check(view, "")
+    match decision:
+        case Refusal(body=refusal):
+            pass
+        case Target() if needs_car(CAR_VARIANT) not in labels:
+            label = needs_car(CAR_VARIANT)
+            refusal = f"Refused to run: this PR is not labelled `{label}`."
+        case Target() if stops:
+            refusal = f"Refused to run: this PR is labelled `{stops[0]}`."
+        case Target(pull_request=pr):
+            return pr
+        case _:
+            assert_never(decision)
+    raise SystemExit(refusal)
+
+
+@dataclass(frozen=True)
+class SessionTools:
+    """The programs that a session runs, and the launcher that starts its agent."""
+
+    gh: Runner
+    git_in: Callable[[Path], Runner]
+    launcher: AgentLauncher
+
+
+def on_host(gh: Runner) -> SessionTools:
+    """Return the tools that run a session on this host, with the agent on it too."""
+
+    def git_in(cwd: Path) -> Runner:
+        return runner("git", cwd)
+
+    def claude_in(cwd: Path) -> Runner:
+        return group_runner("claude", cwd, AGENT_TIMEOUT_MINUTES * 60)
+
+    return SessionTools(gh, git_in, functools.partial(launch_on_host, claude_in))
 
 
 @dataclass(frozen=True)
 class _Session:
     tools: SessionTools
     env: Mapping[str, str]
-    writer_for: WriterFor
+    writer: Writer
+    pr: PullRequest
     workdir: Path
 
-    def work(self, pr: PullRequest) -> None:
-        """Give `pr` its DUT run, and make the writes that end it."""
-        git = self.tools.git_in(self.workdir / "clone")
-        # The script's clone starts on the PR's head, which the hand-over builds on.
-        run_git(git, self.env, ["fetch", "--quiet", "origin", pr.head_sha])
-        run_git(git, self.env, ["update-ref", "--no-deref", "HEAD", pr.head_sha])
-        parent = self.workdir / f"pr-{pr.number}"
-        try:
-            self._run_agent(git, pr, parent)
-        except KeyboardInterrupt:
-            # Drops the item's unpublished commits; the next session starts it over.
-            run_git(git, self.env, ["update-ref", "--no-deref", "HEAD", pr.head_sha])
-            raise
-        finally:
-            # The DUT run's containers may leave files that only root can delete.
-            shutil.rmtree(parent, ignore_errors=True)
-
-    def _run_agent(self, git: Runner, pr: PullRequest, parent: Path) -> None:
-        tools, env = self.tools, self.env
-        agent_tools = AgentTools(tools.gh, tools.git_in(self.workdir), tools.launcher)
-        run = start_agent(agent_tools, env, pr, parent, prompt(pr, env["GH_REPO"]))
-        writer = self.writer_for(_mint_write_token(tools.gh, env), git)
+    def work(self, view: Mapping[str, Any]) -> None:
+        """Give the PR its DUT run, and make the writes that end it."""
+        tools, env, pr = self.tools, self.env, self.pr
+        url = f"https://github.com/{env['GH_REPO']}.git"
+        clone = self.workdir / "clone"
+        run_git(tools.git_in(self.workdir), env, ["clone", "--quiet", url, str(clone)])
+        git = tools.git_in(clone)
+        # The session's clone starts on the PR's head, which the hand-over builds on.
+        run_git(git, env, ["fetch", "--quiet", "origin", pr.head_sha])
+        run_git(git, env, ["update-ref", "--no-deref", "HEAD", pr.head_sha])
+        agent_tools = AgentTools(tools.git_in(self.workdir), tools.launcher)
+        agent_prompt = prompt(pr, env["GH_REPO"], view)
+        run = start_agent(agent_tools, env, pr, self.workdir / "agent", agent_prompt)
+        # Minted after the agent, which may outlast a token's hour.
+        writer = self.writer.using(git, _with_token(tools.gh, env))
         failure, output = _agent_failure(run)
         receive_env = {**env, "AFK_AGENT_WORK_PATH": str(run.drop)}
         if failure:
@@ -332,11 +368,12 @@ class _Session:
             tip = read_head(git, env) if committed else pr.head_sha
             between = run_git(git, env, ["rev-list", f"{pr.head_sha}..{tip}"])
             item = Item(pr, env["GH_REPO"], tip, frozenset(between.split()))
-            self._write(git, writer, pr, plan(item, output))
-        writer.report()
+            self._write(git, writer, plan(item, output))
+        writer.write(_release(pr))
 
-    def _write(self, git: Runner, writer: Writer, pr: PullRequest, plan: Plan) -> None:
+    def _write(self, git: Runner, writer: Writer, plan: Plan) -> None:
         """Push, then write the rest; a failed push blocks the PR instead."""
+        pr = self.pr
         if plan.push is not None:
             try:
                 writer.write(plan.push)
@@ -357,16 +394,32 @@ class _Session:
             writer.write(effect)
 
 
-def run_session(
-    tools: SessionTools, env: Mapping[str, str], writer_for: WriterFor, workdir: Path
-) -> None:
-    """Give each needs-car PR on the car its DUT run, oldest first, once each."""
-    url = f"https://github.com/{env['GH_REPO']}.git"
-    clone = ["clone", "--quiet", url, str(workdir / "clone")]
-    run_git(tools.git_in(workdir), env, clone)
-    session = _Session(tools, env, writer_for, workdir)
-    done: set[int] = set()
-    # Read again after each item, so a PR labelled meanwhile is still taken.
-    while queue := [pr for pr in _read_queue(tools.gh, env) if pr.number not in done]:
-        done.add(queue[0].number)
-        session.work(queue[0])
+def _release(pr: PullRequest) -> EditLabels:
+    return EditLabels(number=pr.number, remove=(Label.IN_PROGRESS,))
+
+
+def run(tools: SessionTools, env: Mapping[str, str], writer: Writer) -> None:
+    """Give the needs-car PR `AFK_PR` its DUT run, or refuse it without a write."""
+    started = _with_token(tools.gh, env)
+    fields = ",".join(VIEW_FIELDS)
+    pr_view = ["pr", "view", env["AFK_PR"], "--json", fields]
+    view = json.loads(run_gh(tools.gh, started, Token.APP, pr_view))
+    pr = _target(view)
+    # The DUT run's containers may leave files that only root can delete.
+    with tempfile.TemporaryDirectory(
+        prefix="car-agent-session-", ignore_cleanup_errors=True
+    ) as workdir:
+        session = _Session(tools, env, writer, pr, Path(workdir))
+        # As an AFK run does, so that no other run takes the PR meanwhile.
+        writer.using(tools.git_in(Path(workdir)), started).write(
+            EditLabels(number=pr.number, add=(Label.IN_PROGRESS,))
+        )
+        try:
+            session.work(view)
+        except KeyboardInterrupt:
+            # Drops the agent's unpublished commits with the folder; writes made stay.
+            released = writer.using(
+                tools.git_in(Path(workdir)), _with_token(tools.gh, env)
+            )
+            released.write(_release(pr))
+            raise

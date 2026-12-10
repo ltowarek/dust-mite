@@ -8,6 +8,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
+from afk import car_session
 from afk.phases import (
     dispatch,
     hand_over,
@@ -35,6 +36,7 @@ Phase = Callable[[Mapping[str, str], Writer], None]
 def _phases(gh: Runner, git: Runner) -> dict[str, Phase]:
     """Bind each phase to the runners it uses."""
     return {
+        "car-session": functools.partial(car_session.run, car_session.on_host(gh)),
         "dispatch": functools.partial(dispatch.run, gh),
         "dispatch-release": functools.partial(dispatch.run_release, gh),
         "hand-over": functools.partial(hand_over.run, git),

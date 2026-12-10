@@ -9,7 +9,7 @@ Read CLAUDE.md and follow it, except where this prompt says otherwise.
 
 Make the pull request pass its DUT run, as GLOSSARY.md defines it.
 
-1. Read the pull request with `gh pr view $number --comments`.
+1. Read the pull request, under "The pull request" below.
    Each check that its body asks for is a suite of the DUT run, beside the DUT-gated tests.
 2. Run the DUT run on $head: `./scripts/run_dut_tests.sh` from this folder, then each check that the body asks for.
    Report each suite as `pass`, `fail` or `not_run`: `car`, `controller`, `full_stack` and `observability`, which the script runs in this order, and one per check that the body asks for.
@@ -26,7 +26,13 @@ Make the pull request pass its DUT run, as GLOSSARY.md defines it.
 
 List every DUT run that you ran in `dut_runs`, in order, each with the full SHA of the commit that it tested.
 Never change a file under `.github/` or `tools/`: the car agent session refuses commits that do.
-Your GitHub token is read-only: write nothing to GitHub, and file no ticket yourself.
+You hold no GitHub token, and `gh` is signed in to no account: write nothing to GitHub, and file no ticket yourself.
+
+## The pull request
+
+Its title, body, comments and reviews, as GitHub held them when the session started:
+
+$pull_request
 
 ## Hand-over
 

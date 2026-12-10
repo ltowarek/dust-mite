@@ -1,4 +1,4 @@
-"""Start a car agent session's agent for one item, through a launcher."""
+"""Start a car agent session's agent through a launcher, and mint the App's tokens."""
 
 import json
 import logging
@@ -25,16 +25,15 @@ MAX_TURNS = 200
 
 @dataclass(frozen=True)
 class AgentInputs:
-    """What the agent starts with: its workspace, drop folder, prompt and gh token."""
+    """What the agent starts with: its workspace, drop folder and prompt."""
 
     workspace: Path
     drop: Path
     prompt: str
-    read_only_gh_token: str
 
 
-# Starts the agent and returns its exit status.
-AgentLauncher = Callable[[AgentInputs], int]
+# Starts the agent with the session's environment and returns its exit status.
+AgentLauncher = Callable[[Mapping[str, str], AgentInputs], int]
 
 
 def launch_on_host(
@@ -43,11 +42,13 @@ def launch_on_host(
     """Run `claude -p` in the agent's workspace on this host, as the maintainer."""
     args = ["-p", agent.prompt, "--permission-mode", "auto"]
     args += ["--max-turns", str(MAX_TURNS)]
-    # The item's read-only gh token is the only token the agent holds.
+    # The agent holds no token; an empty gh config keeps it off the maintainer's login.
+    gh_config = agent.workspace.parent / "gh-config"
+    gh_config.mkdir(exist_ok=True)
     clean = {key: value for key, value in env.items() if not key.endswith("_TOKEN")}
     agent_env = {
         **clean,
-        "GH_TOKEN": agent.read_only_gh_token,
+        "GH_CONFIG_DIR": str(gh_config),
         "AFK_AGENT_WORK_PATH": str(agent.drop),
     }
     try:
@@ -64,9 +65,8 @@ def launch_on_host(
 
 @dataclass(frozen=True)
 class AgentTools:
-    """The programs that prepare an item's agent, and the launcher that starts it."""
+    """The `git` that clones the agent's workspace, and the launcher that starts it."""
 
-    gh: Runner
     git: Runner
     launcher: AgentLauncher
 
@@ -118,13 +118,6 @@ def mint_gh_token(
     return token
 
 
-def mint_read_only_gh_token(gh: Runner, env: Mapping[str, str]) -> str:
-    """Return a new read-only App installation token for the repository alone."""
-    # Every permission that the AFK GitHub App holds, downgraded to read.
-    names = ("contents", "pull_requests", "issues", "checks", "actions", "metadata")
-    return mint_gh_token(gh, env, dict.fromkeys(names, "read"))
-
-
 def start_agent(
     tools: AgentTools,
     env: Mapping[str, str],
@@ -133,15 +126,14 @@ def start_agent(
     prompt: str,
 ) -> AgentRun:
     """Start the agent on `pr`'s head in a fresh clone under `parent`."""
-    gh_token = mint_read_only_gh_token(tools.gh, env)
     workspace, drop = parent / "workspace", parent / "drop"
     # A full clone, not a worktree, so the DUT run's rule against worktrees holds.
     url = f"https://github.com/{env['GH_REPO']}.git"
     clone = ["clone", "--quiet", "--branch", pr.branch, url, str(workspace)]
     run_git(tools.git, env, clone)
-    # The branch may have moved since the queue read it; the agent tests that commit.
+    # The branch may have moved since the session read it; the agent tests that commit.
     reset = ["-C", str(workspace), "reset", "--quiet", "--hard", pr.head_sha]
     run_git(tools.git, env, reset)
     drop.mkdir(parents=True)
-    exit_status = tools.launcher(AgentInputs(workspace, drop, prompt, gh_token))
+    exit_status = tools.launcher(env, AgentInputs(workspace, drop, prompt))
     return AgentRun(exit_status, drop)

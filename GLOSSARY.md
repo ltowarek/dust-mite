@@ -136,7 +136,7 @@ _Avoid_: Bot, AFK bot, agent account
 **AFK spec implementation**: The AFK runs that implement one spec, each on the first child ticket of its frontier and each building on the commits of the runs before it.
 _Avoid_: Chain, spec chain, spec run
 
-**Car agent session**: An AFK agent session, started at the maintainer's desk with the car connected, that works through every ticket waiting on the car, for its fix or for a DUT run of its PR, while the maintainer stays by it.
+**Car agent session**: An AFK agent session, started at the maintainer's desk with the car connected, that works one ticket or pull request waiting on the car, for its fix or for a DUT run of its PR, while the maintainer stays by it.
 _Avoid_: Car session, hardware session, bench session
 
 **Agent sandbox**: The isolated environment a car agent session's agent runs in, which holds none of the maintainer's credentials.

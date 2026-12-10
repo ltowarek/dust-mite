@@ -349,6 +349,21 @@ class TestWriter:
                 "HEAD:refs/heads/feature",
             ]
 
+        def test_writes_with_the_token_and_git_that_it_is_used_with(
+            self, tmp_path: Path
+        ) -> None:
+            gh, git = GhSpy(), GitSpy()
+            writer = Writer(gh, GitSpy(), ENV, tmp_path / "output")
+
+            writer.using(git, {**ENV, "AFK_APP_TOKEN": "fresh-token"}).write(
+                PushBranch(repository="owner/repo", branch="feature")
+            )
+            writer.using(git, {**ENV, "AFK_APP_TOKEN": "fresh-token"}).write(
+                Comment(number=7, body="Done.")
+            )
+
+            assert (len(git.calls), gh.calls[0].token) == (1, "fresh-token")
+
         def test_a_dry_run_runs_no_command(self, tmp_path: Path) -> None:
             gh, git = GhSpy(), GitSpy()
             env = {**ENV, "AFK_DRY_RUN": "true"}
@@ -528,6 +543,22 @@ class TestWriter:
 
             bodies = [e["body"] for e in json.loads(read_outputs(output)["effects"])]
             assert bodies == ["Closes #7", "Closes #7", "It breaks."]
+
+        def test_reports_the_writes_made_through_each_use_once(
+            self, tmp_path: Path
+        ) -> None:
+            output = tmp_path / "output"
+            env = {**ENV, "AFK_DRY_RUN": "true"}
+            writer = Writer(GhSpy(), GitSpy(), env, output)
+
+            writer.using(GitSpy(), env).write(EditLabels(number=7, add=("a",)))
+            writer.using(GitSpy(), env).write(EditLabels(number=7, remove=("a",)))
+            writer.report()
+
+            assert json.loads(read_outputs(output)["effects"]) == [
+                {"type": "EditLabels", "number": 7, "add": ["a"], "remove": []},
+                {"type": "EditLabels", "number": 7, "add": [], "remove": ["a"]},
+            ]
 
         def test_a_dry_run_with_no_writes_reports_no_effects(
             self, tmp_path: Path

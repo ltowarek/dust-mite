@@ -137,7 +137,12 @@ class Writer:
     """Route every write of a phase, so that a dry run carries out none."""
 
     def __init__(
-        self, gh: Runner, git: Runner, env: Mapping[str, str], output: Path
+        self,
+        gh: Runner,
+        git: Runner,
+        env: Mapping[str, str],
+        output: Path,
+        planned: list[Effect] | None = None,
     ) -> None:
         """Write through `gh` and `git`, with tokens and `AFK_DRY_RUN` from `env`."""
         self._gh = gh
@@ -146,7 +151,12 @@ class Writer:
         self._run_url = run_url(env) if "GITHUB_RUN_ID" in env else None
         self._output = output
         self._dry_run = env.get("AFK_DRY_RUN") == "true"
-        self._planned: list[Effect] = []
+        self._planned = [] if planned is None else planned
+
+    def using(self, git: Runner, env: Mapping[str, str]) -> "Writer":
+        """Return a writer with `git` and `env`'s tokens, reporting through this one."""
+        # A car agent session mints a token right before each batch of writes.
+        return Writer(self._gh, git, env, self._output, self._planned)
 
     def write(self, effect: Effect) -> None:
         """Carry out `effect`, or only record it in a dry run, with any run line."""
