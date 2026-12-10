@@ -13,7 +13,7 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
   Write a value that only one place uses where it is used.
   Two kinds of value stay at module level even when only one place uses them: a multi-line query string, such as a GraphQL document, and a compiled regular expression.
 - Outside tests, use `isinstance` only on a value whose type the code does not own, such as parsed input, a third-party object or a caught exception.
-  For the repository's own types, give the type a field or method that answers the question, or, over a closed union, use an exhaustive `match` that ends in `assert_never`, which mypy checks.
+  For the repository's own types, give the type a field or method that answers the question, or, over a closed union, use an exhaustive `match` that ends in `assert_never`, which ty checks.
 - Declare every environment variable in [scripts/dump_env.sh](scripts/dump_env.sh) with a default, and list it under `environment:` in each compose service whose container reads it, because a container sees only the variables its service lists.
 
 ## Comments

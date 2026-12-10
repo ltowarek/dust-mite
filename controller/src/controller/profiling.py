@@ -42,7 +42,7 @@ def configure_profiling(endpoint: str | None, resource: Resource) -> None:
     Call after `configure_tracing()`, which must have already set the global
     TracerProvider for span/profile linking to attach to.
     """
-    if not endpoint:
+    if endpoint is None or endpoint == "":
         logger.debug("No OTLP profiles endpoint, skipping profiler configuration")
         return
 

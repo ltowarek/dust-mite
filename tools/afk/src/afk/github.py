@@ -77,6 +77,14 @@ def read_graphql(
     return response
 
 
+def text(value: object) -> str:
+    """Return a field of a GitHub response, failing when it is not a string."""
+    if not isinstance(value, str):
+        msg = f"Expected a string from GitHub, got {type(value).__name__}"
+        raise TypeError(msg)
+    return value
+
+
 def own_reaction(reactions: list[dict[str, Any]], bot_id: int) -> int | None:
     """Return the id of the App's reaction among a comment's reactions, if any."""
     return next((r["id"] for r in reactions if r["user"]["id"] == bot_id), None)

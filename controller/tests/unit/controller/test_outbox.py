@@ -1,6 +1,6 @@
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 
 import pytest
 
@@ -121,7 +121,7 @@ class _ReadSpy:
 
 
 @contextlib.asynccontextmanager
-async def _supervised(feed: RefCountFeed[str]) -> AsyncIterator[None]:
+async def _supervised(feed: RefCountFeed[str]) -> AsyncGenerator[None, None]:
     supervisor = asyncio.create_task(feed.supervise())
     try:
         yield

@@ -56,7 +56,7 @@ class ActiveSpanRegistry:
             owner = self._owners.pop(span_id, None)
             if owner is None:
                 return
-            stack = self._stacks.get(owner)
+            stack = self._stacks.get(owner, [])
             if not stack:
                 return
             if stack[-1][1] == span_id:
@@ -79,7 +79,7 @@ class ActiveSpanRegistry:
             owner: Hashable | None = thread_id
             if loop is not None and loop.is_running():
                 owner = asyncio.current_task(loop)
-            stack = self._stacks.get(owner) if owner is not None else None
+            stack = self._stacks.get(owner, []) if owner is not None else []
             return stack[-1] if stack else None
 
 

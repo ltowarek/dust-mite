@@ -3,7 +3,7 @@
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 
 from opentelemetry import trace
 from opentelemetry.semconv.attributes.network_attributes import NETWORK_PROTOCOL_NAME
@@ -56,7 +56,7 @@ class CommandArbiter:
         self.collision_state: Broadcast[WebSocketMessage] = Broadcast()
 
     @contextlib.asynccontextmanager
-    async def claim(self) -> AsyncIterator[Callable[[WebSocketMessage], None]]:
+    async def claim(self) -> AsyncGenerator[Callable[[WebSocketMessage], None], None]:
         """Hold the arbiter for the context; yield a function that sends commands.
 
         Raises `DriverAlreadyConnectedError` if another driver holds it.

@@ -15,20 +15,28 @@ dev = [
     "pytest",
     "pytest-cov",
     "ruff==0.15.2",
-    "mypy",
+    "ty",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.mypy]
-python_version = "3.11"
-files = [
-    "src/**/*.py",
-    "tests/**/*.py"
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.src]
+include = [
+    "src",
+    "tests"
 ]
-strict = true
-enable_error_code = ["explicit-override"]
+
+[tool.ty.rules]
+all = "error"
+missing-direct-dependency = "ignore"
+
+[tool.ty.analysis]
+strict-equality-semantics = true
+strict-generic-narrowing = true
 
 [tool.ruff]
 target-version = "py311"

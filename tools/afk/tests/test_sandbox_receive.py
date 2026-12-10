@@ -49,7 +49,7 @@ def make_refusal_effects(reason: str) -> list[dict[str, object]]:
 
 def receive(
     git: Runner, env: dict[str, str], work: Path, base: str, tmp_path: Path
-) -> tuple[bool, dict[str, str], list[dict[str, object]]]:
+) -> tuple[bool, dict[str, str], object]:
     """Receive the hand-over in `work` as a dry run; return its result and outputs."""
     out = tmp_path / "out"
     # A car agent session runs outside GitHub Actions, so it has no run to link.

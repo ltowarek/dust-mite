@@ -42,5 +42,5 @@ class CollectorSpy(BaseHTTPRequestHandler):
         self.end_headers()
 
     @override
-    def log_message(self, *args: object) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         """Silence the default per-request stderr logging."""

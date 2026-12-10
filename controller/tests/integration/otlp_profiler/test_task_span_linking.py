@@ -3,7 +3,8 @@
 import asyncio
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
+from types import FunctionType
 
 import pytest
 from opentelemetry.sdk.trace import TracerProvider
@@ -64,7 +65,7 @@ def sampler(aggregator: Aggregator, registry: ActiveSpanRegistry) -> Iterator[No
 
 
 def _span_contexts_of(
-    counts: dict[SampleKey, int], caller: Callable[..., object]
+    counts: dict[SampleKey, int], caller: FunctionType
 ) -> set[SpanContext | None]:
     """Return the span contexts of every sample whose stack ran `caller`."""
     return {

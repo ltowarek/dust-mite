@@ -101,7 +101,8 @@ def command_id(pages: list[list[dict[str, Any]]], bot_id: int) -> str | None:
     for posted in (posted for page in pages for posted in page):
         match = _COMMAND_MARKER.search(posted["body"])
         if posted["user"]["id"] == bot_id and match is not None:
-            found = match.group(1) or None
+            command = match.group(1)
+            found = command if isinstance(command, str) and command else None
     return found
 
 

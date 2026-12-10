@@ -31,7 +31,7 @@ dev = [
     "pytest-asyncio",
     "pytest-cov",
     "ruff",
-    "mypy",
+    "ty",
     "types-protobuf",
     "types-requests",
 ]
@@ -46,22 +46,23 @@ root = ".."
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.mypy]
-python_version = "3.12"
-files = [
-    "src/**/*.py",
-    "tests/**/*.py"
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = [
+    "src",
+    "tests"
 ]
-strict = true
-enable_error_code = ["explicit-override"]
 
-[[tool.mypy.overrides]]
-module = ["pydualsense", "pydualsense.*"]
-ignore_missing_imports = true
+[tool.ty.rules]
+all = "error"
+missing-direct-dependency = "ignore"
 
-[[tool.mypy.overrides]]
-module = "picamera2"
-ignore_missing_imports = true
+[tool.ty.analysis]
+strict-equality-semantics = true
+strict-generic-narrowing = true
+allowed-unresolved-imports = ["picamera2"]
 
 [tool.ruff]
 target-version = "py312"
