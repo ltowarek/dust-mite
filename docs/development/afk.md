@@ -209,6 +209,8 @@ A real AFK run allows neither.
 [afk-run.yml](../../.github/workflows/afk-run.yml), [afk-run-pr.yml](../../.github/workflows/afk-run-pr.yml) and [afk-update-branch.yml](../../.github/workflows/afk-update-branch.yml) each run the agent in one job and publish its work from a second job, `publish`.
 The agent runs with `Bash` on a runner whose user has passwordless `sudo`, so it can change anything that later runs on that runner, such as `gh` or `git` on `PATH`, the checkout's hooks, or downloaded action code, and read the job's secrets from the runner's memory.
 The agent's job therefore holds no write token and no secret of the App: `claude-code-action` takes the job's own `GITHUB_TOKEN`, with `contents`, `issues` and `pull-requests` read, and `CLAUDE_CODE_OAUTH_TOKEN` is the job's only secret.
+The agent stops after 200 turns, which `--max-turns` sets in `claude_args`, so that a looping agent ends long before the job's 180-minute timeout.
+The cap is about two and a half times the longest real AFK run so far, which took 79 turns; a car agent session's agent has the same cap.
 GitHub's guidance for workflows that handle untrusted code works the same way: the job that runs untrusted code holds no secrets, and a separate privileged job consumes only its artifact.
 The boundary does not rely on any sandbox of `claude-code-action`; [ADR 0011](../adr/0011-publish-afk-work-from-a-job-the-agent-never-ran-in.md) explains why.
 
