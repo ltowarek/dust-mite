@@ -95,7 +95,7 @@ jobs:
     steps:
       - name: Mint the App's token for the label, read-only in a dry run
         id: app-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -242,7 +242,7 @@ jobs:
       # The App, not GITHUB_TOKEN, pushes and opens the PR, so that CI runs on it.
       - name: Mint the App's token for the push, PR, labels and comments, read-only in a dry run
         id: app-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -277,7 +277,7 @@ jobs:
     steps:
       - name: Mint the App's token for tickets, labels and comments, read-only in a dry run
         id: app-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
