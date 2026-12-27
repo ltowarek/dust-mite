@@ -127,7 +127,7 @@ jobs:
     steps:
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -204,7 +204,7 @@ jobs:
     steps:
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -261,7 +261,7 @@ jobs:
     steps:
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -320,7 +320,7 @@ jobs:
     steps:
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -375,7 +375,7 @@ jobs:
     steps:
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -438,7 +438,7 @@ jobs:
     steps:
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -879,7 +879,7 @@ jobs:
 
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -977,7 +977,7 @@ jobs:
 
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -1077,7 +1077,7 @@ jobs:
 
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -1206,7 +1206,7 @@ jobs:
     steps:
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -1302,7 +1302,7 @@ jobs:
     steps:
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -1379,7 +1379,7 @@ jobs:
     steps:
       - name: Mint the App's read-only token for the dry run
         id: read-token
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ vars.AFK_APP_CLIENT_ID }}
           private-key: ${{ secrets.AFK_APP_PRIVATE_KEY }}
