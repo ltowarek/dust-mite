@@ -145,6 +145,10 @@ _Avoid_: Agent user, jail, container, sandbox mode
 **Hand-over**: An AFK agent session's commits and structured output, passed from where the agent ran to a publisher that the agent never ran in.
 _Avoid_: Hand-off
 
+**Outcome**: How an AFK agent session reports that its work ended: done, spec gap or needs car for an AFK run on a ticket; passed, blocked or spec gap for a car agent session on a PR.
+An AFK run on a PR reports no outcome, only commits and comments.
+_Avoid_: Result, status, verdict
+
 **Interactive agent session**: An agent session in which the maintainer and the agent take turns: the agent asks and the maintainer answers.
 _Avoid_: HITL session
 

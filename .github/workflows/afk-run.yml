@@ -22,7 +22,7 @@ on:
         description: The agent's model
         required: false
         type: string
-        default: claude-opus-5-5
+        default: opus
       effort:
         description: The agent's effort
         required: false
@@ -47,7 +47,7 @@ on:
         description: The agent's model
         required: false
         type: string
-        default: claude-opus-5-5
+        default: opus
       effort:
         description: The agent's effort
         required: false
