@@ -141,6 +141,18 @@ class CloseIssue:
     comment: str
 
 
+@dataclass(frozen=True)
+class CreateCheckRun:
+    """Report a completed check run on a commit."""
+
+    name: str
+    commit: str
+    conclusion: str
+    title: str
+    summary: str
+    text: str
+
+
 IssueWrite = EditLabels | Comment | React | Unreact | CreateIssue | CloseIssue
 """A write on an issue or its conversation, which `gh issue` or `gh api` makes."""
 
@@ -156,4 +168,11 @@ PullRequestWrite = (
 ReviewWrite = ReplyToReviewComment | CreateReviewComment
 """A review comment on a pull request, which `gh api` makes."""
 
-Effect = DispatchWorkflow | PushBranch | IssueWrite | PullRequestWrite | ReviewWrite
+Effect = (
+    DispatchWorkflow
+    | PushBranch
+    | IssueWrite
+    | PullRequestWrite
+    | ReviewWrite
+    | CreateCheckRun
+)

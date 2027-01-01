@@ -9,9 +9,11 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
 - Write the **idiomatic** form: the one the library's own docs and examples use, or the standard library's.
   Prefer the plain, vendor-maintained setup to tricks or copies that the repository maintains.
   When the surrounding code is built around another pattern, redesign it to the idiomatic one, however much that touches.
-- Define a module-level constant only for a value that more than one place uses.
-  Write a value that only one place uses where it is used.
-  Two kinds of value stay at module level even when only one place uses them: a multi-line query string, such as a GraphQL document, and a compiled regular expression.
+- Name a value unless its meaning is clear where it is used.
+- Declare a constant where the language's convention puts it.
+  In C++, declare a constant that only one function or test uses inside it, as `constexpr`.
+  Two kinds of C++ constant stay at file level even when only one function uses them: a table transcribed from an external spec, such as a register map or a pin assignment, and ESP-IDF's `TAG`.
+  In Python and JavaScript, module level and inside the function are both fine.
 - Outside tests, use `isinstance` only on a value whose type the code does not own, such as parsed input, a third-party object or a caught exception.
   For the repository's own types, give the type a field or method that answers the question, or, over a closed union, use an exhaustive `match` that ends in `assert_never`, which ty checks.
 - Declare every environment variable in [scripts/dump_env.sh](scripts/dump_env.sh) with a default, and list it under `environment:` in each compose service whose container reads it, because a container sees only the variables its service lists.
@@ -33,7 +35,10 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
 - Classical TDD follows from that split: prefer real collaborators in tests.
   Where a real collaborator is impractical, use a hand-written stub, spy, or fake as described in [Test doubles](#test-doubles).
   Never use mocks or monkeypatching.
-- A test checks one thing, so that a failing test names one broken behavior.
+- A test checks one behavior, so that a failing test names what broke.
+  It makes as many assertions as that behavior needs, such as the exception and the state left behind.
+  An assertion that only guards the next one doesn't count as a second behavior.
+  It has one act, unless the sequence is the behavior.
 - A test checks what the unit leaves behind, which is its result, its writes, or the state of a real collaborator, not the calls that the unit makes.
   Check a spy's calls only when the call is the behavior: the token that a read uses, a write that a dry run cannot show, or an order that the unit must keep.
 - Prefer one parametrized test for tests that share their steps and differ only in their data, and give each case an id that reads like a test name.
@@ -50,6 +55,7 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
   Name a builder, a function that returns test data, `make_<what it returns>`, for example `make_ticket()`.
 - A test asserts on the whole result, never only that one element is present or absent, so that an unexpected extra element fails it.
   For example, a test of a function that plans AFK effects compares the whole list it returns with `==`, not with `not any(isinstance(effect, React) for effect in effects)`.
+  When the result holds irrelevant or unstable fields, such as a timestamp, assert on each relevant field instead.
 
 ## Test doubles
 
@@ -101,20 +107,29 @@ Rules:
   Only an entry workflow reads the triggering event, and passes what a reusable workflow needs from it as an input.
   [ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md) explains why.
 
+## Observability
+
+Each Python module creates its `logger`, its `tracer` and its meter's instruments once, at module level, from the global API.
+In tests, one session-wide fixture sets the global logger, tracer and meter providers, and nothing else sets them.
+A test that attaches its own span processor uses a local `TracerProvider` instead.
+Profiles have no global provider, so a test that starts the profiler stops the `Sampler` it gets back.
+
 ## Tracing
 
 - A domain function may open spans with its module's `tracer` and set attributes on the current span, but takes and returns no OpenTelemetry object, such as a span, a context or a carrier.
+- A message that holds trace context among its own fields or headers is not a carrier; inject the trace context where the message is published or sent.
 - Only the tracing adapters expose OpenTelemetry objects: the controller's [tracing module](controller/src/controller/tracing.py), the car's [tracing component](car/components/tracing/), and the web's propagation setup in [web/src/index.js](web/src/index.js).
 - Extract trace context at the site that opens the span; never pass a parent context down a call chain.
-  Each Python module has its own `tracer = trace.get_tracer(__name__)`.
 
 [Adding spans](docs/development/observability.md#adding-spans) shows each form.
 
 ## Firmware
 
-- Control off-by-default behavior with a Kconfig option (`default n`) in the relevant component's `Kconfig.projbuild`, with help text explaining what the flag does and why it defaults off.
+- Control off-by-default behavior with a Kconfig option (`default n`) in the `Kconfig.projbuild` of the component or test app it belongs to, with help text explaining what the flag does and why it defaults off.
+  This rule and the next cover every `default n` option that this repository defines, in the firmware and in the test apps.
 - Build and test every feature flag in CI, regardless of its default.
-  Set each off-by-default flag in a `car/sdkconfig.defaults.<overlay>` that CI builds on top of `sdkconfig.defaults`, so every flag-guarded code path compiles even though the default config never builds it.
+  Set each off-by-default flag in a `sdkconfig.defaults.<overlay>` beside the `sdkconfig.defaults` of the project the flag belongs to, which CI builds on top of that `sdkconfig.defaults`, so every flag-guarded code path compiles even though the default config never builds it.
+  The firmware's overlays sit in `car/`, and a test app's overlays sit in its `test_apps/` directory.
 - Pass `cJSON` objects by pointer, never by reference, because ESP-IDF's `malloc` misaligns them ([espressif/esp-idf#18685](https://github.com/espressif/esp-idf/issues/18685)).
 - Exclude a test app's hardware-only test files at the CMake level, through a Kconfig boolean set in `sdkconfig.defaults.qemu`, not with `#ifdef` guards inside test cases, so that no test file depends on its environment.
   `app_main` may keep one guard to skip hardware initialisation that would abort on QEMU.

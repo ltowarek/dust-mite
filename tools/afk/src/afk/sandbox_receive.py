@@ -1,6 +1,6 @@
 """Take a car agent session agent's hand-over from the agent sandbox into a clone."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 
 from afk.comment import CommentBody
 from afk.effects import Comment, EditLabels, Effect
@@ -23,15 +23,19 @@ def block(number: int, reason: str) -> list[Effect]:
 
 
 def receive_hand_over(
-    git: Runner, env: Mapping[str, str], writer: Writer, base: str, number: int
+    git: Runner,
+    env: Mapping[str, str],
+    writer: Writer,
+    base: str,
+    refused: Callable[[str], Sequence[Effect]],
 ) -> bool:
-    """Take in the agent's commits, or block `number` and move HEAD back on refusal."""
+    """Take in the agent's commits, or write `refused` and move HEAD back."""
     head = read_head(git, env)
     try:
         receive(git, env, writer, base)
     except SystemExit as refusal:
         run_git(git, env, ["update-ref", "--no-deref", "HEAD", head])
-        for effect in block(number, str(refusal)):
+        for effect in refused(str(refusal)):
             writer.write(effect)
         return False
     return True
