@@ -25,7 +25,7 @@ from afk.car_agent import (
 )
 from afk.runner import Runner
 from tests.car_key import CarKey
-from tests.test_doubles import GhSpy, GitCall, GitSpy
+from tests.test_doubles import GhSpy, GitCall, GitSpy, make_gh_hosts
 
 MINTED = "ghs_minted"
 HOST_ENV = {"HOME": "/home/maintainer", "PATH": "/usr/bin"}
@@ -314,7 +314,7 @@ class TestLaunchOnHost:
         }
         assert (tokens, gh_config) == (
             {},
-            {"hosts.yml": f"github.com:\n    oauth_token: {MINTED}\n"},
+            {"hosts.yml": make_gh_hosts(MINTED)},
         )
 
     def test_writes_only_the_telemetry_settings_to_the_workspace_s_env_file(

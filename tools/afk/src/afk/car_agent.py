@@ -85,7 +85,7 @@ def _run_claude(claude: Runner, args: list[str], env: Mapping[str, str]) -> int:
 
 def launch_on_host(
     claude: Callable[[Path], Runner],
-    mint_read_token: TokenMinter,
+    mint: TokenMinter,
     env: Mapping[str, str],
     agent: AgentInputs,
 ) -> int:
@@ -103,7 +103,7 @@ def launch_on_host(
         "AFK_AGENT_WORK_PATH": str(agent.drop),
     }
     _write_telemetry_settings(env, agent.workspace)
-    with renewed_gh_config(functools.partial(mint_read_token, env), gh_config):
+    with renewed_gh_config(functools.partial(mint, env), gh_config):
         return _run_claude(claude(agent.workspace), args, agent_env)
 
 

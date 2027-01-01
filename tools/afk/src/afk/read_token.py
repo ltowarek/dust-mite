@@ -11,6 +11,14 @@ logger = logging.getLogger(__name__)
 
 # An App installation token lasts an hour, which leaves time to retry one renewal.
 _RENEWAL_S = 25 * 60
+# A failed `gh` or file write, and an answer from GitHub that is not a token.
+_RENEWAL_ERRORS = (
+    OSError,
+    subprocess.SubprocessError,
+    LookupError,
+    TypeError,
+    ValueError,
+)
 
 
 def _write_token(folder: Path, token: str) -> None:
@@ -33,14 +41,16 @@ def renewed_gh_config(
     def renew() -> None:
         while not ended.wait(renewal_s):
             try:
-                _write_token(folder, mint())
-            except subprocess.CalledProcessError:
-                logger.warning("Could not renew the agent's read-only GitHub token.")
+                token = mint()
+                if not ended.is_set():
+                    _write_token(folder, token)
+            except _RENEWAL_ERRORS as error:
+                # The error's text may quote the App's JWT.
+                name = type(error).__name__
+                logger.warning("Could not renew the agent's read token: %s", name)
 
-    renewal = threading.Thread(target=renew, daemon=True)
-    renewal.start()
+    threading.Thread(target=renew, daemon=True).start()
     try:
         yield
     finally:
         ended.set()
-        renewal.join()

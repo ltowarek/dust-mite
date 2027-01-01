@@ -54,7 +54,7 @@ The agent can reach everything that the maintainer's user can reach on the host,
 - `.env`, including `WIFI_SSID` and `WIFI_PASSWORD`, which the firmware it builds and flashes needs
 - the car's serial port, `CAR_SERIAL_PORT`, and every address that the host can reach on the LAN
 
-The agent's `gh` holds an AFK App token that only reads contents, issues and pull requests, as an AFK run's does, so that the agent can search for duplicates before it reports a follow-up ticket.
+The agent's `gh` holds an AFK App token with the permissions of an AFK run's `GITHUB_TOKEN`, which only read contents, issues and pull requests, so that the agent can search for duplicates before it reports a follow-up ticket.
 The session writes the token to a config folder that `GH_CONFIG_DIR` names, where `gh` prefers it to the maintainer's token in the keyring, and replaces it every 25 minutes, because it lasts an hour and the agent may run 180 minutes.
 The session still puts the text of the ticket or pull request in the prompt, so that the agent works on what the session checked.
 The read-only token, the bundle hand-over and the protected-path check stop only an agent that follows its instructions.
