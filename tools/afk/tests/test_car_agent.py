@@ -19,6 +19,7 @@ from afk.car_agent import (
     Checkout,
     launch_on_host,
     mint_gh_token,
+    mint_read_token,
     read_plugin_folder,
     start_agent,
 )
@@ -155,6 +156,21 @@ class TestMintGhToken:
         )
 
 
+class TestMintReadToken:
+    def test_asks_for_read_permissions_alone(self, car_key: CarKey) -> None:
+        gh = GhSpy(GH_ANSWERS)
+
+        mint_read_token(gh, {**ENV, "AFK_APP_KEY_FILE": str(car_key.file)})
+
+        permissions = [arg for arg in gh.calls[-1].args if "permissions[" in arg]
+        assert permissions == [
+            "permissions[contents]=read",
+            "permissions[issues]=read",
+            "permissions[pull_requests]=read",
+            "permissions[metadata]=read",
+        ]
+
+
 class TestStartAgent:
     def test_launches_the_agent_in_its_workspace_with_its_prompt(
         self, tmp_path: Path
@@ -235,6 +251,7 @@ class TestLaunchOnHost:
 
         agent_env = {
             **HOST_ENV,
+            "PATH": f"{tmp_path / 'bin'}:/usr/bin",
             "GH_CONFIG_DIR": str(tmp_path / "gh-config"),
             "GH_TOKEN": "none",
             "AFK_AGENT_WORK_PATH": str(tmp_path / "drop"),
