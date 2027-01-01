@@ -429,7 +429,7 @@ def run(tools: SessionTools, env: Mapping[str, str], writer: Writer) -> None:
             ended = writer.using(clone_git, _with_token(tools.gh, env))
             _publish(clone_git, env, ended, pr, agent_run)
             ended.write(release)
-        except KeyboardInterrupt:
+        except BaseException:  # Ctrl-C too
             # Drops the agent's unpublished commits with the folder; writes made stay.
             writer.using(git, _with_token(tools.gh, env)).write(release)
             raise

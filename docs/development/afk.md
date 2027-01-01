@@ -103,6 +103,8 @@ Its summary lists each suite's result, and its text holds the last 50 lines of e
 The check run is not required by either ruleset ([Rulesets and auto-merge](../../CONTRIBUTING.md#rulesets-and-auto-merge)).
 
 Ctrl-C stops the agent, drops its unpublished commits with the session's temporary folder, removes `afk:in-progress`, makes no other write, and ends the session; writes already made stay.
+An error in the session itself, such as a failed clone or GitHub call, ends it the same way and is printed.
+If removing the label fails too, for example without a network, the maintainer removes it by hand.
 
 ## AFK actions and dry runs
 

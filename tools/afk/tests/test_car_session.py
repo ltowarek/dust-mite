@@ -4,6 +4,7 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from subprocess import CalledProcessError
 from typing import Any
 
 import pytest
@@ -194,7 +195,7 @@ def run_session(tmp_path: Path, car_key: CarKey, car: Car) -> Session:
     ended: BaseException | None = None
     try:
         run(SessionTools(gh, git_in, car.agent), env, writer)
-    except (KeyboardInterrupt, SystemExit) as error:
+    except (KeyboardInterrupt, SystemExit, CalledProcessError) as error:
         ended = error
     writer.report()
     effects = json.loads(read_outputs(output).get("effects", "[]"))
@@ -615,15 +616,28 @@ class TestRun:
         ]
         assert mints(session) == [token, token]
 
-    def test_releases_the_pr_alone_at_ctrl_c(
-        self, tmp_path: Path, car_key: CarKey
+    @pytest.mark.parametrize(
+        ("car", "error"),
+        [
+            pytest.param(
+                Car(AgentLauncherSpy(None, interrupted=True), dry_run=False),
+                KeyboardInterrupt,
+                id="at Ctrl-C",
+            ),
+            pytest.param(
+                Car(AgentLauncherSpy(None), git_failing=("clone",), dry_run=False),
+                CalledProcessError,
+                id="when a command of the session fails",
+            ),
+        ],
+    )
+    def test_releases_the_pr_alone_and_raises_the_error(
+        self, tmp_path: Path, car_key: CarKey, car: Car, error: type[BaseException]
     ) -> None:
-        agent = AgentLauncherSpy(None, interrupted=True)
+        session = run_session(tmp_path, car_key, car)
 
-        session = run_session(tmp_path, car_key, Car(agent, dry_run=False))
-
-        assert (isinstance(session.ended, KeyboardInterrupt), writes(session)) == (
-            True,
+        assert (type(session.ended), writes(session)) == (
+            error,
             [
                 ["issue", "edit", "7", "--add-label", "afk:in-progress"],
                 ["issue", "edit", "7", "--remove-label", "afk:in-progress"],
