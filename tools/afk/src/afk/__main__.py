@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
-from afk import car_session
+from afk import car_agent_session
 from afk.phases import (
     dispatch,
     hand_over,
@@ -36,7 +36,9 @@ Phase = Callable[[Mapping[str, str], Writer], None]
 def _phases(gh: Runner, git: Runner) -> dict[str, Phase]:
     """Bind each phase to the runners it uses."""
     return {
-        "car-session": functools.partial(car_session.run, car_session.on_host(gh)),
+        "car-agent-session": functools.partial(
+            car_agent_session.run, car_agent_session.on_host(gh)
+        ),
         "dispatch": functools.partial(dispatch.run, gh),
         "dispatch-release": functools.partial(dispatch.run_release, gh),
         "hand-over": functools.partial(hand_over.run, git),
@@ -65,10 +67,18 @@ def main(argv: Sequence[str], gh: Runner, git: Runner, env: Mapping[str, str]) -
     """Run the phase that `argv` names, with its outputs going to `$GITHUB_OUTPUT`."""
     phases = _phases(gh, git)
     parser = argparse.ArgumentParser(prog="afk")
-    parser.add_argument("phase", choices=sorted(phases))
-    phase = parser.parse_args(argv).phase
+    subparsers = parser.add_subparsers(dest="phase", required=True)
+    commands = {name: subparsers.add_parser(name) for name in sorted(phases)}
+    # A person types this command; an action sets the other phases' environment.
+    session = commands["car-agent-session"]
+    session.add_argument("pr", help="the pull request's number")
+    session.add_argument("--dry-run", action="store_true", help="print the writes")
+    args = parser.parse_args(argv)
+    if args.phase == "car-agent-session":
+        dry_run = "true" if args.dry_run else "false"
+        env = {**env, "AFK_PR": args.pr, "AFK_DRY_RUN": dry_run}
     writer = Writer(gh, git, env, Path(env["GITHUB_OUTPUT"]))
-    phases[phase](env, writer)
+    phases[args.phase](env, writer)
     writer.report()
 
 

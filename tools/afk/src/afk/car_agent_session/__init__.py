@@ -12,6 +12,8 @@ from pathlib import Path
 from string import Template
 from typing import Any, assert_never
 
+import jsonschema
+
 from afk import pr_check
 from afk.agent import already_covered, follow_up_issues
 from afk.car_agent import (
@@ -21,6 +23,7 @@ from afk.car_agent import (
     AgentLauncher,
     AgentRun,
     AgentTools,
+    clone_at_head,
     launch_on_host,
     mint_gh_token,
     start_agent,
@@ -39,17 +42,14 @@ from afk.git import read_head, run_git
 from afk.github import PullRequest, Token, run_gh
 from afk.labels import CAR_VARIANT, Label, needs_car
 from afk.pr_check import Refusal, Target
-from afk.runner import Runner, group_runner, runner
+from afk.runner import Runner, capped_runner, runner
 from afk.sandbox_receive import receive_hand_over
 from afk.writer import Writer
 
-# What the session reads to refuse the PR or to prompt its agent.
-VIEW_FIELDS = (*pr_check.VIEW_FIELDS, "labels", "title", "body", "comments", "reviews")
-
 
 @dataclass(frozen=True)
-class Item:
-    """The PR that an agent worked, its hand-over's last commit, and those it adds."""
+class WorkedPullRequest:
+    """The PR that the agent worked, its last commit, and the commits that it added."""
 
     pr: PullRequest
     repository: str
@@ -59,7 +59,7 @@ class Item:
 
 @dataclass(frozen=True)
 class Plan:
-    """An item's push, if any, and the writes after it."""
+    """The push of the agent's fix, if any, and the writes after it."""
 
     push: PushBranch | None
     writes: list[Effect]
@@ -108,19 +108,21 @@ def _check_runs(runs: list[Mapping[str, Any]], published: set[str]) -> list[Effe
     ]
 
 
-def _pass_refusal(item: Item, runs: list[Mapping[str, Any]]) -> str:
-    """Return why a reported pass does not count, or "" when it does."""
+def _pass_refusal(
+    worked: WorkedPullRequest, runs: list[Mapping[str, Any]]
+) -> str | None:
+    """Return why a reported pass does not count, if it does not."""
     if not runs:
         return "The agent reported a pass, but it reported no DUT run."
     last = runs[-1]
-    if last["commit"] != item.tip:
+    if last["commit"] != worked.tip:
         return (
             "The agent reported a pass, but its last DUT run is not on the "
-            f"commit it handed over, {item.tip}."
+            f"commit it handed over, {worked.tip}."
         )
     if any(suite["result"] == "fail" for suite in last["suites"]):
         return "The agent reported a pass, but its last DUT run failed."
-    return ""
+    return None
 
 
 def _reported(pr: PullRequest, output: Mapping[str, Any]) -> list[Effect]:
@@ -141,14 +143,16 @@ def _blocked(pr: PullRequest, summary: str, reason: str) -> list[Effect]:
     return stop(pr.number, summary, reason, retry)
 
 
-def _passed(item: Item, runs: list[Mapping[str, Any]], reported: list[Effect]) -> Plan:
-    pr = item.pr
-    push = PushBranch(repository=item.repository, branch=pr.branch, lease=pr.head_sha)
+def _passed(
+    worked: WorkedPullRequest, runs: list[Mapping[str, Any]], reported: list[Effect]
+) -> Plan:
+    pr = worked.pr
+    push = PushBranch(repository=worked.repository, branch=pr.branch, lease=pr.head_sha)
     return Plan(
         # A fix reaches the PR only after its DUT run passed.
-        push if item.tip != pr.head_sha else None,
+        push if worked.tip != pr.head_sha else None,
         [
-            *_check_runs(runs, {pr.head_sha, *item.added}),
+            *_check_runs(runs, {pr.head_sha, *worked.added}),
             *reported,
             EditLabels(number=pr.number, remove=(needs_car(CAR_VARIANT),)),
             MarkPullRequestReady(branch=pr.branch),
@@ -185,66 +189,57 @@ def _spec_gap(pr: PullRequest, reported: list[Effect], spec_gaps: str) -> Plan:
     )
 
 
-def plan(item: Item, output: Mapping[str, Any]) -> Plan:
-    """Return the writes that end an item, from its agent's structured output."""
-    reported = _reported(item.pr, output)
+def plan(worked: WorkedPullRequest, output: Mapping[str, Any]) -> Plan:
+    """Return the writes that end the PR's work, from the agent's structured output."""
+    reported = _reported(worked.pr, output)
     if output["outcome"] == "spec_gap":
-        return _spec_gap(item.pr, reported, output["spec_gaps"])
-    runs = output.get("dut_runs") or []
+        return _spec_gap(worked.pr, reported, output["spec_gaps"])
+    runs = output["dut_runs"]
     if output["outcome"] == "blocked":
-        return _not_passed(item.pr, runs, reported, output["reason"])
-    refusal = _pass_refusal(item, runs)
-    if refusal:
-        return _not_passed(item.pr, runs, reported, refusal)
-    return _passed(item, runs, reported)
+        return _not_passed(worked.pr, runs, reported, output["reason"])
+    refusal = _pass_refusal(worked, runs)
+    if refusal is not None:
+        return _not_passed(worked.pr, runs, reported, refusal)
+    return _passed(worked, runs, reported)
 
 
-def _agent_failure(run: AgentRun) -> tuple[str, Mapping[str, Any]]:
-    """Return why the agent failed and "", or "" and its structured output."""
-    if run.exit_status == TIMED_OUT:
+@dataclass(frozen=True)
+class AgentFailure:
+    """Why an agent left nothing that the session can act on."""
+
+    reason: str
+
+
+def _agent_output(agent_run: AgentRun) -> Mapping[str, Any] | AgentFailure:
+    """Return the structured output that the agent handed over, or its failure."""
+    if agent_run.exit_status == TIMED_OUT:
         minutes = AGENT_TIMEOUT_MINUTES
-        return f"The agent ran out of its {minutes} minutes and was stopped.", {}
-    if run.exit_status != 0:
+        return AgentFailure(
+            f"The agent ran out of its {minutes} minutes and was stopped."
+        )
+    if agent_run.exit_status != 0:
         # Claude Code exits with an error status at its --max-turns cap, too.
         cause = f"from an error or at its {MAX_TURNS}-turn cap"
-        return f"The agent exited with status {run.exit_status}, {cause}.", {}
-    path = run.drop / "agent-output.json"
+        status = agent_run.exit_status
+        return AgentFailure(f"The agent exited with status {status}, {cause}.")
+    path = agent_run.drop / "agent-output.json"
     if not path.exists():
-        return "The agent handed over no structured output.", {}
-    output = _read_output(path)
-    if output is None:
-        unread = (
-            "The agent's structured output is not one that a car agent session reads."
-        )
-        return unread, {}
-    return "", output
-
-
-def _read_output(path: Path) -> Mapping[str, Any] | None:
-    """Return the output at `path` if it holds every field that planning reads."""
-    texts = {"passed": (), "blocked": ("reason",), "spec_gap": ("spec_gaps",)}
+        return AgentFailure("The agent handed over no structured output.")
     try:
-        output = json.loads(path.read_text())
-        runs = output.get("dut_runs") or []
-        suites = [suite for run in runs for suite in run["suites"]]
-        strings = [
-            *(output[name] for name in texts[output["outcome"]]),
-            *(run["commit"] for run in runs),
-            *(suite[key] for suite in suites for key in ("suite", "output")),
-            *(
-                follow_up[key]
-                for follow_up in output.get("follow_ups") or []
-                for key in ("title", "body", "type")
-            ),
-            *(item["problem"] for item in output.get("already_covered") or []),
-        ]
-        results = {suite["result"] for suite in suites}
-    except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
-        return None
-    readable = all(isinstance(text, str) for text in strings)
-    if not readable or not results <= {"pass", "fail", "not_run"}:
-        return None
-    return dict(output)
+        output: dict[str, Any] = json.loads(path.read_text())
+        jsonschema.validate(output, json.loads(_read_schema()))
+    except ValueError:
+        return AgentFailure("The agent's structured output is not JSON.")
+    except jsonschema.ValidationError as error:
+        return AgentFailure(
+            "The agent's structured output does not match its schema at "
+            f"`{error.json_path}`."
+        )
+    return output
+
+
+def _read_schema() -> str:
+    return resources.files(__package__).joinpath("output.schema.json").read_text()
 
 
 def _author(entry: Mapping[str, Any]) -> str:
@@ -269,8 +264,7 @@ def _pull_request_text(view: Mapping[str, Any]) -> str:
 
 def prompt(pr: PullRequest, repository: str, view: Mapping[str, Any]) -> str:
     """Return the agent's prompt for `pr`, read from this package."""
-    files = resources.files(__package__)
-    template = Template(files.joinpath("prompt.md").read_text())
+    template = Template(resources.files(__package__).joinpath("prompt.md").read_text())
     return template.substitute(
         number=pr.number,
         repository=repository,
@@ -279,7 +273,7 @@ def prompt(pr: PullRequest, repository: str, view: Mapping[str, Any]) -> str:
         pull_request=_pull_request_text(view),
         # The package that the session runs from also writes the hand-over.
         python=sys.executable,
-        schema=files.joinpath("output.schema.json").read_text().strip(),
+        schema=_read_schema().strip(),
     )
 
 
@@ -328,38 +322,35 @@ def on_host(gh: Runner) -> SessionTools:
         return runner("git", cwd)
 
     def claude_in(cwd: Path) -> Runner:
-        return group_runner("claude", cwd, AGENT_TIMEOUT_MINUTES * 60)
+        return capped_runner("claude", cwd, AGENT_TIMEOUT_MINUTES * 60)
 
     return SessionTools(gh, git_in, functools.partial(launch_on_host, claude_in))
 
 
-def _clone_at_head(
-    tools: SessionTools, env: Mapping[str, str], pr: PullRequest, clone: Path
-) -> Runner:
-    """Clone the repository for the session, and return `git` in it on the PR's head."""
-    url = f"https://github.com/{env['GH_REPO']}.git"
-    run_git(tools.git_in(clone.parent), env, ["clone", "--quiet", url, str(clone)])
-    git = tools.git_in(clone)
-    run_git(git, env, ["fetch", "--quiet", "origin", pr.head_sha])
-    run_git(git, env, ["update-ref", "--no-deref", "HEAD", pr.head_sha])
-    return git
+@dataclass(frozen=True)
+class _Clone:
+    """The session's clone of `pr`, which takes in the agent's commits."""
+
+    git: Runner
+    env: Mapping[str, str]
+    pr: PullRequest
 
 
-def _received(
-    git: Runner, env: Mapping[str, str], pr: PullRequest, agent_run: AgentRun
-) -> Item:
+def _received(clone: _Clone, agent_run: AgentRun) -> WorkedPullRequest:
     """Return the PR with the commits that the session's clone took in."""
+    git, env, pr = clone.git, clone.env, clone.pr
     # Without a bundle the agent made no commits, and receive left HEAD alone.
     committed = (agent_run.drop / "agent.bundle").exists()
     tip = read_head(git, env) if committed else pr.head_sha
     added = run_git(git, env, ["rev-list", f"{pr.head_sha}..{tip}"]).split()
-    return Item(pr, env["GH_REPO"], tip, frozenset(added))
+    return WorkedPullRequest(pr, env["GH_REPO"], tip, frozenset(added))
 
 
-def _push_failed(git: Runner, env: Mapping[str, str], pr: PullRequest) -> list[Effect]:
+def _push_failed(clone: _Clone) -> list[Effect]:
     """Return the writes that block a PR whose fix could not be pushed, and say why."""
+    pr = clone.pr
     remote = ["ls-remote", "origin", f"refs/heads/{pr.branch}"]
-    remote_head = run_git(git, env, remote).split("\t")[0]
+    remote_head = run_git(clone.git, clone.env, remote).split("\t")[0]
     if remote_head == pr.head_sha:
         reason = f"The push failed with the PR's head still at {pr.head_sha}."
     else:
@@ -374,37 +365,41 @@ def _write_all(writer: Writer, effects: list[Effect]) -> None:
         writer.write(effect)
 
 
-def _publish(
-    git: Runner,
-    env: Mapping[str, str],
-    writer: Writer,
-    pr: PullRequest,
-    agent_run: AgentRun,
-) -> None:
+def _publish(clone: _Clone, writer: Writer, agent_run: AgentRun) -> None:
     """Take in the agent's hand-over, and make the writes that it leads to."""
-    failure, output = _agent_failure(agent_run)
-    if failure:
-        summary = "The car agent session's agent failed on this PR"
-        _write_all(writer, _blocked(pr, summary, failure))
+    pr = clone.pr
+    match _agent_output(agent_run):
+        case AgentFailure(reason=reason):
+            summary = "The car agent session's agent failed on this PR"
+            _write_all(writer, _blocked(pr, summary, reason))
+            return
+        case output:
+            pass
+    receive_env = {**clone.env, "AFK_AGENT_WORK_PATH": str(agent_run.drop)}
+    if not receive_hand_over(clone.git, receive_env, writer, pr.head_sha, pr.number):
         return
-    receive_env = {**env, "AFK_AGENT_WORK_PATH": str(agent_run.drop)}
-    if not receive_hand_over(git, receive_env, writer, pr.head_sha, pr.number):
-        return
-    planned = plan(_received(git, env, pr, agent_run), output)
+    planned = plan(_received(clone, agent_run), output)
     if planned.push is not None:
         try:
             writer.write(planned.push)
         except subprocess.CalledProcessError:
-            _write_all(writer, _push_failed(git, env, pr))
+            _write_all(writer, _push_failed(clone))
             return
     _write_all(writer, planned.writes)
+
+
+def _read_view(tools: SessionTools, env: Mapping[str, str]) -> dict[str, Any]:
+    """Return what the session needs to refuse the PR or to prompt its agent."""
+    prompted = ("labels", "title", "body", "comments", "reviews")
+    fields = ",".join((*pr_check.VIEW_FIELDS, *prompted))
+    args = ["pr", "view", env["AFK_PR"], "--json", fields]
+    return dict(json.loads(run_gh(tools.gh, env, Token.APP, args)))
 
 
 def run(tools: SessionTools, env: Mapping[str, str], writer: Writer) -> None:
     """Give the needs-car PR `AFK_PR` its DUT run, or refuse it without a write."""
     started = _with_token(tools.gh, env)
-    pr_view = ["pr", "view", env["AFK_PR"], "--json", ",".join(VIEW_FIELDS)]
-    view = json.loads(run_gh(tools.gh, started, Token.APP, pr_view))
+    view = _read_view(tools, started)
     pr = _target(view)
     release = EditLabels(number=pr.number, remove=(Label.IN_PROGRESS,))
     # The DUT run's containers may leave files that only root can delete.
@@ -413,11 +408,11 @@ def run(tools: SessionTools, env: Mapping[str, str], writer: Writer) -> None:
     ) as folder:
         workdir = Path(folder)
         git = tools.git_in(workdir)
-        # As an AFK run does, so that no other run takes the PR meanwhile.
-        in_progress = EditLabels(number=pr.number, add=(Label.IN_PROGRESS,))
-        writer.using(git, started).write(in_progress)
         try:
-            clone_git = _clone_at_head(tools, env, pr, workdir / "clone")
+            # As an AFK run does, so that no other run takes the PR meanwhile.
+            in_progress = EditLabels(number=pr.number, add=(Label.IN_PROGRESS,))
+            writer.using(git, started).write(in_progress)
+            clone_at_head(git, env, pr, workdir / "clone")
             agent_run = start_agent(
                 AgentTools(git, tools.launcher),
                 env,
@@ -425,9 +420,10 @@ def run(tools: SessionTools, env: Mapping[str, str], writer: Writer) -> None:
                 workdir / "agent",
                 prompt(pr, env["GH_REPO"], view),
             )
+            clone = _Clone(tools.git_in(workdir / "clone"), env, pr)
             # Minted after the agent, which may outlast a token's hour.
-            ended = writer.using(clone_git, _with_token(tools.gh, env))
-            _publish(clone_git, env, ended, pr, agent_run)
+            ended = writer.using(clone.git, _with_token(tools.gh, env))
+            _publish(clone, ended, agent_run)
             ended.write(release)
         except BaseException:  # Ctrl-C too
             # Drops the agent's unpublished commits with the folder; writes made stay.

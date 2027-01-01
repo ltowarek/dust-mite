@@ -42,13 +42,14 @@ def launch_on_host(
     """Run `claude -p` in the agent's workspace on this host, as the maintainer."""
     args = ["-p", agent.prompt, "--permission-mode", "auto"]
     args += ["--max-turns", str(MAX_TURNS)]
-    # The agent holds no token; an empty gh config keeps it off the maintainer's login.
     gh_config = agent.workspace.parent / "gh-config"
     gh_config.mkdir(exist_ok=True)
     clean = {key: value for key, value in env.items() if not key.endswith("_TOKEN")}
     agent_env = {
         **clean,
         "GH_CONFIG_DIR": str(gh_config),
+        # Not a token: without one, gh takes the maintainer's from the keyring.
+        "GH_TOKEN": "none",
         "AFK_AGENT_WORK_PATH": str(agent.drop),
     }
     try:
@@ -118,6 +119,19 @@ def mint_gh_token(
     return token
 
 
+def clone_at_head(
+    git: Runner, env: Mapping[str, str], pr: PullRequest, folder: Path
+) -> None:
+    """Clone `pr`'s branch in full into `folder`, at the head that the session read."""
+    url = f"https://github.com/{env['GH_REPO']}.git"
+    clone = ["clone", "--quiet", "--branch", pr.branch, url, str(folder)]
+    run_git(git, env, clone)
+    # The branch may have moved, even off this commit, since the session read it.
+    in_folder = ["-C", str(folder)]
+    run_git(git, env, [*in_folder, "fetch", "--quiet", "origin", pr.head_sha])
+    run_git(git, env, [*in_folder, "reset", "--quiet", "--hard", pr.head_sha])
+
+
 def start_agent(
     tools: AgentTools,
     env: Mapping[str, str],
@@ -128,12 +142,7 @@ def start_agent(
     """Start the agent on `pr`'s head in a fresh clone under `parent`."""
     workspace, drop = parent / "workspace", parent / "drop"
     # A full clone, not a worktree, so the DUT run's rule against worktrees holds.
-    url = f"https://github.com/{env['GH_REPO']}.git"
-    clone = ["clone", "--quiet", "--branch", pr.branch, url, str(workspace)]
-    run_git(tools.git, env, clone)
-    # The branch may have moved since the session read it; the agent tests that commit.
-    reset = ["-C", str(workspace), "reset", "--quiet", "--hard", pr.head_sha]
-    run_git(tools.git, env, reset)
+    clone_at_head(tools.git, env, pr, workspace)
     drop.mkdir(parents=True)
     exit_status = tools.launcher(env, AgentInputs(workspace, drop, prompt))
     return AgentRun(exit_status, drop)

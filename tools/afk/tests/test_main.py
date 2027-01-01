@@ -2,10 +2,12 @@
 
 import json
 from pathlib import Path
+from subprocess import CalledProcessError
 
 import pytest
 
 from afk.__main__ import main
+from tests.car_key import CarKey
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 
@@ -78,6 +80,53 @@ class TestMain:
         main(["run-publish"], GhSpy(), GitSpy(), env)
 
         assert read_outputs(output)["outcome"] == "spec_gap"
+
+    def test_rejects_a_mistyped_option_of_a_car_agent_session_before_any_call(
+        self, tmp_path: Path
+    ) -> None:
+        gh, git = GhSpy(), GitSpy()
+        env = {"GITHUB_OUTPUT": str(tmp_path / "output")}
+
+        with pytest.raises(SystemExit):
+            main(["car-agent-session", "7", "--dryrun"], gh, git, env)
+
+        assert (gh.calls, git.calls) == ([], [])
+
+    @pytest.mark.parametrize(
+        ("options", "access"),
+        [
+            pytest.param(["--dry-run"], "read", id="a dry run with read access"),
+            pytest.param([], "write", id="a real run with write access"),
+        ],
+    )
+    def test_starts_a_car_agent_session_on_the_pr_as(
+        self, tmp_path: Path, car_key: CarKey, options: list[str], access: str
+    ) -> None:
+        # The failed read ends the session before it starts an agent.
+        view = ("pr", "view", "7")
+        minted = ("api", "--method", "POST", "app/installations/42/access_tokens")
+        gh = GhSpy(
+            {
+                ("api", "repos/owner/repo/installation"): '{"id": 42}',
+                minted: '{"token": "ghs_minted"}',
+            },
+            failing=view,
+        )
+        env = {
+            "AFK_APP_CLIENT_ID": "Iv23client",
+            "AFK_APP_KEY_FILE": str(car_key.file),
+            "GH_REPO": "owner/repo",
+            "GITHUB_OUTPUT": str(tmp_path / "output"),
+        }
+
+        with pytest.raises(CalledProcessError):
+            main(["car-agent-session", "7", *options], gh, GitSpy(), env)
+
+        mint, read = gh.calls[1:]
+        assert (f"permissions[contents]={access}" in mint.args, read.args[:3]) == (
+            True,
+            list(view),
+        )
 
     def test_rejects_an_unknown_phase(self, tmp_path: Path) -> None:
         with pytest.raises(SystemExit):

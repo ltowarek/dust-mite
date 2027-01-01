@@ -355,14 +355,31 @@ class TestWriter:
             gh, git = GhSpy(), GitSpy()
             writer = Writer(gh, GitSpy(), ENV, tmp_path / "output")
 
-            writer.using(git, {**ENV, "AFK_APP_TOKEN": "fresh-token"}).write(
-                PushBranch(repository="owner/repo", branch="feature")
-            )
-            writer.using(git, {**ENV, "AFK_APP_TOKEN": "fresh-token"}).write(
-                Comment(number=7, body="Done.")
-            )
+            used = writer.using(git, {**ENV, "AFK_APP_TOKEN": "fresh-token"})
+            used.write(PushBranch(repository="owner/repo", branch="feature"))
+            used.write(EditLabels(number=7, add=("a",)))
 
-            assert (len(git.calls), gh.calls[0].token) == (1, "fresh-token")
+            push = GitCall(
+                [
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "-c",
+                    "credential.helper=",
+                    "push",
+                    "https://github.com/owner/repo.git",
+                    "HEAD:refs/heads/feature",
+                ],
+                {
+                    "http.https://github.com/.extraheader": (
+                        "AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46ZnJlc2gtdG9rZW4="
+                    )
+                },
+            )
+            label = ["issue", "edit", "7", "--add-label", "a"]
+            assert (git.calls, gh.calls) == (
+                [push],
+                [GhCall(label, "fresh-token", "owner/repo")],
+            )
 
         def test_a_dry_run_runs_no_command(self, tmp_path: Path) -> None:
             gh, git = GhSpy(), GitSpy()

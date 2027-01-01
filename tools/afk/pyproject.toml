@@ -7,6 +7,7 @@ name = "afk"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
+    "jsonschema",
     "pyjwt[crypto]",
 ]
 
@@ -16,13 +17,14 @@ dev = [
     "pytest-cov",
     "ruff==0.15.2",
     "mypy",
+    "types-jsonschema",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"afk.car_session" = ["prompt.md", "output.schema.json"]
+"afk.car_agent_session" = ["prompt.md", "output.schema.json"]
 
 [tool.mypy]
 python_version = "3.11"

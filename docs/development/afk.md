@@ -53,7 +53,7 @@ The agent can reach everything that the maintainer's user can reach on the host,
 - `.env`, including `WIFI_SSID` and `WIFI_PASSWORD`, which the firmware it builds and flashes needs
 - the car's serial port, `CAR_SERIAL_PORT`, and every address that the host can reach on the LAN
 
-The agent holds no GitHub token, and its `gh` reads an empty config folder through `GH_CONFIG_DIR`, so `gh` acts as no account and not as the maintainer.
+The agent holds no GitHub token: its `gh` reads an empty config folder through `GH_CONFIG_DIR`, and its `GH_TOKEN` is the placeholder `none`, without which `gh` takes the maintainer's token from the keyring.
 The session puts the pull request's text in the prompt instead, so the agent needs no `gh`.
 The missing token, the empty config, the bundle hand-over and the protected-path check stop only an agent that follows its instructions.
 A prompt-injected agent can still read the credentials above and merge a pull request without review.
@@ -70,8 +70,8 @@ With the car connected, the maintainer starts a car agent session on one pull re
 
 A car agent session works one pull request, as an AFK run does; to work several, start one session after another.
 The script needs uv on the host, and runs the session as an AFK action runs its phase.
-It syncs the `afk` package and its locked runtime dependencies into a venv outside the repository, as the [setup-afk](../../.github/actions/setup-afk/action.yml) action does, loads `.env`, sets `AFK_PR`, `AFK_DRY_RUN` and `GH_REPO`, points `GITHUB_OUTPUT` at the terminal, and runs `python -m afk car-session`.
-The session's decisions live in the `car_session` module of the `afk` package.
+It syncs the `afk` package and its locked runtime dependencies into a venv outside the repository, as the [setup-afk](../../.github/actions/setup-afk/action.yml) action does, rebuilding `afk` each time so that the session runs the checkout's own code, loads `.env`, sets `GH_REPO`, points `GITHUB_OUTPUT` at the terminal, and runs `python -m afk car-agent-session` with its own arguments.
+The session's decisions live in the `car_agent_session` module of the `afk` package.
 The session takes no variant: `copper` is the only variant whose firmware is in the repository, so the package holds it as `CAR_VARIANT`.
 With `--dry-run`, every token that the session mints has read permissions only, and the session prints its planned writes as an `effects` output instead of making them; the agent and the car still run.
 
@@ -80,9 +80,9 @@ Otherwise it adds `afk:in-progress` first, so that no AFK run takes the pull req
 
 The session mints a token with Contents, Pull requests, Issues and Checks write right before each batch of writes, as each AFK job mints its own at its start: one at the start, for its read of the pull request and `afk:in-progress`, and one after the agent ends.
 An App installation token lasts an hour, and the agent may run 180 minutes, so no token is minted before the agent and used after it.
-The session starts one fresh agent in a full clone of the pull request's branch, with the prompt and the output schema in the `car_session` package; the prompt holds the pull request's title, body, comments and reviews.
+The session starts one fresh agent in a full clone of the pull request's branch, with the prompt and the output schema in the `car_agent_session` package; the prompt holds the pull request's title, body, comments and reviews.
 The agent runs the DUT run on the pull request's head; when a suite fails, it fixes the failure and runs the whole DUT run again, until no suite fails or it gives up.
-The agent stops after 200 turns or 180 minutes; at the time cap, the session sends SIGTERM to the agent's process group, so the DUT run's exit trap stops the headless stack, and SIGKILL to what still runs a minute later.
+The agent stops after 200 turns or 180 minutes; at the time cap, the session sends SIGTERM to the agent and every process that it started, waits for the DUT run's exit trap to stop the headless stack, and sends SIGKILL to what still runs a minute later.
 The session takes in the agent's hand-over with `receive_hand_over`, with the pull request's head as the base.
 
 The agent's structured output lists every DUT run that it made, each with the commit that it tested and each suite as `pass`, `fail` or `not_run`.
@@ -92,9 +92,9 @@ The session writes, by outcome:
 | Outcome | Writes |
 |---|---|
 | Passing | Pushes the agent's commits, if any, with a lease on the head; reports a `DUT run` check run for each DUT run whose commit is on GitHub; files follow-up tickets; removes `needs-car:copper`; marks the pull request ready |
-| Not passing | Pushes nothing; reports a failing `DUT run` check run on the head; files follow-up tickets; adds `afk:blocked` with a comment that gives the reason |
+| Not passing | Pushes nothing; reports a `DUT run` check run for each DUT run on the head, and none when there was none; files follow-up tickets; adds `afk:blocked` with a comment that gives the reason |
 | Spec gap | Pushes nothing; files follow-up tickets; adds `afk:blocked` and posts the spec-gap comment, as [docs/agents/spec-gaps.md](../agents/spec-gaps.md) says |
-| Agent failure | Adds `afk:blocked` with a comment that names the exit status, the time cap, or the missing or unreadable output; an output that lacks a field that the session reads is unreadable |
+| Agent failure | Adds `afk:blocked` with a comment that names the exit status, the time cap, or the output that is missing, is not JSON, or does not match its schema |
 | Push failed | Adds `afk:blocked` with a comment that names the head that moved during the DUT run, or says that the head did not move |
 
 A pull request keeps `needs-car:copper` unless it passes, so after `afk:blocked` is removed a car agent session can take it again.

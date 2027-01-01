@@ -15,7 +15,7 @@ Make the pull request pass its DUT run, as GLOSSARY.md defines it.
    Report each suite as `pass`, `fail` or `not_run`: `car`, `controller`, `full_stack` and `observability`, which the script runs in this order, and one per check that the body asks for.
    The script stops at the first failing suite, so the suites after it are `not_run`.
    A suite or check that needs the maintainer's hands, such as watching the car move, is `not_run`, never `fail`.
-   Put each failing suite's output in its `output`, and leave `output` empty otherwise.
+   Put the last 50 lines of each failing suite's output in its `output`, and leave `output` empty otherwise.
 3. If no suite failed, the outcome is `passed`, and you commit nothing.
 4. If a suite failed, find the cause and fix it on this branch with commits that follow CONTRIBUTING.md and CODING_STANDARDS.md.
    Then run the whole DUT run again on the new `HEAD`.
@@ -26,7 +26,7 @@ Make the pull request pass its DUT run, as GLOSSARY.md defines it.
 
 List every DUT run that you ran in `dut_runs`, in order, each with the full SHA of the commit that it tested.
 Never change a file under `.github/` or `tools/`: the car agent session refuses commits that do.
-You hold no GitHub token, and `gh` is signed in to no account: write nothing to GitHub, and file no ticket yourself.
+You hold no GitHub token, and `gh` fails on every call: write nothing to GitHub, and file no ticket yourself.
 
 ## The pull request
 
@@ -37,6 +37,7 @@ $pull_request
 ## Hand-over
 
 Write your structured output as JSON that matches the schema below to a file outside this folder.
+Keep the file under 100,000 bytes, because the command below fails on a longer one; shorten the suites' `output` first.
 Then, from this folder, run:
 
 ```bash

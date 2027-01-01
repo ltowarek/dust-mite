@@ -1,6 +1,7 @@
 """Guards how a car agent session gives a needs-car PR its DUT run on the car."""
 
 import json
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -10,7 +11,13 @@ from typing import Any
 import pytest
 
 from afk.car_agent import AgentInputs
-from afk.car_session import Item, Plan, SessionTools, plan, run
+from afk.car_agent_session import (
+    Plan,
+    SessionTools,
+    WorkedPullRequest,
+    plan,
+    run,
+)
 from afk.effects import (
     Comment,
     CreateCheckRun,
@@ -26,8 +33,10 @@ from afk.writer import Writer
 from tests.car_key import CarKey
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
-HEAD = "head111"
-TIP = "tip222"
+HEAD = "1" * 40
+TIP = "2" * 40
+FIX = "3" * 40
+REWRITTEN = "4" * 40
 REPOSITORY = "ltowarek/dust-mite"
 INSTALLATION = ("api", f"repos/{REPOSITORY}/installation")
 ACCESS_TOKENS = ("api", "--method", "POST", "app/installations/42/access_tokens")
@@ -35,15 +44,12 @@ VIEW = ("pr", "view", "7")
 NEEDS_CAR = "needs-car:copper"
 PASS = {"suite": "car", "result": "pass", "output": ""}
 FAIL = {"suite": "car", "result": "fail", "output": "boom"}
-PUSH = ("-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "push")
 RETRY = "Remove `afk:blocked` for a car agent session to take this PR again."
-GITHUB_TEXT_LIMIT = 65535
 BLOCKED = EditLabels(number=7, add=("afk:blocked",))
 IN_PROGRESS = EditLabels(number=7, add=("afk:in-progress",))
 RELEASE = EditLabels(number=7, remove=("afk:in-progress",))
-UNREAD = "The agent's structured output is not one that a car agent session reads."
+MISMATCH = "The agent's structured output does not match its schema at"
 NOT_PASSED = "The car agent session could not make this PR pass its DUT run."
-PULL_REQUEST = PullRequest(7, "afk/issue-7", HEAD)
 PUSH_FIX = PushBranch(repository=REPOSITORY, branch="afk/issue-7", lease=HEAD)
 
 
@@ -51,13 +57,22 @@ def make_dut_run(commit: str, *suites: Mapping[str, str]) -> dict[str, Any]:
     return {"commit": commit, "suites": list(suites)}
 
 
+def make_output(outcome: str, *runs: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "outcome": outcome,
+        "dut_runs": list(runs),
+        "follow_ups": [],
+        "already_covered": [],
+    }
+
+
 def make_passed_output(*runs: Mapping[str, Any]) -> dict[str, Any]:
-    return {"outcome": "passed", "dut_runs": list(runs)}
+    return make_output("passed", *runs)
 
 
 def make_blocked_output(*runs: Mapping[str, Any]) -> dict[str, Any]:
     reason = "The motor never spins."
-    return {"outcome": "blocked", "reason": reason, "dut_runs": list(runs)}
+    return {**make_output("blocked", *runs), "reason": reason}
 
 
 def make_check_run(
@@ -151,6 +166,7 @@ class Car:
     view: Mapping[str, Any] = field(default_factory=make_view)
     git_reads: Mapping[tuple[str, ...], str] = field(default_factory=dict)
     git_failing: tuple[str, ...] | None = None
+    gh_failing: tuple[str, ...] | None = None
     dry_run: bool = True
 
 
@@ -171,7 +187,8 @@ def run_session(tmp_path: Path, car_key: CarKey, car: Car) -> Session:
             INSTALLATION: '{"id": 42}',
             ACCESS_TOKENS: '{"token": "ghs_minted"}',
             VIEW: json.dumps(car.view),
-        }
+        },
+        car.gh_failing,
     )
     reads: dict[tuple[str, ...], str] = {
         ("rev-parse", "HEAD"): f"{TIP}\n",
@@ -221,32 +238,35 @@ def writes(session: Session) -> list[list[str]]:
     ]
 
 
-def make_item(tip: str = HEAD, added: frozenset[str] = frozenset()) -> Item:
-    return Item(PULL_REQUEST, REPOSITORY, tip, added)
+def make_worked(
+    tip: str = HEAD, added: frozenset[str] = frozenset()
+) -> WorkedPullRequest:
+    pr = PullRequest(7, "afk/issue-7", HEAD)
+    return WorkedPullRequest(pr, REPOSITORY, tip, added)
 
 
 class TestPlan:
     def test_hands_a_passing_pr_to_review(self) -> None:
         output = make_passed_output(make_dut_run(HEAD, PASS))
 
-        assert plan(make_item(), output) == Plan(
+        assert plan(make_worked(), output) == Plan(
             None, [PASSED_ON_HEAD, *make_ready_effects(7)]
         )
 
     def test_pushes_a_passing_fix_and_reports_each_dut_run_on_github(self) -> None:
         output = make_passed_output(
             make_dut_run(HEAD, FAIL),
-            make_dut_run("fix333", FAIL),
-            make_dut_run("rewritten444", FAIL),
+            make_dut_run(FIX, FAIL),
+            make_dut_run(REWRITTEN, FAIL),
             make_dut_run(TIP, FAIL),
             make_dut_run(TIP, PASS),
         )
 
-        assert plan(make_item(TIP, frozenset({TIP, "fix333"})), output) == Plan(
+        assert plan(make_worked(TIP, frozenset({TIP, FIX})), output) == Plan(
             PUSH_FIX,
             [
                 make_failed_check_run(HEAD),
-                make_failed_check_run("fix333"),
+                make_failed_check_run(FIX),
                 make_failed_check_run(TIP),
                 PASSED_ON_TIP,
                 *make_ready_effects(7),
@@ -263,7 +283,7 @@ class TestPlan:
             "2 passed, 1 not run",
             "| car | pass |\n| car | pass |\n| full_stack | not run |",
         )
-        assert plan(make_item(), output) == Plan(
+        assert plan(make_worked(), output) == Plan(
             None, [check_run, *make_ready_effects(7)]
         )
 
@@ -302,7 +322,7 @@ class TestPlan:
     ) -> None:
         check_runs = [make_failed_check_run(HEAD)] if output["dut_runs"] else []
 
-        assert plan(make_item(tip), output) == Plan(
+        assert plan(make_worked(tip), output) == Plan(
             None, [*check_runs, BLOCKED, make_blocked_comment(NOT_PASSED, reason)]
         )
 
@@ -312,7 +332,7 @@ class TestPlan:
 
         summary = "Spec gap found by an AFK agent session while working this PR."
         comment = Comment(number=7, body=f"{summary}\n\n{gaps}")
-        assert plan(make_item(), output) == Plan(None, [BLOCKED, comment])
+        assert plan(make_worked(), output) == Plan(None, [BLOCKED, comment])
 
     @pytest.mark.parametrize(
         ("output", "before", "after"),
@@ -367,7 +387,7 @@ class TestPlan:
             body="Follow-ups this car agent session found are already covered.\n\n"
             "## Follow-ups already covered\n\n- The LED blinks. Covered by #12.",
         )
-        assert plan(make_item(), reported) == Plan(
+        assert plan(make_worked(), reported) == Plan(
             None, [*before, issue, comment, *after]
         )
 
@@ -383,7 +403,7 @@ class TestPlan:
             ),
             pytest.param(
                 "\n".join(["x" * 2000] * 50),
-                ("### car\n\n```\n" + "\n".join(["x" * 2000] * 50))[:GITHUB_TEXT_LIMIT],
+                ("### car\n\n```\n" + "\n".join(["x" * 2000] * 50))[:65535],
                 id="keeps the check run's text within GitHub's limit",
             ),
         ],
@@ -394,7 +414,7 @@ class TestPlan:
         check_run = make_check_run(HEAD, "failure", "1 failed", "| car | fail |", text)
         comment = make_blocked_comment(NOT_PASSED, "The motor never spins.")
         assert plan(
-            make_item(), make_blocked_output(make_dut_run(HEAD, failing))
+            make_worked(), make_blocked_output(make_dut_run(HEAD, failing))
         ) == Plan(None, [check_run, BLOCKED, comment])
 
 
@@ -445,30 +465,29 @@ class TestRun:
         self, tmp_path: Path, car_key: CarKey, view: dict[str, Any], refusal: str
     ) -> None:
         agent = AgentLauncherSpy(None)
-        car = Car(agent, view, dry_run=False)
 
-        session = run_session(tmp_path, car_key, car)
+        session = run_session(tmp_path, car_key, Car(agent, view))
 
         ended = session.ended
         assert isinstance(ended, SystemExit)
-        assert (str(ended.code), writes(session), agent.prompts) == (refusal, [], [])
+        assert (str(ended.code), session.effects, agent.prompts) == (refusal, [], [])
 
     def test_pushes_a_passing_fix_with_its_commits_on_github(
         self, tmp_path: Path, car_key: CarKey
     ) -> None:
         output = make_passed_output(
-            make_dut_run("fix333", FAIL),
-            make_dut_run("rewritten444", FAIL),
+            make_dut_run(FIX, FAIL),
+            make_dut_run(REWRITTEN, FAIL),
             make_dut_run(TIP, PASS),
         )
         agent = AgentLauncherSpy(output, committed=True)
         pushed: dict[tuple[str, ...], str] = {
-            ("rev-list", f"{HEAD}..{TIP}"): f"{TIP}\nfix333\n"
+            ("rev-list", f"{HEAD}..{TIP}"): f"{TIP}\n{FIX}\n"
         }
 
         session = run_session(tmp_path, car_key, Car(agent, git_reads=pushed))
 
-        published = [make_failed_check_run("fix333"), PASSED_ON_TIP]
+        published = [make_failed_check_run(FIX), PASSED_ON_TIP]
         assert session.effects == as_json(
             [IN_PROGRESS, PUSH_FIX, *published, *make_ready_effects(7), RELEASE]
         )
@@ -494,25 +513,41 @@ class TestRun:
                 "The agent handed over no structured output.",
                 id="names a missing output",
             ),
-            pytest.param("not json", 0, UNREAD, id="names an unreadable output"),
-            pytest.param({"outcome": "done"}, 0, UNREAD, id="names an unknown outcome"),
             pytest.param(
-                {**make_blocked_output(), "reason": None},
+                "not json",
                 0,
-                UNREAD,
+                "The agent's structured output is not JSON.",
+                id="names an output that is not JSON",
+            ),
+            pytest.param(
+                make_output("done"),
+                0,
+                f"{MISMATCH} `$.outcome`.",
+                id="names an unknown outcome",
+            ),
+            pytest.param(
+                make_output("blocked"),
+                0,
+                f"{MISMATCH} `$`.",
                 id="names a blocked output without a reason",
+            ),
+            pytest.param(
+                make_passed_output(make_dut_run(HEAD)),
+                0,
+                f"{MISMATCH} `$.dut_runs[0].suites`.",
+                id="names a DUT run without a suite",
             ),
             pytest.param(
                 make_passed_output(make_dut_run(HEAD, {"suite": "car"})),
                 0,
-                UNREAD,
+                f"{MISMATCH} `$.dut_runs[0].suites[0]`.",
                 id="names a suite without a result",
             ),
             pytest.param(
-                {**make_passed_output(), "follow_ups": [{"title": "Flaky"}]},
+                {**make_passed_output(), "already_covered": [{"problem": "Slow."}]},
                 0,
-                UNREAD,
-                id="names a follow-up without a body",
+                f"{MISMATCH} `$.already_covered[0]`.",
+                id="names a covered follow-up without its ticket",
             ),
         ],
     )
@@ -578,7 +613,8 @@ class TestRun:
         remote: dict[tuple[str, ...], str] = {
             ("ls-remote",): f"{remote_head}\trefs/heads/afk/issue-7\n"
         }
-        car = Car(agent, git_reads=remote, git_failing=PUSH, dry_run=False)
+        push = ("-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "push")
+        car = Car(agent, git_reads=remote, git_failing=push, dry_run=False)
 
         session = run_session(tmp_path, car_key, car)
 
@@ -620,12 +656,12 @@ class TestRun:
         ("car", "error"),
         [
             pytest.param(
-                Car(AgentLauncherSpy(None, interrupted=True), dry_run=False),
+                Car(AgentLauncherSpy(None, interrupted=True)),
                 KeyboardInterrupt,
                 id="at Ctrl-C",
             ),
             pytest.param(
-                Car(AgentLauncherSpy(None), git_failing=("clone",), dry_run=False),
+                Car(AgentLauncherSpy(None), git_failing=("clone",)),
                 CalledProcessError,
                 id="when a command of the session fails",
             ),
@@ -636,20 +672,30 @@ class TestRun:
     ) -> None:
         session = run_session(tmp_path, car_key, car)
 
-        assert (type(session.ended), writes(session)) == (
+        assert (type(session.ended), session.effects) == (
             error,
-            [
-                ["issue", "edit", "7", "--add-label", "afk:in-progress"],
-                ["issue", "edit", "7", "--remove-label", "afk:in-progress"],
-            ],
+            as_json([IN_PROGRESS, RELEASE]),
         )
 
-    def test_prompts_the_agent_with_its_pr_its_rules_and_its_output_schema(
+    def test_releases_the_pr_when_marking_it_in_progress_fails(
+        self, tmp_path: Path, car_key: CarKey
+    ) -> None:
+        add = ("issue", "edit", "7", "--add-label")
+        car = Car(AgentLauncherSpy(None), gh_failing=add, dry_run=False)
+
+        session = run_session(tmp_path, car_key, car)
+
+        assert writes(session) == [
+            ["issue", "edit", "7", "--add-label", "afk:in-progress"],
+            ["issue", "edit", "7", "--remove-label", "afk:in-progress"],
+        ]
+
+    def test_prompts_the_agent_with_its_pr_and_its_output_schema(
         self, tmp_path: Path, car_key: CarKey
     ) -> None:
         agent = AgentLauncherSpy(make_passed_output(make_dut_run(HEAD, PASS)))
         view = make_view(
-            comments=[{"author": {"login": "ltowarek"}, "body": "Check the LED."}],
+            comments=[{"author": {"login": "ltowarek"}, "body": "Costs $5."}],
             reviews=[
                 {"author": None, "state": "COMMENTED", "body": "Looks slow."},
                 {"author": {"login": "ltowarek"}, "state": "APPROVED", "body": ""},
@@ -658,24 +704,19 @@ class TestRun:
 
         run_session(tmp_path, car_key, Car(agent, view))
 
-        named = [
-            "#7",
-            "`afk/issue-7`",
-            HEAD,
-            "### Spin the motor\n\nCloses #6.",
-            "### Comment by ltowarek\n\nCheck the LED.",
+        package = Path(__file__).parents[1] / "src/afk/car_agent_session"
+        expected = (package / "prompt.md").read_text()
+        for name, value in {
+            "$schema": (package / "output.schema.json").read_text().strip(),
+            "$python": sys.executable,
+            "$number": "7",
+            "$repository": REPOSITORY,
+            "$branch": "afk/issue-7",
+            "$head": HEAD,
+            "$$": "$",
+            "$pull_request": "### Spin the motor\n\nCloses #6.\n\n"
+            "### Comment by ltowarek\n\nCosts $5.\n\n"
             "### Review by ghost: COMMENTED\n\nLooks slow.",
-            "./scripts/run_dut_tests.sh",
-            "docs/agents/spec-gaps.md",
-            "docs/agents/follow-up-tickets.md",
-            "-m afk hand-over",
-            '"dut_runs"',
-        ]
-        prompt = agent.prompts[0]
-        assert (
-            [text for text in named if text not in prompt],
-            "APPROVED" in prompt,
-        ) == (
-            [],
-            False,
-        )
+        }.items():
+            expected = expected.replace(name, value)
+        assert agent.prompts == [expected]

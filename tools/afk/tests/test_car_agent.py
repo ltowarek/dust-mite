@@ -1,6 +1,7 @@
 """Guards how a car agent session starts its agent for one item."""
 
 import json
+import re
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -177,9 +178,11 @@ class TestStartAgent:
             str(tmp_path / "workspace"),
         ]
         workspace = str(tmp_path / "workspace")
+        fetch = ["-C", workspace, "fetch", "--quiet", "origin", "head111"]
         reset = ["-C", workspace, "reset", "--quiet", "--hard", "head111"]
         assert started.launcher.git_calls_before == [
             GitCall(clone, {}),
+            GitCall(fetch, {}),
             GitCall(reset, {}),
         ]
 
@@ -207,6 +210,7 @@ class TestLaunchOnHost:
         agent_env = {
             **HOST_ENV,
             "GH_CONFIG_DIR": str(tmp_path / "gh-config"),
+            "GH_TOKEN": "none",
             "AFK_AGENT_WORK_PATH": str(tmp_path / "drop"),
         }
         assert claude.calls == [
@@ -226,9 +230,23 @@ class TestLaunchOnHost:
         launch(tmp_path, host_env, claude)
 
         [call] = claude.calls
-        tokens = [key for key in call.env if "TOKEN" in key]
+        tokens = {key: value for key, value in call.env.items() if "TOKEN" in key}
         gh_config = list(Path(call.env["GH_CONFIG_DIR"]).iterdir())
-        assert (tokens, gh_config) == ([], [])
+        assert (tokens, gh_config) == ({"GH_TOKEN": "none"}, [])
+
+    def test_caps_turns_as_the_afk_run_workflows_do(self) -> None:
+        workflows = Path(__file__).parents[3] / ".github/workflows"
+        caps = {
+            path.name: re.findall(r"--max-turns (\d+)", path.read_text())
+            for path in workflows.glob("afk-*.yml")
+            if "claude_args" in path.read_text()
+        }
+
+        assert caps == {
+            "afk-run.yml": ["200"],
+            "afk-run-pr.yml": ["200"],
+            "afk-update-branch.yml": ["200"],
+        }
 
     def test_returns_the_agent_s_exit_status(self, tmp_path: Path) -> None:
         claude = ClaudeSpy(exit_status=EXIT_STATUS)
@@ -240,7 +258,7 @@ class TestLaunchOnHost:
     def test_returns_timeout_s_status_when_the_agent_runs_out_of_time(
         self, tmp_path: Path
     ) -> None:
-        def out_of_time(_: Path) -> Runner:
+        def out_of_time_stub(_: Path) -> Runner:
             def run(args: Sequence[str], _: Mapping[str, str]) -> str:
                 raise subprocess.TimeoutExpired(["claude", *args], 180 * 60)
 
@@ -248,4 +266,4 @@ class TestLaunchOnHost:
 
         agent = AgentInputs(tmp_path / "workspace", tmp_path / "drop", "Run.")
 
-        assert launch_on_host(out_of_time, HOST_ENV, agent) == TIMED_OUT
+        assert launch_on_host(out_of_time_stub, HOST_ENV, agent) == TIMED_OUT

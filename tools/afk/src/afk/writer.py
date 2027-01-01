@@ -155,7 +155,6 @@ class Writer:
 
     def using(self, git: Runner, env: Mapping[str, str]) -> "Writer":
         """Return a writer with `git` and `env`'s tokens, reporting through this one."""
-        # A car agent session mints a token right before each batch of writes.
         return Writer(self._gh, git, env, self._output, self._planned)
 
     def write(self, effect: Effect) -> None:
