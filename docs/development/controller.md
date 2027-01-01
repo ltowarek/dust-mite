@@ -24,14 +24,14 @@ If checks fail, apply automatic fixes:
 
 - Unit tests: validate individual controller modules and functions in isolation using focused test doubles where needed; implemented in [controller/tests/unit/](../../controller/tests/unit/).
 - Integration tests: validate interactions across controller boundaries (for example websocket communication and message flow) using multi-component test scenarios; implemented in [controller/tests/integration/](../../controller/tests/integration/).
-  Some require a real, connected device and are marked `@pytest.mark.dut` — skipped by default, run with `./scripts/run_tests.sh -- tests/integration --dut`, never run in CI.
+  Some require a real, connected device and are marked `@pytest.mark.dut` — skipped by default, run with `./scripts/run_tests.sh tests/integration --dut`, never run in CI.
 - E2E tests: validate full user-level control flows across the complete stack (controller input to observable car behavior and outputs) in realistic deployment conditions; not implemented yet.
 
 Run specific suites:
 
 ```bash
-./scripts/run_tests.sh -- tests/unit
-./scripts/run_tests.sh -- tests/integration
+./scripts/run_tests.sh tests/unit
+./scripts/run_tests.sh tests/integration
 ```
 
 ## Raspberry Pi camera service ([controller/src/controller/rpi/camera.py](../../controller/src/controller/rpi/camera.py))
