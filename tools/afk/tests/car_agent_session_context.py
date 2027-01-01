@@ -8,13 +8,12 @@ from pathlib import Path
 from subprocess import CalledProcessError
 from typing import Any
 
-from afk.car_agent import AgentInputs
 from afk.car_agent_session import SessionTools, run
 from afk.effects import CreateCheckRun, Effect
 from afk.runner import Runner
 from afk.writer import Writer
 from tests.car_key import CarKey
-from tests.test_doubles import GhSpy, GitSpy, read_outputs
+from tests.test_doubles import AgentLauncherSpy, GhSpy, GitSpy, read_outputs
 
 __test__ = False
 
@@ -24,7 +23,6 @@ FIX = "3" * 40
 REWRITTEN = "4" * 40
 REPOSITORY = "ltowarek/dust-mite"
 NOW = datetime(2027, 1, 2, 3, 4, 5, tzinfo=UTC)
-PLUGIN_ID = "mattpocock-skills@claude-plugins-official"
 INSTALLATION = ("api", f"repos/{REPOSITORY}/installation")
 ACCESS_TOKENS = ("api", "--method", "POST", "app/installations/42/access_tokens")
 ISSUE = ("api", f"repos/{REPOSITORY}/issues/7")
@@ -62,30 +60,6 @@ def as_json(effects: Sequence[Effect]) -> list[dict[str, Any]]:
     return list(json.loads(json.dumps(listed)))
 
 
-@dataclass
-class AgentLauncherSpy:
-    """Record each prompt, and hand over the output and, if committed, a bundle."""
-
-    output: Mapping[str, Any] | str | None
-    committed: bool = False
-    exit_status: int = 0
-    interrupted: bool = False
-    prompts: list[str] = field(default_factory=list)
-
-    def __call__(self, _: Mapping[str, str], agent: AgentInputs) -> int:
-        self.prompts.append(agent.task.prompt)
-        if self.interrupted:
-            raise KeyboardInterrupt
-        if self.output is not None:
-            text = (
-                self.output if isinstance(self.output, str) else json.dumps(self.output)
-            )
-            (agent.drop / "agent-output.json").write_text(text)
-        if self.committed:
-            (agent.drop / "agent.bundle").write_bytes(b"bundle")
-        return self.exit_status
-
-
 @dataclass(frozen=True)
 class Car:
     """What a session finds: the agent, and what `gh` and `git` answer."""
@@ -96,7 +70,9 @@ class Car:
     git_failing: tuple[str, ...] | None = None
     gh_failing: tuple[str, ...] | None = None
     dry_run: bool = True
-    plugins: str = json.dumps([{"id": PLUGIN_ID, "installPath": "/plugins/matt"}])
+    plugins: str = json.dumps(
+        [{"id": "mattpocock-skills@claude-plugins-official", "installPath": "/plugins"}]
+    )
 
 
 @dataclass(frozen=True)

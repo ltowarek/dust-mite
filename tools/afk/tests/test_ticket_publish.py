@@ -15,10 +15,10 @@ from afk.effects import (
     MarkPullRequestReady,
     PushBranch,
 )
-from afk.ticket_publish import PublishedAfkRun, open_pull_request, plan
+from afk.ticket_publish import PublishedWork, open_pull_request, plan
 from tests.agent_output import PR_BODY, RENDERED_PR_BODY, make_output
 
-RUN = PublishedAfkRun(
+RUN = PublishedWork(
     repository="owner/repo",
     ticket=7,
     worked_ticket=8,

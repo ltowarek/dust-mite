@@ -23,8 +23,8 @@ from afk.runner import Runner
 
 
 @dataclass(frozen=True)
-class PublishedAfkRun:
-    """The AFK agent session whose work is published; only an AFK run has a URL."""
+class PublishedWork:
+    """The work that is published, and the URL of its AFK run, if one did it."""
 
     repository: str
     ticket: int
@@ -54,7 +54,7 @@ def _render_pr_body(pr_body: Mapping[str, Any]) -> str:
 
 
 def pull_request(
-    output: Mapping[str, Any], run: PublishedAfkRun, open_pr: str | None
+    output: Mapping[str, Any], run: PublishedWork, open_pr: str | None
 ) -> list[Effect]:
     """Return the writes, after the push, that open the PR or hand it on."""
     pr_body = _render_pr_body(output["pr_body"])
@@ -77,7 +77,7 @@ def pull_request(
     return effects
 
 
-def _needs_car(output: Mapping[str, Any], run: PublishedAfkRun) -> list[Effect]:
+def _needs_car(output: Mapping[str, Any], run: PublishedWork) -> list[Effect]:
     body = CommentBody(
         summary="Finding the fix needs the car, so this AFK run pushed nothing.",
         reason=output.get("needs_car_reason", ""),
@@ -92,7 +92,7 @@ def _needs_car(output: Mapping[str, Any], run: PublishedAfkRun) -> list[Effect]:
     ]
 
 
-def _spec_gap(output: Mapping[str, Any], run: PublishedAfkRun) -> list[Effect]:
+def _spec_gap(output: Mapping[str, Any], run: PublishedWork) -> list[Effect]:
     body = CommentBody(
         summary="Spec gap found by an AFK agent session while working this ticket.",
         details=output.get("spec_gaps", ""),
@@ -109,7 +109,7 @@ def _spec_gap(output: Mapping[str, Any], run: PublishedAfkRun) -> list[Effect]:
 
 
 def plan(
-    output: Mapping[str, Any], run: PublishedAfkRun, open_pr: str | None
+    output: Mapping[str, Any], run: PublishedWork, open_pr: str | None
 ) -> list[Effect]:
     """Return the writes that publish the agent's work, or hand its ticket on."""
     match output["outcome"]:

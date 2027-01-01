@@ -124,7 +124,7 @@ For a ticket, it writes:
 |---|---|
 | Passing, standalone ticket | Pushes the new branch; reports a `DUT run` check run for each DUT run on one of the agent's commits; opens a pull request that closes the ticket and marks it ready; files follow-up tickets |
 | Passing, child ticket | Pushes the spec's branch and reports the check runs; opens the spec's draft pull request if it has none; files follow-up tickets; closes the child ticket with the commit; removes the spec's `afk:blocked`; comments on the spec that `/afk implement` continues it |
-| Passing, last open child ticket | As for a child ticket, but gives the spec's pull request its final title and body and marks it ready, and posts no comment to continue |
+| Passing, last open child ticket | As for a child ticket, but gives the spec's pull request its final title and body, removes any `needs-car:copper` from it and marks it ready, and posts no comment to continue |
 | Not passing | Pushes nothing and reports no check run, because the only commit on GitHub that the agent tested is the base; files follow-up tickets; adds `afk:blocked` with a comment that gives the reason and the suites that failed in the last DUT run |
 | Spec gap | Pushes nothing; files follow-up tickets; posts the spec-gap comment on the ticket and swaps `ready-for-agent` for `needs-triage`, as [docs/agents/spec-gaps.md](../agents/spec-gaps.md) says; stops the spec of a child ticket with `afk:blocked` and a comment |
 | Agent failure, push failed | As for a pull request |

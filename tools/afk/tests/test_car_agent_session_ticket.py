@@ -19,6 +19,7 @@ from afk.effects import (
     CreatePullRequest,
     EditLabels,
     EditPullRequest,
+    EditPullRequestLabels,
     Effect,
     MarkPullRequestReady,
     PushBranch,
@@ -36,7 +37,6 @@ from tests.car_agent_session_context import (
     PASS,
     REPOSITORY,
     TIP,
-    AgentLauncherSpy,
     Car,
     as_json,
     make_check_run,
@@ -46,6 +46,7 @@ from tests.car_agent_session_context import (
     writes,
 )
 from tests.car_key import CarKey
+from tests.test_doubles import AgentLauncherSpy
 from tests.tickets import (
     PR_URL,
     URL,
@@ -109,15 +110,16 @@ def make_blocked_effects(summary: str, reason: str) -> list[Effect]:
     ]
 
 
-def make_stopped_effects(reason: str) -> list[Effect]:
+def make_stopped_effects(
+    reason: str, then: str = "Start a car agent session on #7 to resume it."
+) -> list[Effect]:
     """Return the writes that stop spec #3 at child ticket #7."""
     return [
         EditLabels(number=3, add=("afk:blocked",)),
         Comment(
             number=3,
             body="AFK spec implementation stopped at child ticket #7.\n\n"
-            f"**Reason:** {reason}\n\n"
-            "Start a car agent session on #7 to resume it.",
+            f"**Reason:** {reason}\n\n{then}",
         ),
     ]
 
@@ -255,6 +257,18 @@ class TestChoose:
         assert choose(REPOSITORY, state, spec, NOW) == ticket
 
 
+FOLLOW_UP = CreateIssue(
+    title="Flaky motor test",
+    body="> *Follow-up ticket filed by an AFK agent session while working #7.*\n\n"
+    "It flakes.\n",
+    labels=("needs-triage", "source:follow-up", "bug", "drive"),
+)
+COVERED = (
+    "Follow-ups this car agent session found are already covered.\n\n"
+    "## Follow-ups already covered\n\n- The LED blinks. Covered by #12."
+)
+
+
 class TestPlan:
     def test_opens_a_ready_pr_that_closes_the_ticket_with_its_dut_runs(self) -> None:
         output = make_done_output(
@@ -310,6 +324,7 @@ class TestPlan:
             PushBranch(repository=REPOSITORY, branch=SPEC_BRANCH),
             [
                 PASSED_ON_TIP,
+                EditPullRequestLabels(branch=SPEC_BRANCH, remove=(NEEDS_CAR,)),
                 EditPullRequest(branch=SPEC_BRANCH, title=TITLE, body=make_pr_body(3)),
                 MarkPullRequestReady(branch=SPEC_BRANCH),
                 CloseIssue(number=7, comment=f"Implemented in {TIP}"),
@@ -355,23 +370,29 @@ class TestPlan:
         )
 
     @pytest.mark.parametrize(
-        ("output", "writes", "reason"),
+        ("output", "writes", "stopped"),
         [
-            pytest.param(BLOCKED, [], "The motor never spins.", id="that is not fixed"),
+            pytest.param(
+                BLOCKED,
+                [],
+                make_stopped_effects("The motor never spins."),
+                id="that is not fixed",
+            ),
             pytest.param(
                 make_output("spec_gap", spec_gaps=GAPS),
                 TRIAGE,
-                "It has a spec gap, whose questions are on it.",
+                make_stopped_effects(
+                    "It has a spec gap, whose questions are on it.",
+                    "Triage #7, then start a car agent session on it to resume it.",
+                ),
                 id="that has a spec gap",
             ),
         ],
     )
     def test_stops_the_spec_at_a_child_ticket(
-        self, output: dict[str, Any], writes: list[Effect], reason: str
+        self, output: dict[str, Any], writes: list[Effect], stopped: list[Effect]
     ) -> None:
-        assert plan(CHILD, UNFIXED, output, None) == Plan(
-            None, [*writes, *make_stopped_effects(reason)]
-        )
+        assert plan(CHILD, UNFIXED, output, None) == Plan(None, [*writes, *stopped])
 
     def test_hands_a_ticket_with_a_spec_gap_to_triage_and_keeps_needs_car(
         self,
@@ -381,39 +402,42 @@ class TestPlan:
         assert plan(STANDALONE, UNFIXED, output, None) == Plan(None, TRIAGE)
 
     @pytest.mark.parametrize(
-        ("received", "output", "before", "covered", "after"),
+        ("received", "output", "expected"),
         [
             pytest.param(
                 FIXED,
                 DONE,
-                [
-                    PASSED_ON_TIP,
-                    CreatePullRequest(
-                        branch=NEW_BRANCH, title=TITLE, body=make_pr_body(7)
-                    ),
-                    MarkPullRequestReady(branch=NEW_BRANCH),
-                ],
-                CommentPullRequest,
-                [],
+                Plan(
+                    PushBranch(repository=REPOSITORY, branch=NEW_BRANCH),
+                    [
+                        PASSED_ON_TIP,
+                        CreatePullRequest(
+                            branch=NEW_BRANCH, title=TITLE, body=make_pr_body(7)
+                        ),
+                        MarkPullRequestReady(branch=NEW_BRANCH),
+                        FOLLOW_UP,
+                        CommentPullRequest(branch=NEW_BRANCH, body=COVERED),
+                    ],
+                ),
                 id="on the PR of a fixed ticket",
             ),
             pytest.param(
                 UNFIXED,
                 BLOCKED,
-                [],
-                Comment,
-                make_blocked_effects(NOT_FIXED, "The motor never spins."),
+                Plan(
+                    None,
+                    [
+                        FOLLOW_UP,
+                        Comment(number=7, body=COVERED),
+                        *make_blocked_effects(NOT_FIXED, "The motor never spins."),
+                    ],
+                ),
                 id="on a ticket that is not fixed",
             ),
         ],
     )
     def test_files_follow_ups_and_lists_those_covered(
-        self,
-        received: Received,
-        output: dict[str, Any],
-        before: list[Effect],
-        covered: type[Comment | CommentPullRequest],
-        after: list[Effect],
+        self, received: Received, output: dict[str, Any], expected: Plan
     ) -> None:
         follow_up = {
             "title": "Flaky motor test",
@@ -421,40 +445,17 @@ class TestPlan:
             "components": ["drive"],
             "body": "It flakes.",
         }
-        reported = {
-            **output,
-            "follow_ups": [follow_up],
-            "already_covered": [{"problem": "The LED blinks.", "covered_by": 12}],
-        }
+        covered = {"problem": "The LED blinks.", "covered_by": 12}
+        reported = {**output, "follow_ups": [follow_up], "already_covered": [covered]}
 
-        issue = CreateIssue(
-            title="Flaky motor test",
-            body="> *Follow-up ticket filed by an AFK agent session while working "
-            "#7.*\n\nIt flakes.\n",
-            labels=("needs-triage", "source:follow-up", "bug", "drive"),
-        )
-        text = (
-            "Follow-ups this car agent session found are already covered.\n\n"
-            "## Follow-ups already covered\n\n- The LED blinks. Covered by #12."
-        )
-        comment = (
-            Comment(number=7, body=text)
-            if covered is Comment
-            else CommentPullRequest(branch=NEW_BRANCH, body=text)
-        )
-        assert plan(STANDALONE, received, reported, None).writes == [
-            *before,
-            issue,
-            comment,
-            *after,
-        ]
+        assert plan(STANDALONE, received, reported, None) == expected
 
 
 def make_ref(branch: str, commit: str) -> dict[str, Any]:
     return {"ref": f"refs/heads/{branch}", "object": {"sha": commit}}
 
 
-def read_refs(branch: str) -> tuple[str, ...]:
+def make_refs_read(branch: str) -> tuple[str, ...]:
     return ("api", f"repos/{REPOSITORY}/git/matching-refs/heads/{branch}")
 
 
@@ -474,8 +475,8 @@ def make_ticket_reads(
 STANDALONE_READS = {
     **make_ticket_reads(7, make_issue(7, labels=sorted(READY_LABELS))),
     ("api", "graphql"): json.dumps(make_closing_response()),
-    read_refs("main"): json.dumps([make_ref("main", HEAD)]),
-    read_refs(NEW_BRANCH): "[]",
+    make_refs_read("main"): json.dumps([make_ref("main", HEAD)]),
+    make_refs_read(NEW_BRANCH): "[]",
     ("pr", "list"): "[]",
 }
 CHILD_READS = {
@@ -490,7 +491,7 @@ CHILD_READS = {
     **make_ticket_reads(
         3, make_issue(3, labels=["afk:blocked"]), [make_issue(7), make_issue(8)]
     ),
-    read_refs(SPEC_BRANCH): json.dumps(
+    make_refs_read(SPEC_BRANCH): json.dumps(
         [make_ref(f"{SPEC_BRANCH}-2", FIX), make_ref(SPEC_BRANCH, HEAD)]
     ),
 }
@@ -544,7 +545,7 @@ class TestRun:
                 id="on the spec's branch for a child ticket",
             ),
             pytest.param(
-                {**CHILD_READS, read_refs(SPEC_BRANCH): "[]"},
+                {**CHILD_READS, make_refs_read(SPEC_BRANCH): "[]"},
                 ["main", HEAD, SPEC_BRANCH],
                 id="on the spec's new branch from main for its first child ticket",
             ),

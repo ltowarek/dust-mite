@@ -140,7 +140,7 @@ class PullRequestItem:
     pr: PullRequest
     repository: str
     conversation: str
-    head_name = "The PR's head"
+    head_owner = "PR"
 
     @property
     def checkout(self) -> Checkout:

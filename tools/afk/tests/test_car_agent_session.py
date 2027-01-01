@@ -32,7 +32,6 @@ from tests.car_agent_session_context import (
     REWRITTEN,
     TIP,
     VIEW,
-    AgentLauncherSpy,
     Car,
     as_json,
     make_check_run,
@@ -43,6 +42,7 @@ from tests.car_agent_session_context import (
     writes,
 )
 from tests.car_key import CarKey
+from tests.test_doubles import AgentLauncherSpy
 
 RETRY = "Remove `afk:blocked` for a car agent session to take this PR again."
 BLOCKED = EditLabels(number=7, add=("afk:blocked",))
@@ -481,15 +481,24 @@ class TestRun:
                 f"The push failed with the PR's head still at {HEAD}.",
                 id="names a failed push with the head unmoved",
             ),
+            pytest.param(
+                None,
+                "The branch `afk/issue-7` was deleted during the DUT run.",
+                id="names a branch that was deleted during the DUT run",
+            ),
         ],
     )
     def test_blocks_a_pr_whose_fix_it_could_not_push(
-        self, tmp_path: Path, car_key: CarKey, remote_head: str, reason: str
+        self, tmp_path: Path, car_key: CarKey, remote_head: str | None, reason: str
     ) -> None:
         output = make_passed_output(make_dut_run(HEAD, FAIL), make_dut_run(TIP, PASS))
         agent = AgentLauncherSpy(output, committed=True)
         remote: dict[tuple[str, ...], str] = {
-            ("ls-remote",): f"{remote_head}\trefs/heads/afk/issue-7\n"
+            ("ls-remote",): (
+                f"{remote_head}\trefs/heads/afk/issue-7\n"
+                if remote_head is not None
+                else ""
+            )
         }
         push = ("-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "push")
         car = replace(

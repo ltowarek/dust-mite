@@ -6,12 +6,12 @@ from collections.abc import Mapping
 from afk.git import read_head
 from afk.github import run_url
 from afk.runner import Runner
-from afk.ticket_publish import PublishedAfkRun, plan, read_open_pull_request
+from afk.ticket_publish import PublishedWork, plan, read_open_pull_request
 from afk.writer import Writer
 
 
-def _published(env: Mapping[str, str]) -> PublishedAfkRun:
-    return PublishedAfkRun(
+def _published(env: Mapping[str, str]) -> PublishedWork:
+    return PublishedWork(
         repository=env["GH_REPO"],
         ticket=int(env["AFK_TICKET"]),
         worked_ticket=int(env["AFK_WORKED_TICKET"]),

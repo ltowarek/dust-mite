@@ -131,14 +131,16 @@ def _push_failed(clone: _Clone) -> list[Effect]:
     base = item.checkout.commit
     remote = ["ls-remote", "origin", f"refs/heads/{item.checkout.branch}"]
     remote_head = run_git(clone.git, clone.env, remote).split("\t")[0]
-    if not remote_head:
+    if item.checkout.source != item.checkout.branch:
         reason = f"The push of the new branch `{item.checkout.branch}` failed."
+    elif not remote_head:
+        branch = item.checkout.branch
+        reason = f"The branch `{branch}` was deleted during the DUT run."
     elif remote_head == base:
-        head = item.head_name
-        reason = f"The push failed with {head[0].lower()}{head[1:]} still at {base}."
+        reason = f"The push failed with the {item.head_owner}'s head still at {base}."
     else:
         moved = f"from {base} to {remote_head}"
-        reason = f"{item.head_name} moved {moved} during the DUT run."
+        reason = f"The {item.head_owner}'s head moved {moved} during the DUT run."
     return item.failed("The car agent session could not push its fix to", reason)
 
 

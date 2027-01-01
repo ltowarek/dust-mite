@@ -62,7 +62,6 @@ def launch_on_host(
     args = ["-p", agent.task.prompt, "--permission-mode", "auto"]
     args += ["--max-turns", str(MAX_TURNS)]
     args += ["--model", "claude-opus-5-5", "--effort", "medium"]
-    # The plugin is installed per project, so the agent's clone does not load it.
     args += ["--plugin-dir", str(agent.task.plugin)]
     gh_config = agent.workspace.parent / "gh-config"
     gh_config.mkdir(exist_ok=True)

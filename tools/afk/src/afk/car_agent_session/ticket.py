@@ -4,7 +4,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, assert_never
 
 from afk import ticket_publish
 from afk.car_agent import Checkout
@@ -24,6 +24,7 @@ from afk.effects import (
     Comment,
     CommentPullRequest,
     EditLabels,
+    EditPullRequestLabels,
     Effect,
     PushBranch,
 )
@@ -34,7 +35,7 @@ from afk.pr_check import Refusal
 from afk.runner import Runner
 from afk.sandbox_receive import block
 from afk.ticket_check import State, check, read_state
-from afk.ticket_publish import PublishedAfkRun, read_open_pull_request
+from afk.ticket_publish import PublishedWork, read_open_pull_request
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,6 @@ def _ticket_refusal(state: State) -> str | None:
 def _child_ticket(repository: str, number: int, spec: State) -> WorkedTicket | Refusal:
     """Return the child ticket if `spec`'s next AFK run would take it, or a refusal."""
     name = f"its spec #{spec.ticket.number}"
-    # A spec that stopped for the car is afk:blocked, so that label refuses nothing.
     for label in (Label.IN_PROGRESS, Label.QUEUED):
         if label in spec.ticket.labels:
             return Refusal(f"{name} is labelled `{label}`.")
@@ -110,10 +110,14 @@ def choose(
     return WorkedTicket(repository, number, branch)
 
 
+def _stop_spec(spec: int, child_ticket: int, reason: str) -> list[Effect]:
+    then = f"Start a car agent session on #{child_ticket} to resume it."
+    return stop_spec(spec, child_ticket, reason, then)
+
+
 def _stopped(ticket: WorkedTicket, summary: str, reason: str) -> list[Effect]:
     if ticket.spec is not None:
-        then = f"Start a car agent session on #{ticket.number} to resume it."
-        return stop_spec(ticket.spec, ticket.number, reason, then)
+        return _stop_spec(ticket.spec, ticket.number, reason)
     retry = "Remove `afk:blocked` for a car agent session to take this ticket again."
     return stop(ticket.number, summary, reason, retry)
 
@@ -132,13 +136,17 @@ def _not_fixed(
 
 
 def _spec_gap(
-    ticket: WorkedTicket, run: PublishedAfkRun, output: Mapping[str, Any]
+    ticket: WorkedTicket, run: PublishedWork, output: Mapping[str, Any]
 ) -> list[Effect]:
     effects = ticket_publish.plan(output, run, None)
     if ticket.spec is None:
         return effects
     reason = "It has a spec gap, whose questions are on it."
-    return [*effects, *_stopped(ticket, "", reason)]
+    # Until it is triaged, the child ticket lacks the ready-for-agent that it needs.
+    then = (
+        f"Triage #{ticket.number}, then start a car agent session on it to resume it."
+    )
+    return [*effects, *stop_spec(ticket.spec, ticket.number, reason, then)]
 
 
 def _implemented(ticket: WorkedTicket, sha: str) -> list[Effect]:
@@ -150,7 +158,6 @@ def _implemented(ticket: WorkedTicket, sha: str) -> list[Effect]:
         EditLabels(number=ticket.spec, remove=(Label.BLOCKED,)),
     ]
     if not ticket.last_run:
-        # The App has no Actions permission, so the session cannot start the next run.
         body = CommentBody(
             summary=f"A car agent session implemented child ticket #{ticket.number}.",
             next_step="Comment `/afk implement` to continue with the next child "
@@ -167,7 +174,7 @@ def plan(
     open_pr: str | None,
 ) -> Plan:
     """Return the writes that end the ticket's work, from the agent's output."""
-    run = PublishedAfkRun(
+    run = PublishedWork(
         repository=ticket.repository,
         ticket=ticket.labelled,
         worked_ticket=ticket.number,
@@ -187,11 +194,18 @@ def plan(
     if refusal is not None:
         return Plan(None, [*issues, *_not_fixed(ticket, output, refusal)])
     covered = covered_follow_ups(output)
+    # An earlier last run may have left the spec's PR waiting for a DUT run.
+    label = needs_car(CAR_VARIANT)
+    waiting = ticket.last_run and open_pr is not None
     return Plan(
         PushBranch(repository=ticket.repository, branch=ticket.branch),
         [
             *check_runs(output["dut_runs"], received.added),
-            # The DUT run has passed, so the PR needs no other.
+            *(
+                [EditPullRequestLabels(branch=ticket.branch, remove=(label,))]
+                if waiting
+                else []
+            ),
             *ticket_publish.pull_request(
                 {**output, "needs_dut_run": False}, run, open_pr
             ),
@@ -215,7 +229,7 @@ class TicketItem:
     url: str
     conversation: str
     spec_conversation: str | None
-    head_name = "The branch's head"
+    head_owner = "branch"
 
     @property
     def labelled(self) -> int:
@@ -256,7 +270,7 @@ class TicketItem:
         """Return the writes that block the ticket, or its spec, after a refusal."""
         if self.ticket.spec is None:
             return block(self.ticket.number, reason)
-        return _stopped(self.ticket, "", reason)
+        return _stop_spec(self.ticket.spec, self.ticket.number, reason)
 
     def plan(
         self,
@@ -309,6 +323,8 @@ def read_ticket(
             raise SystemExit(msg)
         case WorkedTicket() as ticket:
             pass
+        case decision:
+            assert_never(decision)
     return TicketItem(
         ticket,
         _read_checkout(gh, env, ticket.branch),

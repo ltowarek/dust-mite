@@ -44,8 +44,8 @@ class Item(Protocol):
         ...
 
     @property
-    def head_name(self) -> str:
-        """The name of the branch's head in a sentence."""
+    def head_owner(self) -> str:
+        """The noun for what the branch's head belongs to."""
         ...
 
     @property
