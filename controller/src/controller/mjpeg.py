@@ -24,10 +24,7 @@ class CameraStreamPart:
 
 
 async def read_part(stream: aiohttp.StreamReader) -> CameraStreamPart:
-    """Read the next part of `stream`, raising `EOFError` if the stream ends first.
-
-    The part's headers are keyed by lowercase name.
-    """
+    """Read the next part of `stream`, by lowercase header name, or raise `EOFError`."""
     await _read_through(stream, f"--{BOUNDARY}\r\n".encode())
     head = await _read_through(stream, b"\r\n\r\n")
     message = http.client.parse_headers(io.BytesIO(head))

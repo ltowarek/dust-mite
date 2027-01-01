@@ -46,8 +46,6 @@ from .waiting import WAIT_TIMEOUT_S, wait_for
 _SPEED = 50
 # Drive commands on the wire, as the web page sends them.
 _ADVANCE = 1
-_BRAKE = 3
-_DRIVER_TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 _CLIENTS_THAT_COME_AND_GO = 3
 
 
@@ -161,26 +159,27 @@ def _receive_types(
     return seen
 
 
-def _receive_telemetry(
-    websocket: websockets.sync.connection.Connection,
+def _receive_first(
+    websocket: websockets.sync.connection.Connection, message_type: str
 ) -> dict[str, Any]:
     deadline = time.monotonic() + WAIT_TIMEOUT_S
     while True:
         message: dict[str, Any] = json.loads(
             websocket.recv(timeout=deadline - time.monotonic())
         )
-        if message["type"] == "telemetry":
+        if message["type"] == message_type:
             return message
 
 
 def _receive_collision_state(
     websocket: websockets.sync.connection.Connection,
 ) -> bool:
-    deadline = time.monotonic() + WAIT_TIMEOUT_S
-    while True:
-        message = json.loads(websocket.recv(timeout=deadline - time.monotonic()))
-        if message["type"] == "collision_monitor":
-            return bool(message["stopping"])
+    return bool(_receive_first(websocket, "collision_monitor")["stopping"])
+
+
+def _with_trace_id(message: dict[str, Any]) -> dict[str, Any]:
+    """Return `message` with its traceparent cut to the trace id a test can know."""
+    return {**message, "traceparent": message["traceparent"].split("-")[1]}
 
 
 def _receive_until_closed(websocket: websockets.sync.connection.Connection) -> None:
@@ -416,9 +415,11 @@ class TestStreamer:
 
                 assert wait_for(lambda: bool(control.received))
 
-        def test_a_blocked_advance_reaches_the_car_as_a_brake_in_the_drivers_trace(
+        def test_a_blocked_advance_reaches_the_car_in_the_drivers_trace(
             self, camera_feed: CarEndpointSpy, car_control: CarEndpointSpy
         ) -> None:
+            driver_trace_id = "4bf92f3577b34da6a3ce929d0e0e4736"
+            driver_traceparent = f"00-{driver_trace_id}-00f067aa0ba902b7-01"
             with (
                 car_feed_stub(telemetry(OBSTACLE_DISTANCE_CM)) as telemetry_feed,
                 _streamer(camera_feed, telemetry_feed, car_control) as streamer,
@@ -437,17 +438,18 @@ class TestStreamer:
                             {
                                 "command": _ADVANCE,
                                 "value": _SPEED,
-                                "traceparent": _DRIVER_TRACEPARENT,
+                                "traceparent": driver_traceparent,
                             }
                         )
                     )
                     wait_for(lambda: bool(car_control.received))
 
-            sent = car_control.received[0]
-            assert (sent["command"], sent["traceparent"].split("-")[1]) == (
-                _BRAKE,
-                _DRIVER_TRACEPARENT.split("-")[1],
-            )
+            # The collision monitor turns the advance into a brake.
+            assert _with_trace_id(car_control.received[0]) == {
+                "command": 3,
+                "value": None,
+                "traceparent": driver_trace_id,
+            }
 
     class TestTelemetryEndpoint:
         @pytest.mark.usefixtures("streamer")
@@ -469,9 +471,17 @@ class TestStreamer:
             with websockets.sync.client.connect(
                 streamer.telemetry, proxy=None
             ) as client:
-                message = _receive_telemetry(client)
+                message = _receive_first(client, "telemetry")
 
-            assert message["traceparent"].split("-")[1] == CAR_TRACEPARENT.split("-")[1]
+            assert _with_trace_id(message) == {
+                "type": "telemetry",
+                "data": {
+                    "distance_ahead": CLEAR_DISTANCE_CM,
+                    "speed": 0.0,
+                    "traceparent": CAR_TRACEPARENT,
+                },
+                "traceparent": CAR_TRACEPARENT.split("-")[1],
+            }
 
         def test_publishes_collision_monitor_state_on_the_telemetry_endpoint(
             self, camera_feed: CarEndpointSpy, car_control: CarEndpointSpy
