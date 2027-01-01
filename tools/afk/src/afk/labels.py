@@ -11,7 +11,6 @@ class Label(StrEnum):
     BLOCKED = "afk:blocked"
 
 
-# The only variant with firmware in the repository; a second one adds an argument.
 CAR_VARIANT = "copper"
 
 

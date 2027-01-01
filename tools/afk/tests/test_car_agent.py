@@ -34,7 +34,6 @@ INSTALLATION = ("api", "repos/ltowarek/dust-mite/installation")
 ACCESS_TOKENS = ("api", "--method", "POST", "app/installations/42/access_tokens")
 GH_ANSWERS = {INSTALLATION: '{"id": 42}', ACCESS_TOKENS: json.dumps({"token": MINTED})}
 EXIT_STATUS = 3
-# timeout(1)'s exit status for a command that ran out of time.
 TIMED_OUT = 124
 
 

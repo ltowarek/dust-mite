@@ -191,7 +191,7 @@ def run_session(tmp_path: Path, car_key: CarKey, car: Car) -> Session:
         car.gh_failing,
     )
     reads: dict[tuple[str, ...], str] = {
-        ("rev-parse", "HEAD"): f"{TIP}\n",
+        ("rev-parse", "HEAD"): f"{TIP if car.agent.committed else HEAD}\n",
         ("rev-list", "--count"): "0\n",
         ("rev-list", f"{HEAD}..{TIP}"): f"{TIP}\n",
     }

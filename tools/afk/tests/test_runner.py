@@ -8,12 +8,6 @@ from afk.runner import capped_runner
 PATH = {"PATH": "/usr/bin:/bin"}
 
 
-def is_running(pid: int) -> bool:
-    """Return whether `pid` still runs; a killed process may wait as a zombie."""
-    stat = Path(f"/proc/{pid}/stat")
-    return stat.exists() and stat.read_text().split()[2] != "Z"
-
-
 class TestCappedRunner:
     def test_returns_the_program_s_output(self, tmp_path: Path) -> None:
         run = capped_runner("bash", tmp_path, timeout=10)
@@ -28,26 +22,13 @@ class TestCappedRunner:
 
         assert (failed.value.returncode, failed.value.output) == (3, "partial\n")
 
-    def test_waits_for_the_cleanup_of_a_command_in_its_own_group(
+    def test_sends_sigterm_at_the_timeout_and_waits_for_the_program(
         self, tmp_path: Path
     ) -> None:
-        run = capped_runner("bash", tmp_path, timeout=0.5, grace=10)
-        (tmp_path / "command").write_text(
-            "trap 'sleep 0.5; echo cleaned > trapped; exit' TERM; sleep 30 & wait"
-        )
+        run = capped_runner("bash", tmp_path, timeout=0.5)
+        trap = "trap 'sleep 0.2; echo stopped > trapped; exit' TERM"
 
         with pytest.raises(subprocess.TimeoutExpired):
-            run(["-c", "setsid bash command & wait"], PATH)
+            run(["-c", f"{trap}; while :; do sleep 0.1; done"], PATH)
 
-        assert (tmp_path / "trapped").read_text() == "cleaned\n"
-
-    def test_kills_a_command_that_ignores_sigterm_after_the_grace(
-        self, tmp_path: Path
-    ) -> None:
-        run = capped_runner("bash", tmp_path, timeout=0.5, grace=0.5)
-        script = "trap '' TERM; setsid sleep 30 & echo $! > sleeper; wait"
-
-        with pytest.raises(subprocess.TimeoutExpired):
-            run(["-c", script], PATH)
-
-        assert not is_running(int((tmp_path / "sleeper").read_text()))
+        assert (tmp_path / "trapped").read_text() == "stopped\n"

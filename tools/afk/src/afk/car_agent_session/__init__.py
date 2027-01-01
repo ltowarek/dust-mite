@@ -80,7 +80,6 @@ def _check_run(commit: str, suites: list[Mapping[str, str]]) -> CreateCheckRun:
         f"| {suite['suite']} | {suite['result'].replace('_', ' ')} |"
         for suite in suites
     )
-    # The last 50 lines show where a suite failed, without its whole log.
     failing = [
         "### {}\n\n```\n{}\n```".format(
             suite["suite"], "\n".join(suite["output"].rstrip().splitlines()[-50:])
@@ -149,7 +148,6 @@ def _passed(
     pr = worked.pr
     push = PushBranch(repository=worked.repository, branch=pr.branch, lease=pr.head_sha)
     return Plan(
-        # A fix reaches the PR only after its DUT run passed.
         push if worked.tip != pr.head_sha else None,
         [
             *_check_runs(runs, {pr.head_sha, *worked.added}),
@@ -164,7 +162,6 @@ def _not_passed(
     pr: PullRequest, runs: list[Mapping[str, Any]], reported: list[Effect], reason: str
 ) -> Plan:
     summary = "The car agent session could not make this PR pass its DUT run"
-    # Only the PR's head is on GitHub: nothing of the agent's is pushed.
     return Plan(
         None,
         [
@@ -178,7 +175,6 @@ def _not_passed(
 def _spec_gap(pr: PullRequest, reported: list[Effect], spec_gaps: str) -> Plan:
     summary = "Spec gap found by an AFK agent session while working this PR."
     body = CommentBody(summary=summary, details=spec_gaps).render()
-    # Unlike a ticket's, a PR's spec gap keeps needs-car for after the answer.
     return Plan(
         None,
         [
@@ -218,7 +214,6 @@ def _agent_output(agent_run: AgentRun) -> Mapping[str, Any] | AgentFailure:
             f"The agent ran out of its {minutes} minutes and was stopped."
         )
     if agent_run.exit_status != 0:
-        # Claude Code exits with an error status at its --max-turns cap, too.
         cause = f"from an error or at its {MAX_TURNS}-turn cap"
         status = agent_run.exit_status
         return AgentFailure(f"The agent exited with status {status}, {cause}.")
@@ -271,7 +266,6 @@ def prompt(pr: PullRequest, repository: str, view: Mapping[str, Any]) -> str:
         branch=pr.branch,
         head=pr.head_sha,
         pull_request=_pull_request_text(view),
-        # The package that the session runs from also writes the hand-over.
         python=sys.executable,
         schema=_read_schema().strip(),
     )
@@ -288,7 +282,6 @@ def _with_token(gh: Runner, env: Mapping[str, str]) -> dict[str, str]:
 def _target(view: Mapping[str, Any]) -> PullRequest:
     """Return the PR that `gh pr view` read, or exit with why the session refuses it."""
     labels = {label["name"] for label in view["labels"]}
-    # A blocked PR waits for the maintainer; an AFK run is changing one in progress.
     stops = [label for label in (Label.BLOCKED, Label.IN_PROGRESS) if label in labels]
     decision = pr_check.check(view, "")
     match decision:
@@ -336,12 +329,10 @@ class _Clone:
     pr: PullRequest
 
 
-def _received(clone: _Clone, agent_run: AgentRun) -> WorkedPullRequest:
+def _received(clone: _Clone) -> WorkedPullRequest:
     """Return the PR with the commits that the session's clone took in."""
     git, env, pr = clone.git, clone.env, clone.pr
-    # Without a bundle the agent made no commits, and receive left HEAD alone.
-    committed = (agent_run.drop / "agent.bundle").exists()
-    tip = read_head(git, env) if committed else pr.head_sha
+    tip = read_head(git, env)
     added = run_git(git, env, ["rev-list", f"{pr.head_sha}..{tip}"]).split()
     return WorkedPullRequest(pr, env["GH_REPO"], tip, frozenset(added))
 
@@ -378,7 +369,7 @@ def _publish(clone: _Clone, writer: Writer, agent_run: AgentRun) -> None:
     receive_env = {**clone.env, "AFK_AGENT_WORK_PATH": str(agent_run.drop)}
     if not receive_hand_over(clone.git, receive_env, writer, pr.head_sha, pr.number):
         return
-    planned = plan(_received(clone, agent_run), output)
+    planned = plan(_received(clone), output)
     if planned.push is not None:
         try:
             writer.write(planned.push)
@@ -409,7 +400,6 @@ def run(tools: SessionTools, env: Mapping[str, str], writer: Writer) -> None:
         workdir = Path(folder)
         git = tools.git_in(workdir)
         try:
-            # As an AFK run does, so that no other run takes the PR meanwhile.
             in_progress = EditLabels(number=pr.number, add=(Label.IN_PROGRESS,))
             writer.using(git, started).write(in_progress)
             clone_at_head(git, env, pr, workdir / "clone")
@@ -425,7 +415,6 @@ def run(tools: SessionTools, env: Mapping[str, str], writer: Writer) -> None:
             ended = writer.using(clone.git, _with_token(tools.gh, env))
             _publish(clone, ended, agent_run)
             ended.write(release)
-        except BaseException:  # Ctrl-C too
-            # Drops the agent's unpublished commits with the folder; writes made stay.
+        except BaseException:
             writer.using(git, _with_token(tools.gh, env)).write(release)
             raise

@@ -69,7 +69,6 @@ def main(argv: Sequence[str], gh: Runner, git: Runner, env: Mapping[str, str]) -
     parser = argparse.ArgumentParser(prog="afk")
     subparsers = parser.add_subparsers(dest="phase", required=True)
     commands = {name: subparsers.add_parser(name) for name in sorted(phases)}
-    # A person types this command; an action sets the other phases' environment.
     session = commands["car-agent-session"]
     session.add_argument("pr", help="the pull request's number")
     session.add_argument("--dry-run", action="store_true", help="print the writes")

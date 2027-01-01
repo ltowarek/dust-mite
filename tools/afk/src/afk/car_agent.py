@@ -18,7 +18,6 @@ logger = logging.getLogger(__name__)
 
 # The exit status of an agent stopped at its time cap, as timeout(1) reports one.
 TIMED_OUT = 124
-# As long as an AFK run's job may take.
 AGENT_TIMEOUT_MINUTES = 180
 MAX_TURNS = 200
 
@@ -48,7 +47,6 @@ def launch_on_host(
     agent_env = {
         **clean,
         "GH_CONFIG_DIR": str(gh_config),
-        # Not a token: without one, gh takes the maintainer's from the keyring.
         "GH_TOKEN": "none",
         "AFK_AGENT_WORK_PATH": str(agent.drop),
     }

@@ -82,7 +82,8 @@ The session mints a token with Contents, Pull requests, Issues and Checks write 
 An App installation token lasts an hour, and the agent may run 180 minutes, so no token is minted before the agent and used after it.
 The session starts one fresh agent in a full clone of the pull request's branch, with the prompt and the output schema in the `car_agent_session` package; the prompt holds the pull request's title, body, comments and reviews.
 The agent runs the DUT run on the pull request's head; when a suite fails, it fixes the failure and runs the whole DUT run again, until no suite fails or it gives up.
-The agent stops after 200 turns or 180 minutes; at the time cap, the session sends SIGTERM to the agent and every process that it started, waits for the DUT run's exit trap to stop the headless stack, and sends SIGKILL to what still runs a minute later.
+The agent stops after 200 turns or 180 minutes; at the time cap, the session sends SIGTERM to the agent and waits for it to exit.
+The agent's own commands run in process groups of their own, so after the time cap or Ctrl-C a DUT run may keep running and leave the headless stack up; the maintainer stops it with `./scripts/stop_headless.sh`.
 The session takes in the agent's hand-over with `receive_hand_over`, with the pull request's head as the base.
 
 The agent's structured output lists every DUT run that it made, each with the commit that it tested and each suite as `pass`, `fail` or `not_run`.

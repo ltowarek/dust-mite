@@ -102,7 +102,6 @@ class TestMain:
     def test_starts_a_car_agent_session_on_the_pr_as(
         self, tmp_path: Path, car_key: CarKey, options: list[str], access: str
     ) -> None:
-        # The failed read ends the session before it starts an agent.
         view = ("pr", "view", "7")
         minted = ("api", "--method", "POST", "app/installations/42/access_tokens")
         gh = GhSpy(
