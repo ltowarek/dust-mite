@@ -43,6 +43,7 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
   Check a spy's calls only when the call is the behavior: the token that a read uses, a write that a dry run cannot show, or an order that the unit must keep.
 - Prefer one parametrized test for tests that share their steps and differ only in their data, and give each case an id that reads like a test name.
   In pytest, use `@pytest.mark.parametrize` with a `pytest.param(…, id="…")` per case, such as `id="skips a closed ticket"`.
+  A case whose values are all strings that already name it needs no id.
   In Vitest, use `test.each` with a name that interpolates the case, such as `test.each(cases)("D-pad $direction sends its command", …)`.
   ESP-IDF Unity has no parametrized form, so each case on the car is its own `TEST_CASE`.
   A test that sets up or checks something different keeps its own test.

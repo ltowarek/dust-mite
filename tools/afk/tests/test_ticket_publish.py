@@ -158,61 +158,45 @@ class TestPlan:
             ]
 
     class TestSpecGap:
-        def test_hands_the_worked_ticket_back_to_triage_with_the_gaps(self) -> None:
-            output = {
-                "outcome": "spec_gap",
-                "needs_dut_run": False,
-                "spec_gaps": "Which port?",
-            }
-
-            assert plan(output, RUN, open_pr=None) == [
-                TRIAGE,
-                Comment(
-                    number=8,
-                    body="Spec gap found by an AFK agent session while working "
-                    "this ticket.\n\nWhich port?",
+        @pytest.mark.parametrize(
+            ("output_fields", "comment_end"),
+            [
+                pytest.param(
+                    {"spec_gaps": "Which port?"},
+                    "\n\nWhich port?",
+                    id="hands the ticket back to triage with the gaps",
                 ),
-            ]
-
-        def test_hands_back_without_gaps_or_follow_ups_when_the_agent_gives_none(
-            self,
-        ) -> None:
-            output = {
-                "outcome": "spec_gap",
-                "needs_dut_run": False,
-                "already_covered": None,
-            }
-
-            assert plan(output, RUN, open_pr=None) == [
-                TRIAGE,
-                Comment(
-                    number=8,
-                    body="Spec gap found by an AFK agent session while working "
-                    "this ticket.",
+                pytest.param(
+                    {"already_covered": None},
+                    "",
+                    id="hands back without gaps or follow-ups when none are given",
                 ),
-            ]
-
-        def test_lists_the_follow_ups_already_covered_on_one_line_each(
-            self,
-        ) -> None:
-            output = {
-                "outcome": "spec_gap",
-                "needs_dut_run": False,
-                "spec_gaps": "Which port?",
-                "already_covered": [
-                    {"problem": "The log\n   is noisy.", "covered_by": 12},
-                    {"problem": "The test is slow.", "covered_by": 13},
-                ],
-            }
-
-            assert plan(output, RUN, open_pr=None) == [
-                TRIAGE,
-                Comment(
-                    number=8,
-                    body="Spec gap found by an AFK agent session while working "
-                    "this ticket.\n\nWhich port?\n\n## Follow-ups already covered\n\n"
+                pytest.param(
+                    {
+                        "spec_gaps": "Which port?",
+                        "already_covered": [
+                            {"problem": "The log\n   is noisy.", "covered_by": 12},
+                            {"problem": "The test is slow.", "covered_by": 13},
+                        ],
+                    },
+                    "\n\nWhich port?\n\n## Follow-ups already covered\n\n"
                     "- The log is noisy. Covered by #12.\n"
                     "- The test is slow. Covered by #13.",
+                    id="lists the follow-ups already covered on one line each",
+                ),
+            ],
+        )
+        def test_hands_the_worked_ticket_back(
+            self, output_fields: dict[str, Any], comment_end: str
+        ) -> None:
+            output = {"outcome": "spec_gap", "needs_dut_run": False, **output_fields}
+
+            assert plan(output, RUN, open_pr=None) == [
+                TRIAGE,
+                Comment(
+                    number=8,
+                    body="Spec gap found by an AFK agent session while working "
+                    f"this ticket.{comment_end}",
                 ),
             ]
 
