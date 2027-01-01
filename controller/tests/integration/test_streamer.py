@@ -13,6 +13,7 @@ import threading
 import time
 import urllib.parse
 from collections.abc import Callable, Generator, Iterator
+from typing import Any
 
 import pytest
 import websockets.exceptions
@@ -45,6 +46,8 @@ from .waiting import WAIT_TIMEOUT_S, wait_for
 _SPEED = 50
 # Drive commands on the wire, as the web page sends them.
 _ADVANCE = 1
+_BRAKE = 3
+_DRIVER_TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 _CLIENTS_THAT_COME_AND_GO = 3
 
 
@@ -156,6 +159,18 @@ def _receive_types(
         remaining = deadline - time.monotonic()
         seen.add(json.loads(websocket.recv(timeout=remaining))["type"])
     return seen
+
+
+def _receive_telemetry(
+    websocket: websockets.sync.connection.Connection,
+) -> dict[str, Any]:
+    deadline = time.monotonic() + WAIT_TIMEOUT_S
+    while True:
+        message: dict[str, Any] = json.loads(
+            websocket.recv(timeout=deadline - time.monotonic())
+        )
+        if message["type"] == "telemetry":
+            return message
 
 
 def _receive_collision_state(
@@ -401,6 +416,39 @@ class TestStreamer:
 
                 assert wait_for(lambda: bool(control.received))
 
+        def test_a_blocked_advance_reaches_the_car_as_a_brake_in_the_drivers_trace(
+            self, camera_feed: CarEndpointSpy, car_control: CarEndpointSpy
+        ) -> None:
+            with (
+                car_feed_stub(telemetry(OBSTACLE_DISTANCE_CM)) as telemetry_feed,
+                _streamer(camera_feed, telemetry_feed, car_control) as streamer,
+                websockets.sync.client.connect(
+                    streamer.telemetry, proxy=None
+                ) as client,
+            ):
+                # Only changes are published, so subscribe before a driver attaches.
+                _receive_types(client, {"telemetry"})
+                with websockets.sync.client.connect(
+                    streamer.drive, proxy=None
+                ) as driver:
+                    _receive_collision_state(client)
+                    driver.send(
+                        json.dumps(
+                            {
+                                "command": _ADVANCE,
+                                "value": _SPEED,
+                                "traceparent": _DRIVER_TRACEPARENT,
+                            }
+                        )
+                    )
+                    wait_for(lambda: bool(car_control.received))
+
+            sent = car_control.received[0]
+            assert (sent["command"], sent["traceparent"].split("-")[1]) == (
+                _BRAKE,
+                _DRIVER_TRACEPARENT.split("-")[1],
+            )
+
     class TestTelemetryEndpoint:
         @pytest.mark.usefixtures("streamer")
         def test_opens_the_cars_telemetry_endpoint_at_once(
@@ -414,6 +462,16 @@ class TestStreamer:
                 streamer.telemetry, proxy=None
             ) as client:
                 assert "telemetry" in _receive_types(client, {"telemetry"})
+
+        def test_telemetry_continues_the_car_trace(
+            self, streamer: StreamerEndpoints
+        ) -> None:
+            with websockets.sync.client.connect(
+                streamer.telemetry, proxy=None
+            ) as client:
+                message = _receive_telemetry(client)
+
+            assert message["traceparent"].split("-")[1] == CAR_TRACEPARENT.split("-")[1]
 
         def test_publishes_collision_monitor_state_on_the_telemetry_endpoint(
             self, camera_feed: CarEndpointSpy, car_control: CarEndpointSpy

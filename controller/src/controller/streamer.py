@@ -132,7 +132,7 @@ async def _send_part(
     ) as span:
         span.set_attribute(CLIENT_ADDRESS, client_address)
         await response.write(
-            format_part(CameraStreamPart(inject_trace_context({}), part.jpeg))
+            format_part(CameraStreamPart(inject_trace_context(part.headers), part.jpeg))
         )
     record_viewer_camera_frame_sent()
 
@@ -150,7 +150,9 @@ def relay_camera_part(
         "streamer.handle_camera_frame", context=car_context
     ) as span:
         span.set_attribute(NETWORK_PROTOCOL_NAME, "http")
-        return CameraStreamPart(inject_trace_context({}), process(part.jpeg))
+        jpeg = process(part.jpeg)
+        headers = {"Content-Type": "image/jpeg", "Content-Length": str(len(jpeg))}
+        return CameraStreamPart(inject_trace_context(headers), jpeg)
 
 
 async def _relay_camera(
@@ -180,7 +182,7 @@ def relay_telemetry_message(raw: str | bytes) -> WebSocketMessage:
         "streamer.handle_telemetry", context=car_context
     ) as span:
         span.set_attribute(NETWORK_PROTOCOL_NAME, "websocket")
-        return prepare_telemetry_message(telemetry)
+        return inject_trace_context({"type": "telemetry", "data": telemetry})
 
 
 @dataclasses.dataclass(frozen=True)
@@ -207,12 +209,6 @@ class StreamerSettings:
             ),
             observability=ObservabilitySettings.from_env(environ),
         )
-
-
-def prepare_telemetry_message(telemetry: dict[str, Any]) -> WebSocketMessage:
-    """Build a telemetry message with trace context."""
-    message = {"type": "telemetry", "data": telemetry}
-    return inject_trace_context(message)
 
 
 @dataclasses.dataclass(frozen=True)

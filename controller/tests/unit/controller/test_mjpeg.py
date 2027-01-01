@@ -84,7 +84,14 @@ class TestReadPart:
 
 class TestFormatPart:
     def test_formats_a_part_with_its_boundary_and_headers(self) -> None:
-        part = CameraStreamPart({"traceparent": _TRACEPARENT}, _JPEG)
+        part = CameraStreamPart(
+            {
+                "Content-Type": "image/jpeg",
+                "Content-Length": str(len(_JPEG)),
+                "traceparent": _TRACEPARENT,
+            },
+            _JPEG,
+        )
 
         assert format_part(part) == _part()
 
