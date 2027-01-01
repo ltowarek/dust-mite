@@ -264,6 +264,7 @@ run_wizard() {
         warn "couldn't read the AFK_APP_CLIENT_ID Actions variable."
         ask AFK_APP_CLIENT_ID "Paste the App's Client ID:"
     fi
+    write_env AFK_APP_CLIENT_ID "$AFK_APP_CLIENT_ID"
     local permissions
     if permissions=$(_installation_permissions "$AFK_APP_CLIENT_ID" "$AFK_APP_KEY_FILE"); then
         printf '%s\n' "$permissions" | jq -r 'to_entries[] | "    \(.key): \(.value)"'

@@ -36,7 +36,8 @@ The wizard stores the App's slug, Client ID and bot id in the `AFK_APP_SLUG`, `A
 
 Car agent sessions use a second private key of the same App, which is stored on the host outside the repository.
 To add the Checks permission and the second key, run [scripts/wizards/setup_afk_car_key.sh](../../scripts/wizards/setup_afk_car_key.sh) on the host.
-The wizard moves the key to a path that you choose, writes that path to `AFK_APP_KEY_FILE` in `.env`, and checks the installation's permissions with the new key.
+The wizard moves the key to a path that you choose, writes that path to `AFK_APP_KEY_FILE` and the App's Client ID to `AFK_APP_CLIENT_ID` in `.env`, and checks the installation's permissions with the new key.
+A car agent session needs both variables.
 
 ## Car agent session
 
