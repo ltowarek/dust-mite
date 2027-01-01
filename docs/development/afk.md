@@ -169,7 +169,7 @@ The `afk-hand-over-run-receive`, `afk-hand-over-run-pr-receive` and `afk-hand-ov
 
 The `infrastructure` area's `afk-run-workflow` job calls the pull request's own [afk-run.yml](../../.github/workflows/afk-run.yml) through `workflow_call`, as a dry run, on the canary ticket, a closed ticket that asks the agent to create `docs/afk-canary.md` holding the line `canary`.
 Its number is in the `AFK_CANARY_TICKET` repository variable, and the maintainer is unsubscribed from it, so CI never notifies anyone.
-The run's agent is real but runs on `claude-haiku-5-5` at `low` effort, so each CI run spends little of the Claude subscription's limits; nothing it commits is pushed, so the file never reaches `main`.
+The run's agent is real but runs on `haiku` at `low` effort, so each CI run spends little of the Claude subscription's limits; nothing it commits is pushed, so the file never reaches `main`.
 The test thereby covers the job wiring, the outputs passed between jobs and the agent's structured output before the workflow merges.
 The `afk-run-workflow-assertions` job then checks the planned effects with one `jq -e` step per behaviour: publish pushes and opens a draft pull request whose body starts with `Closes #<canary>`, finish clears `afk:in-progress`, finish replaces the App's 👀 on the command with the end reaction, and finish plans no failure comment.
 A spec gap or needs-car stop from the agent on the canary ticket also fails the test.
@@ -215,6 +215,8 @@ A real AFK run allows neither.
 [afk-run.yml](../../.github/workflows/afk-run.yml), [afk-run-pr.yml](../../.github/workflows/afk-run-pr.yml) and [afk-update-branch.yml](../../.github/workflows/afk-update-branch.yml) each run the agent in one job and publish its work from a second job, `publish`.
 The agent runs with `Bash` on a runner whose user has passwordless `sudo`, so it can change anything that later runs on that runner, such as `gh` or `git` on `PATH`, the checkout's hooks, or downloaded action code, and read the job's secrets from the runner's memory.
 The agent's job therefore holds no write token and no secret of the App: `claude-code-action` takes the job's own `GITHUB_TOKEN`, with `contents`, `issues` and `pull-requests` read, and `CLAUDE_CODE_OAUTH_TOKEN` is the job's only secret.
+The agent runs on the `opus` model alias at `medium` effort.
+The Claude Code version that `claude-code-action` installs decides which model an alias means ([version history](https://code.claude.com/docs/en/model-config#version-history)), so a pull request that updates the action can also change the model.
 The agent stops after 200 turns, which `--max-turns` sets in `claude_args`, so that a looping agent ends long before the job's 180-minute timeout.
 The cap is about two and a half times the longest real AFK run so far, which took 79 turns; a car agent session's agent has the same cap.
 GitHub's guidance for workflows that handle untrusted code works the same way: the job that runs untrusted code holds no secrets, and a separate privileged job consumes only its artifact.
