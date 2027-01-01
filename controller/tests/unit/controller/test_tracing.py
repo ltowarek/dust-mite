@@ -13,7 +13,6 @@ class TestInjectTraceContext:
             result = inject_trace_context(payload)
 
         assert "traceparent" in result
-        assert result["command"] == payload["command"]
 
     def test_preserves_existing_keys(self) -> None:
         payload = {"command": 3, "value": 50}

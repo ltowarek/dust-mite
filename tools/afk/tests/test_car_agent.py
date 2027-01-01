@@ -215,11 +215,14 @@ class TestStartAgent:
         assert started.launcher.drop_existed
 
 
+def make_agent(tmp_path: Path, plugin: Path | None = PLUGIN) -> AgentInputs:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    return AgentInputs(workspace, tmp_path / "drop", AgentTask("Run.", plugin))
+
+
 def launch(tmp_path: Path, host_env: Mapping[str, str], claude: ClaudeSpy) -> int:
-    agent = AgentInputs(
-        tmp_path / "workspace", tmp_path / "drop", AgentTask("Run.", PLUGIN)
-    )
-    return launch_on_host(claude, host_env, agent)
+    return launch_on_host(claude, host_env, make_agent(tmp_path))
 
 
 class TestLaunchOnHost:
@@ -259,10 +262,8 @@ class TestLaunchOnHost:
 
     def test_loads_no_plugin_for_a_prompt_without_skills(self, tmp_path: Path) -> None:
         claude = ClaudeSpy()
-        task = AgentTask("Run.", None)
-        agent = AgentInputs(tmp_path / "workspace", tmp_path / "drop", task)
 
-        launch_on_host(claude, HOST_ENV, agent)
+        launch_on_host(claude, HOST_ENV, make_agent(tmp_path, plugin=None))
 
         [call] = claude.calls
         assert call.args == [
@@ -290,6 +291,24 @@ class TestLaunchOnHost:
         tokens = {key: value for key, value in call.env.items() if "TOKEN" in key}
         gh_config = list(Path(call.env["GH_CONFIG_DIR"]).iterdir())
         assert (tokens, gh_config) == ({"GH_TOKEN": "none"}, [])
+
+    def test_writes_only_the_telemetry_settings_to_the_workspace_s_env_file(
+        self, tmp_path: Path
+    ) -> None:
+        host_env = {
+            **HOST_ENV,
+            "WIFI_PASSWORD": "secret",
+            "CAR_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://192.168.0.2:4318/v1/traces",
+            "OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel-collector:4318",
+            "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://mimir:8080/otlp/v1/metrics",
+        }
+
+        launch(tmp_path, host_env, ClaudeSpy())
+
+        assert (tmp_path / "workspace" / ".env").read_text() == (
+            "OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318\n"
+            "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=http://mimir:8080/otlp/v1/metrics\n"
+        )
 
     def test_caps_turns_as_the_afk_run_workflows_do(self) -> None:
         workflows = Path(__file__).parents[3] / ".github/workflows"
@@ -345,11 +364,9 @@ class TestLaunchOnHost:
 
             return run
 
-        agent = AgentInputs(
-            tmp_path / "workspace", tmp_path / "drop", AgentTask("Run.", PLUGIN)
-        )
+        status = launch_on_host(out_of_time_stub, HOST_ENV, make_agent(tmp_path))
 
-        assert launch_on_host(out_of_time_stub, HOST_ENV, agent) == TIMED_OUT
+        assert status == TIMED_OUT
 
 
 def make_claude_stub(plugins: list[dict[str, str]]) -> Runner:
