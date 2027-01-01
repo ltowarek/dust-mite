@@ -333,93 +333,103 @@ def on_host(gh: Runner) -> SessionTools:
     return SessionTools(gh, git_in, functools.partial(launch_on_host, claude_in))
 
 
-@dataclass(frozen=True)
-class _Session:
-    tools: SessionTools
-    env: Mapping[str, str]
-    writer: Writer
-    pr: PullRequest
-    workdir: Path
-
-    def work(self, view: Mapping[str, Any]) -> None:
-        """Give the PR its DUT run, and make the writes that end it."""
-        tools, env, pr = self.tools, self.env, self.pr
-        url = f"https://github.com/{env['GH_REPO']}.git"
-        clone = self.workdir / "clone"
-        run_git(tools.git_in(self.workdir), env, ["clone", "--quiet", url, str(clone)])
-        git = tools.git_in(clone)
-        # The session's clone starts on the PR's head, which the hand-over builds on.
-        run_git(git, env, ["fetch", "--quiet", "origin", pr.head_sha])
-        run_git(git, env, ["update-ref", "--no-deref", "HEAD", pr.head_sha])
-        agent_tools = AgentTools(tools.git_in(self.workdir), tools.launcher)
-        agent_prompt = prompt(pr, env["GH_REPO"], view)
-        run = start_agent(agent_tools, env, pr, self.workdir / "agent", agent_prompt)
-        # Minted after the agent, which may outlast a token's hour.
-        writer = self.writer.using(git, _with_token(tools.gh, env))
-        failure, output = _agent_failure(run)
-        receive_env = {**env, "AFK_AGENT_WORK_PATH": str(run.drop)}
-        if failure:
-            summary = "The car agent session's agent failed on this PR"
-            for effect in _blocked(pr, summary, failure):
-                writer.write(effect)
-        elif receive_hand_over(git, receive_env, writer, pr.head_sha, pr.number):
-            # Without a bundle the agent made no commits, and receive left HEAD alone.
-            committed = (run.drop / "agent.bundle").exists()
-            tip = read_head(git, env) if committed else pr.head_sha
-            between = run_git(git, env, ["rev-list", f"{pr.head_sha}..{tip}"])
-            item = Item(pr, env["GH_REPO"], tip, frozenset(between.split()))
-            self._write(git, writer, plan(item, output))
-        writer.write(_release(pr))
-
-    def _write(self, git: Runner, writer: Writer, plan: Plan) -> None:
-        """Push, then write the rest; a failed push blocks the PR instead."""
-        pr = self.pr
-        if plan.push is not None:
-            try:
-                writer.write(plan.push)
-            except subprocess.CalledProcessError:
-                remote = ["ls-remote", "origin", f"refs/heads/{pr.branch}"]
-                remote_head = run_git(git, self.env, remote).split("\t")[0]
-                summary = "The car agent session could not push its fix to this PR"
-                reason = (
-                    f"The push failed with the PR's head still at {pr.head_sha}."
-                    if remote_head == pr.head_sha
-                    else f"The PR's head moved from {pr.head_sha} to {remote_head} "
-                    "during the DUT run."
-                )
-                for effect in _blocked(pr, summary, reason):
-                    writer.write(effect)
-                return
-        for effect in plan.writes:
-            writer.write(effect)
+def _clone_at_head(
+    tools: SessionTools, env: Mapping[str, str], pr: PullRequest, clone: Path
+) -> Runner:
+    """Clone the repository for the session, and return `git` in it on the PR's head."""
+    url = f"https://github.com/{env['GH_REPO']}.git"
+    run_git(tools.git_in(clone.parent), env, ["clone", "--quiet", url, str(clone)])
+    git = tools.git_in(clone)
+    run_git(git, env, ["fetch", "--quiet", "origin", pr.head_sha])
+    run_git(git, env, ["update-ref", "--no-deref", "HEAD", pr.head_sha])
+    return git
 
 
-def _release(pr: PullRequest) -> EditLabels:
-    return EditLabels(number=pr.number, remove=(Label.IN_PROGRESS,))
+def _received(
+    git: Runner, env: Mapping[str, str], pr: PullRequest, agent_run: AgentRun
+) -> Item:
+    """Return the PR with the commits that the session's clone took in."""
+    # Without a bundle the agent made no commits, and receive left HEAD alone.
+    committed = (agent_run.drop / "agent.bundle").exists()
+    tip = read_head(git, env) if committed else pr.head_sha
+    added = run_git(git, env, ["rev-list", f"{pr.head_sha}..{tip}"]).split()
+    return Item(pr, env["GH_REPO"], tip, frozenset(added))
+
+
+def _push_failed(git: Runner, env: Mapping[str, str], pr: PullRequest) -> list[Effect]:
+    """Return the writes that block a PR whose fix could not be pushed, and say why."""
+    remote = ["ls-remote", "origin", f"refs/heads/{pr.branch}"]
+    remote_head = run_git(git, env, remote).split("\t")[0]
+    if remote_head == pr.head_sha:
+        reason = f"The push failed with the PR's head still at {pr.head_sha}."
+    else:
+        moved = f"from {pr.head_sha} to {remote_head}"
+        reason = f"The PR's head moved {moved} during the DUT run."
+    summary = "The car agent session could not push its fix to this PR"
+    return _blocked(pr, summary, reason)
+
+
+def _write_all(writer: Writer, effects: list[Effect]) -> None:
+    for effect in effects:
+        writer.write(effect)
+
+
+def _publish(
+    git: Runner,
+    env: Mapping[str, str],
+    writer: Writer,
+    pr: PullRequest,
+    agent_run: AgentRun,
+) -> None:
+    """Take in the agent's hand-over, and make the writes that it leads to."""
+    failure, output = _agent_failure(agent_run)
+    if failure:
+        summary = "The car agent session's agent failed on this PR"
+        _write_all(writer, _blocked(pr, summary, failure))
+        return
+    receive_env = {**env, "AFK_AGENT_WORK_PATH": str(agent_run.drop)}
+    if not receive_hand_over(git, receive_env, writer, pr.head_sha, pr.number):
+        return
+    planned = plan(_received(git, env, pr, agent_run), output)
+    if planned.push is not None:
+        try:
+            writer.write(planned.push)
+        except subprocess.CalledProcessError:
+            _write_all(writer, _push_failed(git, env, pr))
+            return
+    _write_all(writer, planned.writes)
 
 
 def run(tools: SessionTools, env: Mapping[str, str], writer: Writer) -> None:
     """Give the needs-car PR `AFK_PR` its DUT run, or refuse it without a write."""
     started = _with_token(tools.gh, env)
-    fields = ",".join(VIEW_FIELDS)
-    pr_view = ["pr", "view", env["AFK_PR"], "--json", fields]
+    pr_view = ["pr", "view", env["AFK_PR"], "--json", ",".join(VIEW_FIELDS)]
     view = json.loads(run_gh(tools.gh, started, Token.APP, pr_view))
     pr = _target(view)
+    release = EditLabels(number=pr.number, remove=(Label.IN_PROGRESS,))
     # The DUT run's containers may leave files that only root can delete.
     with tempfile.TemporaryDirectory(
         prefix="car-agent-session-", ignore_cleanup_errors=True
-    ) as workdir:
-        session = _Session(tools, env, writer, pr, Path(workdir))
+    ) as folder:
+        workdir = Path(folder)
+        git = tools.git_in(workdir)
         # As an AFK run does, so that no other run takes the PR meanwhile.
-        writer.using(tools.git_in(Path(workdir)), started).write(
-            EditLabels(number=pr.number, add=(Label.IN_PROGRESS,))
-        )
+        in_progress = EditLabels(number=pr.number, add=(Label.IN_PROGRESS,))
+        writer.using(git, started).write(in_progress)
         try:
-            session.work(view)
+            clone_git = _clone_at_head(tools, env, pr, workdir / "clone")
+            agent_run = start_agent(
+                AgentTools(git, tools.launcher),
+                env,
+                pr,
+                workdir / "agent",
+                prompt(pr, env["GH_REPO"], view),
+            )
+            # Minted after the agent, which may outlast a token's hour.
+            ended = writer.using(clone_git, _with_token(tools.gh, env))
+            _publish(clone_git, env, ended, pr, agent_run)
+            ended.write(release)
         except KeyboardInterrupt:
             # Drops the agent's unpublished commits with the folder; writes made stay.
-            released = writer.using(
-                tools.git_in(Path(workdir)), _with_token(tools.gh, env)
-            )
-            released.write(_release(pr))
+            writer.using(git, _with_token(tools.gh, env)).write(release)
             raise
