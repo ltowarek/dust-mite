@@ -168,7 +168,7 @@ jobs:
             For each conflicting hunk, read how each side reached it: `git log -p` on both sides, their commit messages, and the tickets and PRs they reference. Keep both intents. Where they are incompatible, keep the one that best matches the PR's goal. Never add behaviour that neither side has.
             Run the checks CLAUDE.md names for every area your resolutions touch, inside its devcontainer; Docker is available. Fix what a resolution broke in further commits; if you cannot, say so.
             Write the PR comment in conflict_summary: each conflict, how you resolved it and why, each trade-off, and each check that still fails.
-            Follow docs/agents/follow-up-tickets.md: list follow-up tickets in follow_ups and follow-ups already covered in already_covered; leave a list empty when there are none.
+            Follow docs/agents/follow-up-tickets.md: list follow-up tickets in follow_ups and follow-ups already covered in already_covered; leave a list out when there are none.
             If your resolutions can only be confirmed by a DUT run on the car, set dut_run to the car's variant; otherwise set it to none.
           # A dispatch has no model or effort input.
           claude_args: >-

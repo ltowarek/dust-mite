@@ -167,7 +167,7 @@ jobs:
 
             This is an AFK agent session: no one will answer questions. Follow CLAUDE.md, including running every check inside the devcontainer it names; Docker is available.
             Commit to the current branch. Do not push, open or edit pull requests, file tickets, comment, or change labels.
-            Follow docs/agents/follow-up-tickets.md: list follow-up tickets in follow_ups and follow-ups already covered in already_covered; leave a list empty when there are none.
+            Follow docs/agents/follow-up-tickets.md: list follow-up tickets in follow_ups and follow-ups already covered in already_covered; leave a list out when there are none.
             The outcome holds exactly one of done, needs_car and spec_gap, with that outcome's own fields.
             At a spec gap, follow docs/agents/spec-gaps.md: make no commits, report the outcome spec_gap, and write the comment in spec_gaps.
             If finding the fix needs the car (flashing it, or watching how it behaves), make no commits, report the outcome needs_car, set car_variant to the variant on which the ticket's code runs, and explain why in reason.

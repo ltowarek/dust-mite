@@ -247,9 +247,9 @@ def _reported(output: Mapping[str, Any]) -> Reported:
     return Reported(
         tuple(
             FollowUp(f["title"], f["type"], tuple(f["components"]), f["body"])
-            for f in output["follow_ups"]
+            for f in output.get("follow_ups", ())
         ),
-        tuple(Covered(**covered) for covered in output["already_covered"]),
+        tuple(Covered(**covered) for covered in output.get("already_covered", ())),
     )
 
 

@@ -269,11 +269,8 @@ class TestParse:
                 ("outcome", "done", "pr_body", "evidence"),
                 id="a PR body without evidence",
             ),
-            *(
-                pytest.param(
-                    TICKET_RUN, make_output(), (field,), id=f"a ticket without {field}"
-                )
-                for field in ("outcome", "follow_ups", "already_covered")
+            pytest.param(
+                TICKET_RUN, make_output(), ("outcome",), id="a ticket without outcome"
             ),
             *(
                 pytest.param(

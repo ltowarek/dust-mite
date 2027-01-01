@@ -25,7 +25,7 @@ Output = TypeVar("Output", bound=AgentOutput)
 
 def make_outcome_output(name: str, **fields: object) -> dict[str, Any]:
     """Return an output whose outcome `name` holds `fields`, without follow-ups."""
-    return {"outcome": {name: fields}, "follow_ups": [], "already_covered": []}
+    return {"outcome": {name: fields}}
 
 
 def make_output(**fields: object) -> dict[str, Any]:
@@ -41,8 +41,6 @@ def make_pr_run_output(**fields: object) -> dict[str, Any]:
         "inline_comments": [],
         "top_level_comments": [],
         "dut_run": "none",
-        "follow_ups": [],
-        "already_covered": [],
         **fields,
     }
 
@@ -52,8 +50,6 @@ def make_update_branch_output(**fields: object) -> dict[str, Any]:
     return {
         "conflict_summary": "Kept both lines.",
         "dut_run": "none",
-        "follow_ups": [],
-        "already_covered": [],
         **fields,
     }
 

@@ -264,7 +264,8 @@ The schemas share these conventions:
 - `outcome` holds exactly one property, named after the [outcome](../../GLOSSARY.md), with that outcome's own required fields.
   An AFK run on a pull request and an update-branch run have no outcome, so their fields are at the top level.
 - `dut_run` is the variant whose DUT run must confirm the change, or `none`.
-- `follow_ups` and `already_covered` are always required, and empty when there is nothing to report.
+- `follow_ups` and `already_covered` are optional, and a list that is left out means that there is nothing to report.
+  When they were required, Haiku at times wrote invalid JSON in place of the empty lists.
   Their definitions are copied into each schema, and a test checks that the copies are equal.
 - Required text that a person reads is never blank, except a suite's `output`, and unknown fields are refused.
 - The schema declares draft-07, the draft that Claude Code validates with.

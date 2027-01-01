@@ -5,9 +5,7 @@
     "thread_replies",
     "inline_comments",
     "top_level_comments",
-    "dut_run",
-    "follow_ups",
-    "already_covered"
+    "dut_run"
   ],
   "additionalProperties": false,
   "properties": {
