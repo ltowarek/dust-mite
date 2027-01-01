@@ -433,7 +433,7 @@ The warning does not fail verification and must not be suppressed; [ADR 0005](do
 | `docker` | Base images of the C++ and infrastructure devcontainers and the car production image; an `espressif/idf` bump updates the C++ devcontainer and the car production image in one pull request | `build(deps)` |
 | `npm` | The root [package.json](package.json) | `build(deps)` or `build(deps-dev)` |
 | `pip` | Its entry for [.devcontainer/infrastructure/](.devcontainer/infrastructure/) has no `requirements.txt` left to update, because yamllint and zizmor moved to a uv lock; [#373](https://github.com/ltowarek/dust-mite/issues/373) replaces it with `uv` entries for the infrastructure tools and the car | `build(deps)` |
-| `uv` | The locks of the controller, observability and `afk`; one pull request bumps a dependency in every one of them that declares it, so the bump merges only when all of their checks pass | `build(deps)` or `build(deps-dev)` |
+| `uv` | The locks of the controller, observability and `afk`; Dependabot groups a dependency's version updates into one pull request for every area that declares it, except security updates and areas with incompatible constraints, which get separate ones | `build(deps)` or `build(deps-dev)` |
 | `github-actions` | Every action in [.github/workflows/](.github/workflows/), one pull request per action | `ci(deps)` |
 
 Every ecosystem has a cooldown of 7 days: Dependabot proposes a release only after it has been public for 7 days, so that a compromised release can be detected first.

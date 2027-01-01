@@ -43,5 +43,6 @@ A devcontainer keeps its environment in the image, outside the bind-mounted work
   The car's `pyproject.toml` copies ESP-IDF's constraints on the packages that its venv shares with the test group into `constraint-dependencies`, so the lock resolves inside them and `idf.py`'s dependency check still passes.
 - The production controller image installs with `uv sync --no-dev`, so its runtime carries no development tools.
 - The checks that [ADR 0008](0008-complex-automation-logic-in-tested-python.md) lists for Python projects become `pytest` through `uv run` and `uv lock --check`.
-- Nothing keeps a package at one version across the locks except Dependabot, which bumps it in the controller, observability and `afk` in one pull request ([#445](https://github.com/ltowarek/dust-mite/issues/445)); a manual relock of one of them can make the versions differ until the next bump.
-- Dependabot updates the locks through its `uv` ecosystem ([#373](https://github.com/ltowarek/dust-mite/issues/373)), but not `UV_VERSION` ([#386](https://github.com/ltowarek/dust-mite/issues/386)).
+- Dependabot updates the locks of the controller, observability and `afk` through its `uv` ecosystem, and groups the version updates of a dependency that their `pyproject.toml` files declare ([#445](https://github.com/ltowarek/dust-mite/issues/445)).
+  Nothing else keeps the three locks equal, so indirect dependencies can differ, and so can declared ones after a manual relock, until the next bump.
+- The locks of the car and the infrastructure tools have no `uv` entry yet ([#373](https://github.com/ltowarek/dust-mite/issues/373)), and Dependabot does not update `UV_VERSION` ([#386](https://github.com/ltowarek/dust-mite/issues/386)).
