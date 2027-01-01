@@ -24,6 +24,7 @@ from afk.car_agent import (
     clone_at_head,
     launch_on_host,
     mint_gh_token,
+    mint_read_token,
     read_plugin_folder,
     start_agent,
 )
@@ -101,7 +102,9 @@ def on_host(gh: Runner) -> SessionTools:
     def claude_in(cwd: Path) -> Runner:
         return capped_runner("claude", cwd, AGENT_TIMEOUT_MINUTES * 60)
 
-    launcher = functools.partial(launch_on_host, claude_in)
+    launcher = functools.partial(
+        launch_on_host, claude_in, functools.partial(mint_read_token, gh)
+    )
     return SessionTools(
         gh, git_in, runner("claude"), launcher, functools.partial(datetime.now, UTC)
     )

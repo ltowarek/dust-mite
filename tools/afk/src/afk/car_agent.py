@@ -1,5 +1,6 @@
 """Start a car agent session's agent through a launcher, and mint the App's tokens."""
 
+import functools
 import json
 import logging
 import subprocess
@@ -11,6 +12,7 @@ from pathlib import Path
 import jwt
 
 from afk.git import run_git
+from afk.read_token import renewed_gh_config
 from afk.runner import Runner
 
 logger = logging.getLogger(__name__)
@@ -51,6 +53,7 @@ class AgentInputs:
     task: AgentTask
 
 
+TokenMinter = Callable[[Mapping[str, str]], str]
 # Starts the agent with the session's environment and returns its exit status.
 AgentLauncher = Callable[[Mapping[str, str], AgentInputs], int]
 
@@ -66,27 +69,10 @@ def _write_telemetry_settings(env: Mapping[str, str], workspace: Path) -> None:
     (workspace / ".env").write_text("".join(lines))
 
 
-def launch_on_host(
-    claude: Callable[[Path], Runner], env: Mapping[str, str], agent: AgentInputs
-) -> int:
-    """Run `claude -p` in the agent's workspace on this host, as the maintainer."""
-    args = ["-p", agent.task.prompt, "--permission-mode", "auto"]
-    args += ["--max-turns", str(MAX_TURNS)]
-    args += ["--model", "opus", "--effort", "medium"]
-    if agent.task.plugin is not None:
-        args += ["--plugin-dir", str(agent.task.plugin)]
-    gh_config = agent.workspace.parent / "gh-config"
-    gh_config.mkdir(exist_ok=True)
-    clean = {key: value for key, value in env.items() if not key.endswith("_TOKEN")}
-    agent_env = {
-        **clean,
-        "GH_CONFIG_DIR": str(gh_config),
-        "GH_TOKEN": "none",
-        "AFK_AGENT_WORK_PATH": str(agent.drop),
-    }
-    _write_telemetry_settings(env, agent.workspace)
+def _run_claude(claude: Runner, args: list[str], env: Mapping[str, str]) -> int:
+    """Run the agent to its end and return its exit status."""
     try:
-        output = claude(agent.workspace)(args, agent_env)
+        output = claude(args, env)
     except subprocess.TimeoutExpired:
         logger.info("The agent ran out of its %d minutes.", AGENT_TIMEOUT_MINUTES)
         return TIMED_OUT
@@ -95,6 +81,30 @@ def launch_on_host(
         return error.returncode
     logger.info("The agent exited with 0: %s", output)
     return 0
+
+
+def launch_on_host(
+    claude: Callable[[Path], Runner],
+    mint_read_token: TokenMinter,
+    env: Mapping[str, str],
+    agent: AgentInputs,
+) -> int:
+    """Run `claude -p` in the agent's workspace on this host, as the maintainer."""
+    args = ["-p", agent.task.prompt, "--permission-mode", "auto"]
+    args += ["--max-turns", str(MAX_TURNS)]
+    args += ["--model", "opus", "--effort", "medium"]
+    if agent.task.plugin is not None:
+        args += ["--plugin-dir", str(agent.task.plugin)]
+    gh_config = agent.workspace.parent / "gh-config"
+    clean = {key: value for key, value in env.items() if not key.endswith("_TOKEN")}
+    agent_env = {
+        **clean,
+        "GH_CONFIG_DIR": str(gh_config),
+        "AFK_AGENT_WORK_PATH": str(agent.drop),
+    }
+    _write_telemetry_settings(env, agent.workspace)
+    with renewed_gh_config(functools.partial(mint_read_token, env), gh_config):
+        return _run_claude(claude(agent.workspace), args, agent_env)
 
 
 def read_plugin_folder(claude: Runner, env: Mapping[str, str]) -> Path:
@@ -166,6 +176,12 @@ def mint_gh_token(
         msg = f"Expected a string token, got {type(token).__name__}"
         raise TypeError(msg)
     return token
+
+
+def mint_read_token(gh: Runner, env: Mapping[str, str]) -> str:
+    """Return a new token that reads what an AFK run's agent can read."""
+    reads = ("contents", "issues", "pull_requests", "metadata")
+    return mint_gh_token(gh, env, dict.fromkeys(reads, "read"))
 
 
 def clone_at_head(
