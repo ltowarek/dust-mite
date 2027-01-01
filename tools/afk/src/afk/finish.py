@@ -7,11 +7,11 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
-from afk.agent import already_covered
+from afk.agent import already_covered, follow_up_issues
 from afk.comment import CommentBody
 from afk.effects import (
+    CloseIssue,
     Comment,
-    CreateIssue,
     EditLabels,
     Effect,
     React,
@@ -147,13 +147,26 @@ def job_errors(annotations: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:
     )
 
 
-def stop(run: AfkRun, text: str, reason: str, then: str) -> list[Effect]:
-    """Return the writes that block the run's ticket or PR and say why it stopped."""
+def stop(number: int, text: str, reason: str, then: str) -> list[Effect]:
+    """Return the writes that block a ticket or PR and say why its work stopped."""
     body = CommentBody(summary=f"{text}.", reason=reason, next_step=then).render()
     return [
-        EditLabels(number=run.number, add=(Label.BLOCKED,)),
-        Comment(number=run.number, body=body),
+        EditLabels(number=number, add=(Label.BLOCKED,)),
+        Comment(number=number, body=body),
     ]
+
+
+def stop_spec(spec: int, child_ticket: int, reason: str, then: str) -> list[Effect]:
+    """Return the writes that block a spec whose work stopped at a child ticket."""
+    text = f"AFK spec implementation stopped at child ticket #{child_ticket}"
+    return stop(spec, text, reason, then)
+
+
+def close_child_ticket(number: int, sha: str) -> CloseIssue:
+    """Return the write that closes a child ticket, implemented in `sha`."""
+    return CloseIssue(
+        number=number, comment=CommentBody(summary=f"Implemented in {sha}").render()
+    )
 
 
 def release(run: AfkRun) -> list[Effect]:
@@ -187,19 +200,7 @@ def _follow_ups(run: AfkRun, workflow: WorkflowFinish) -> list[Effect]:
         "> *Follow-up ticket filed by an AFK agent session while working "
         f"#{workflow.worked(run)}.* ([run]({run.url}))"
     )
-    return [
-        CreateIssue(
-            title=follow_up["title"],
-            body=f"{header}\n\n{follow_up['body']}\n",
-            labels=(
-                "needs-triage",
-                "source:follow-up",
-                follow_up["type"],
-                *follow_up["components"],
-            ),
-        )
-        for follow_up in workflow.needs.agent_output.get("follow_ups", [])
-    ]
+    return [*follow_up_issues(workflow.needs.agent_output, header)]
 
 
 def covered_follow_ups(needs: Needs) -> str:
@@ -233,7 +234,7 @@ def _report_failure(
     if errors:
         reason = f"{reason} Its job reported:\n\n" + "\n\n".join(map(_quote, errors))
     then = f"Comment `{workflow.command}` to retry."
-    return stop(run, workflow.failure(run), reason, then)
+    return stop(run.number, workflow.failure(run), reason, then)
 
 
 def plan(

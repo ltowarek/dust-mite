@@ -322,4 +322,8 @@ def read_mjpeg_part(stream: http.client.HTTPResponse) -> MjpegPart:
 
 
 def telemetry(distance_ahead: int) -> Callable[[], dict[str, Any]]:
-    return lambda: {"distance_ahead": distance_ahead, "speed": 0.0}
+    return lambda: {
+        "distance_ahead": distance_ahead,
+        "speed": 0.0,
+        "traceparent": CAR_TRACEPARENT,
+    }
