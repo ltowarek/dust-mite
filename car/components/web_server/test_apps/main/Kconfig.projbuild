@@ -4,18 +4,19 @@ config WEB_SERVER_TEST_QEMU_MODE
     bool "Run the web server on QEMU's emulated Ethernet (QEMU mode)"
     default n
     help
-        When enabled, skips the motor, tracing, Wi-Fi, camera and telemetry
-        setup, brings the network up on QEMU's OpenCores Ethernet MAC instead,
-        and feeds the web server synthetic camera frames and telemetry
-        readings, so the WebSocket tests run against the real server in QEMU.
+        Replaces the tracing, Wi-Fi, camera and telemetry setup with QEMU's
+        OpenCores Ethernet MAC and synthetic camera frames and Telemetry
+        readings, and leaves out the camera rate test, so the WebSocket tests
+        run against the real server in QEMU. Defaults off so that a build for
+        the car tests with its real Wi-Fi, camera and sensors.
 
 config WEB_SERVER_TEST_UBSAN
     bool "Build web_server with UndefinedBehaviorSanitizer"
     default n
     help
         Compiles the web_server component under test with -fsanitize=undefined.
-        Opt-in: not part of the default build, only enabled by the dedicated
-        UBSan CI job/sdkconfig overlay.
+        Defaults off because the checks make the component's code and data
+        larger.
 
 config WEB_SERVER_TEST_COVERAGE
     bool "Build web_server with GCC coverage instrumentation"
@@ -25,7 +26,8 @@ config WEB_SERVER_TEST_COVERAGE
         each test case, tearDown calls esp_gcov_dump() which streams .gcda
         data to the host via the AppTrace JTAG protocol.  The patched esp-qemu
         emulates the AppTrace host and writes .gcda files directly to the
-        build directory, adding to the counts of earlier boots.  Opt-in:
-        only enabled by the dedicated coverage CI job/sdkconfig overlay.
+        build directory, adding to the counts of earlier boots.  Defaults off
+        because the instrumentation makes the component larger and needs a
+        host that reads AppTrace, such as the patched esp-qemu.
 
 endmenu
