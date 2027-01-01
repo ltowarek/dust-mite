@@ -160,27 +160,28 @@ class TestPlan:
             ]
 
     class TestSpecGap:
-        def test_hands_the_worked_ticket_back_to_triage_with_the_gaps(self) -> None:
-            output = make_outcome_output("spec_gap", spec_gaps="Which port?")
-
-            assert plan(read(output), RUN, open_pr=None) == [
-                TRIAGE,
-                Comment(
-                    number=8,
-                    body="Spec gap found by an AFK agent session while working "
-                    "this ticket.\n\nWhich port?",
+        @pytest.mark.parametrize(
+            ("already_covered", "comment_end"),
+            [
+                pytest.param([], "", id="to triage with the gaps"),
+                pytest.param(
+                    [
+                        {"problem": "The log\n   is noisy.", "covered_by": 12},
+                        {"problem": "The test is slow.", "covered_by": 13},
+                    ],
+                    "\n\n## Follow-ups already covered\n\n"
+                    "- The log is noisy. Covered by #12.\n"
+                    "- The test is slow. Covered by #13.",
+                    id="with the follow-ups already covered on one line each",
                 ),
-            ]
-
-        def test_lists_the_follow_ups_already_covered_on_one_line_each(
-            self,
+            ],
+        )
+        def test_hands_the_worked_ticket_back(
+            self, already_covered: list[dict[str, Any]], comment_end: str
         ) -> None:
             output = {
                 **make_outcome_output("spec_gap", spec_gaps="Which port?"),
-                "already_covered": [
-                    {"problem": "The log\n   is noisy.", "covered_by": 12},
-                    {"problem": "The test is slow.", "covered_by": 13},
-                ],
+                "already_covered": already_covered,
             }
 
             assert plan(read(output), RUN, open_pr=None) == [
@@ -188,9 +189,7 @@ class TestPlan:
                 Comment(
                     number=8,
                     body="Spec gap found by an AFK agent session while working "
-                    "this ticket.\n\nWhich port?\n\n## Follow-ups already covered\n\n"
-                    "- The log is noisy. Covered by #12.\n"
-                    "- The test is slow. Covered by #13.",
+                    f"this ticket.\n\nWhich port?{comment_end}",
                 ),
             ]
 
