@@ -19,25 +19,25 @@ from afk.car_agent import (
     Checkout,
     launch_on_host,
     mint_gh_token,
+    mint_read_token,
     read_plugin_folder,
     start_agent,
 )
 from afk.runner import Runner
+from tests.app_token import (
+    ACCESS_TOKENS,
+    INSTALLATION,
+    MINTED,
+    TOKEN_ANSWERS,
+    make_app_env,
+)
 from tests.car_key import CarKey
 from tests.test_doubles import GhSpy, GitCall, GitSpy
 
-MINTED = "ghs_minted"
 HOST_ENV = {"HOME": "/home/maintainer", "PATH": "/usr/bin"}
 ENV = {
     "GH_REPO": "ltowarek/dust-mite",
     "GH_TOKEN": "gho_maintainer",
-    "AFK_APP_CLIENT_ID": "Iv23client",
-}
-INSTALLATION = ("api", "repos/ltowarek/dust-mite/installation")
-ACCESS_TOKENS = ("api", "--method", "POST", "app/installations/42/access_tokens")
-GH_ANSWERS: dict[tuple[str, ...], str] = {
-    INSTALLATION: '{"id": 42}',
-    ACCESS_TOKENS: json.dumps({"token": MINTED}),
 }
 EXIT_STATUS = 3
 TIMED_OUT = 124
@@ -113,9 +113,9 @@ class TestMintGhToken:
     def test_signs_in_as_the_app_for_ten_minutes_with_the_car_key(
         self, car_key: CarKey
     ) -> None:
-        gh = GhSpy(GH_ANSWERS)
+        gh = GhSpy(TOKEN_ANSWERS)
 
-        mint_gh_token(gh, {**ENV, "AFK_APP_KEY_FILE": str(car_key.file)}, {})
+        mint_gh_token(gh, {**ENV, **make_app_env(car_key)}, {})
 
         # Decoding with the key's public half verifies the RS256 signature.
         claims: dict[str, Any] = jwt.decode(
@@ -127,8 +127,8 @@ class TestMintGhToken:
     def test_asks_as_the_app_for_a_token_for_the_repository_alone(
         self, car_key: CarKey
     ) -> None:
-        gh = GhSpy(GH_ANSWERS)
-        env = {**ENV, "AFK_APP_KEY_FILE": str(car_key.file)}
+        gh = GhSpy(TOKEN_ANSWERS)
+        env = {**ENV, **make_app_env(car_key)}
 
         minted = mint_gh_token(gh, env, {"checks": "write", "metadata": "read"})
 
@@ -153,6 +153,21 @@ class TestMintGhToken:
                 ),
             ],
         )
+
+
+class TestMintReadToken:
+    def test_asks_for_read_permissions_alone(self, car_key: CarKey) -> None:
+        gh = GhSpy(TOKEN_ANSWERS)
+
+        mint_read_token(gh, {**ENV, **make_app_env(car_key)})
+
+        permissions = [arg for arg in gh.calls[-1].args if "permissions[" in arg]
+        assert permissions == [
+            "permissions[contents]=read",
+            "permissions[issues]=read",
+            "permissions[pull_requests]=read",
+            "permissions[metadata]=read",
+        ]
 
 
 class TestStartAgent:
@@ -215,11 +230,14 @@ class TestStartAgent:
         assert started.launcher.drop_existed
 
 
+def make_agent(tmp_path: Path, plugin: Path | None = PLUGIN) -> AgentInputs:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    return AgentInputs(workspace, tmp_path / "drop", AgentTask("Run.", plugin))
+
+
 def launch(tmp_path: Path, host_env: Mapping[str, str], claude: ClaudeSpy) -> int:
-    agent = AgentInputs(
-        tmp_path / "workspace", tmp_path / "drop", AgentTask("Run.", PLUGIN)
-    )
-    return launch_on_host(claude, host_env, agent)
+    return launch_on_host(claude, host_env, make_agent(tmp_path))
 
 
 class TestLaunchOnHost:
@@ -232,6 +250,7 @@ class TestLaunchOnHost:
 
         agent_env = {
             **HOST_ENV,
+            "PATH": f"{tmp_path / 'bin'}:/usr/bin",
             "GH_CONFIG_DIR": str(tmp_path / "gh-config"),
             "GH_TOKEN": "none",
             "AFK_AGENT_WORK_PATH": str(tmp_path / "drop"),
@@ -259,10 +278,8 @@ class TestLaunchOnHost:
 
     def test_loads_no_plugin_for_a_prompt_without_skills(self, tmp_path: Path) -> None:
         claude = ClaudeSpy()
-        task = AgentTask("Run.", None)
-        agent = AgentInputs(tmp_path / "workspace", tmp_path / "drop", task)
 
-        launch_on_host(claude, HOST_ENV, agent)
+        launch_on_host(claude, HOST_ENV, make_agent(tmp_path, plugin=None))
 
         [call] = claude.calls
         assert call.args == [
@@ -290,6 +307,24 @@ class TestLaunchOnHost:
         tokens = {key: value for key, value in call.env.items() if "TOKEN" in key}
         gh_config = list(Path(call.env["GH_CONFIG_DIR"]).iterdir())
         assert (tokens, gh_config) == ({"GH_TOKEN": "none"}, [])
+
+    def test_writes_only_the_telemetry_settings_to_the_workspace_s_env_file(
+        self, tmp_path: Path
+    ) -> None:
+        host_env = {
+            **HOST_ENV,
+            "WIFI_PASSWORD": "secret",
+            "CAR_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://192.168.0.2:4318/v1/traces",
+            "OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel-collector:4318",
+            "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://mimir:8080/otlp/v1/metrics",
+        }
+
+        launch(tmp_path, host_env, ClaudeSpy())
+
+        assert (tmp_path / "workspace" / ".env").read_text() == (
+            "OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318\n"
+            "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=http://mimir:8080/otlp/v1/metrics\n"
+        )
 
     def test_caps_turns_as_the_afk_run_workflows_do(self) -> None:
         workflows = Path(__file__).parents[3] / ".github/workflows"
@@ -345,11 +380,9 @@ class TestLaunchOnHost:
 
             return run
 
-        agent = AgentInputs(
-            tmp_path / "workspace", tmp_path / "drop", AgentTask("Run.", PLUGIN)
-        )
+        status = launch_on_host(out_of_time_stub, HOST_ENV, make_agent(tmp_path))
 
-        assert launch_on_host(out_of_time_stub, HOST_ENV, agent) == TIMED_OUT
+        assert status == TIMED_OUT
 
 
 def make_claude_stub(plugins: list[dict[str, str]]) -> Runner:

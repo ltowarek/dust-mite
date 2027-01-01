@@ -1,8 +1,24 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "ignorePatterns": ["dist/"],
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "vitest"],
   "categories": {
     "correctness": "error",
     "suspicious": "warn"
+  },
+  "rules": {
+    "vitest/no-restricted-vi-methods": [
+      "error",
+      {
+        "mock": "Inject the collaborator and use a hand-written double.",
+        "spyOn": "Inject the collaborator and use a hand-written double.",
+        "stubGlobal": "Inject the collaborator and use a hand-written double.",
+        "stubEnv": "Inject the collaborator and use a hand-written double.",
+        "fn": "Inject the collaborator and use a hand-written double.",
+        "doMock": "Inject the collaborator and use a hand-written double.",
+        "mockObject": "Inject the collaborator and use a hand-written double.",
+        "importMock": "Inject the collaborator and use a hand-written double."
+      }
+    ]
   }
 }

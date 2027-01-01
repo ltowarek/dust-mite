@@ -13,7 +13,7 @@ Docker is available, so run every check inside the devcontainer that AGENTS.md n
 
 Find the ticket's cause on the car, fix it, and make your last commit pass its DUT run, as GLOSSARY.md defines it.
 
-1. Read the ticket, under "The ticket" below, instead of fetching it: you hold no GitHub token, and `gh` fails on every call.
+1. Read the ticket, under "The ticket" below, instead of fetching it.
 2. Find the cause, flashing the car and watching it as you need.
 3. Fix it as `implement` says, and commit to the current branch.
    Each commit's body says why the change is this way, including every choice that the ticket left open.
@@ -25,7 +25,7 @@ Find the ticket's cause on the car, fix it, and make your last commit pass its D
 5. If a suite failed, fix the failure, commit, and run the whole DUT run again.
    Repeat until no suite fails, and the outcome is `done`, or until you conclude that you cannot fix the ticket, and the outcome is `blocked`, with your `reason`.
    Without a commit there is no fix: when nothing needs changing, the outcome is `blocked` too.
-6. For the outcome `done`, write a Conventional Commits PR title in `pr_title`.
+6. For the outcome `done`, write a PR title in `pr_title`, as [CONTRIBUTING.md#pull-request-titles](CONTRIBUTING.md#pull-request-titles) describes.
    Then invoke the `/mattpocock-skills:pr` skill and fill the fields of `pr_body` with its sections' content; the car agent session renders the skill's template from them.
 7. A spec gap stops the work, as [docs/agents/spec-gaps.md](docs/agents/spec-gaps.md) says: drop your commits, report the outcome `spec_gap`, and put the comment, from `## What the run established` to its end, in `spec_gaps`.
 8. Report follow-up tickets in `follow_ups` and follow-ups already covered in `already_covered`, as [docs/agents/follow-up-tickets.md](docs/agents/follow-up-tickets.md) says.
@@ -33,7 +33,7 @@ Find the ticket's cause on the car, fix it, and make your last commit pass its D
 List every DUT run that you ran in `dut_runs`, in order, each with the full SHA of the commit that it tested.
 Never push: the car agent session publishes your commits only when your last DUT run is on your last commit and no suite of it failed.
 Never change a file under `.github/` or `tools/`: the car agent session refuses commits that do.
-Write nothing to GitHub: open no pull request, and file no ticket yourself.
+Your `gh` can only read GitHub: open no pull request, and file no ticket yourself.
 
 ## The ticket
 

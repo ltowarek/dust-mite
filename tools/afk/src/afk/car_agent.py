@@ -2,7 +2,9 @@
 
 import json
 import logging
+import shlex
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -55,6 +57,32 @@ class AgentInputs:
 AgentLauncher = Callable[[Mapping[str, str], AgentInputs], int]
 
 
+def _write_telemetry_settings(env: Mapping[str, str], workspace: Path) -> None:
+    """Write the `OTEL_*` variables to the workspace's `.env`, which Compose reads.
+
+    Claude Code passes no `OTEL_*` variable on to the commands that it runs, so the
+    headless stack of the agent's DUT run would export no telemetry.
+    """
+    settings = {key: value for key, value in env.items() if key.startswith("OTEL_")}
+    lines = [f"{key}={value}\n" for key, value in settings.items()]
+    (workspace / ".env").write_text("".join(lines))
+
+
+def _write_gh_wrapper(folder: Path, host_path: str) -> None:
+    """Write a `gh` that runs the host's `gh` with a new read-only token."""
+    folder.mkdir()
+    # Without -P, a module in the agent's folder replaces a standard one of its name.
+    wrapper = folder / "gh"
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        f"export PATH={shlex.quote(host_path)}\n"
+        f"GH_TOKEN=$({shlex.quote(sys.executable)} -P -m afk.read_token) || exit 1\n"
+        "export GH_TOKEN\n"
+        'exec gh "$@"\n'
+    )
+    wrapper.chmod(0o755)
+
+
 def launch_on_host(
     claude: Callable[[Path], Runner], env: Mapping[str, str], agent: AgentInputs
 ) -> int:
@@ -66,13 +94,17 @@ def launch_on_host(
         args += ["--plugin-dir", str(agent.task.plugin)]
     gh_config = agent.workspace.parent / "gh-config"
     gh_config.mkdir(exist_ok=True)
+    wrapper_folder = agent.workspace.parent / "bin"
+    _write_gh_wrapper(wrapper_folder, env["PATH"])
     clean = {key: value for key, value in env.items() if not key.endswith("_TOKEN")}
     agent_env = {
         **clean,
+        "PATH": f"{wrapper_folder}:{env['PATH']}",
         "GH_CONFIG_DIR": str(gh_config),
         "GH_TOKEN": "none",
         "AFK_AGENT_WORK_PATH": str(agent.drop),
     }
+    _write_telemetry_settings(env, agent.workspace)
     try:
         output = claude(agent.workspace)(args, agent_env)
     except subprocess.TimeoutExpired:
@@ -154,6 +186,12 @@ def mint_gh_token(
         msg = f"Expected a string token, got {type(token).__name__}"
         raise TypeError(msg)
     return token
+
+
+def mint_read_token(gh: Runner, env: Mapping[str, str]) -> str:
+    """Return a new token that reads what an AFK run's agent can read."""
+    reads = ("contents", "issues", "pull_requests", "metadata")
+    return mint_gh_token(gh, env, dict.fromkeys(reads, "read"))
 
 
 def clone_at_head(

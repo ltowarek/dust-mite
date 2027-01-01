@@ -43,6 +43,7 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
   Check a spy's calls only when the call is the behavior: the token that a read uses, a write that a dry run cannot show, or an order that the unit must keep.
 - Prefer one parametrized test for tests that share their steps and differ only in their data, and give each case an id that reads like a test name.
   In pytest, use `@pytest.mark.parametrize` with a `pytest.param(…, id="…")` per case, such as `id="skips a closed ticket"`.
+  A case whose values are all strings that already name it needs no id.
   In Vitest, use `test.each` with a name that interpolates the case, such as `test.each(cases)("D-pad $direction sends its command", …)`.
   ESP-IDF Unity has no parametrized form, so each case on the car is its own `TEST_CASE`.
   A test that sets up or checks something different keeps its own test.
@@ -79,8 +80,9 @@ Rules:
 - Doubles that only tests use live under `tests/`, not `src/`.
   Put a double in `src/` only if it is a product feature, such as a car simulator.
 - Doubles shared by several test modules live in a `test_doubles.py` next to those tests, with `__test__ = False` at module level so that pytest does not collect it.
-- Use hand-written doubles only: no `unittest.mock`, `pytest` `monkeypatch`, `vi.mock`, `vi.spyOn`, `vi.stubGlobal`, `vi.stubEnv`, gmock, or CMock.
+- Use hand-written doubles only: never generate a double or patch one in with a mocking library or the test framework.
   Inject the collaborator, setting, or environment mapping instead.
+  The linter configuration lists the banned APIs.
 - Names from third-party APIs, such as Vitest `vi.useFakeTimers` and OpenTelemetry `InMemoryMetricReader`, are exempt from the naming rule.
 
 ## Findings and suppressions
