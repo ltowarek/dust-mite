@@ -39,7 +39,7 @@ ADR 0010's rule that a branch must be up to date with `main` before it merges st
 - **A scheduled full run instead of a run on every push.**
   Rejected: it reports a gap up to a day late, and the failed run does not point to the merge that caused it.
 - **Leave the infrastructure checks off `main`, because the AFK workflow tests spend the Claude subscription's limits.**
-  Rejected: the backstop then would not cover the `infrastructure` area, and the AFK workflow tests already run on `claude-haiku-5-5` at `low` effort.
+  Rejected: the backstop then would not cover the `infrastructure` area, and the AFK workflow tests already run on `haiku` at `low` effort.
 
 ## Consequences
 

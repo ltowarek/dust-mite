@@ -10,6 +10,7 @@ from afk.effects import (
     CloseIssue,
     Comment,
     CommentPullRequest,
+    CreateCheckRun,
     CreateIssue,
     CreatePullRequest,
     CreateReviewComment,
@@ -185,6 +186,22 @@ def review_args(effect: ReviewWrite) -> list[str]:
         case _:
             assert_never(effect)
     return ["api", "--method", "POST", endpoint, *fields]
+
+
+def check_run_args(effect: CreateCheckRun) -> list[str]:
+    """Return the `gh api` arguments that report a completed check run."""
+    # gh has no check run subcommand; gh api takes {owner}/{repo} from GH_REPO.
+    fields = {
+        "name": effect.name,
+        "head_sha": effect.commit,
+        "status": "completed",
+        "conclusion": effect.conclusion,
+        "output[title]": effect.title,
+        "output[summary]": effect.summary,
+        "output[text]": effect.text,
+    }
+    flags = [arg for key, value in fields.items() for arg in ("-f", f"{key}={value}")]
+    return ["api", "--method", "POST", "repos/{owner}/{repo}/check-runs", *flags]
 
 
 def _label_flags(add: Sequence[str], remove: Sequence[str]) -> list[str]:
