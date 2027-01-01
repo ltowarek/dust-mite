@@ -27,18 +27,23 @@ describe("buildUncaughtErrorLogRecord", () => {
     });
   });
 
-  test("falls back to the error's message when no top-level message is given", () => {
-    const record = buildUncaughtErrorLogRecord({
-      error: new Error("only the error has a message"),
-    });
+  test.each([
+    {
+      fallback: "the error's message",
+      missing: "no top-level message",
+      event: { error: new Error("only the error has a message") },
+      body: "only the error has a message",
+    },
+    {
+      fallback: "a generic body",
+      missing: "neither message nor error",
+      event: {},
+      body: "Uncaught error",
+    },
+  ])("falls back to $fallback when given $missing", ({ event, body }) => {
+    const record = buildUncaughtErrorLogRecord(event);
 
-    expect(record.body).toBe("only the error has a message");
-  });
-
-  test("falls back to a generic body when neither message nor error is given", () => {
-    const record = buildUncaughtErrorLogRecord({});
-
-    expect(record.body).toBe("Uncaught error");
+    expect(record.body).toBe(body);
   });
 
   test("omits attributes that have no value", () => {

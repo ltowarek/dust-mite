@@ -9,20 +9,36 @@ describe("HeldKeyStack", () => {
     expect(stack.current()).toBeNull();
   });
 
-  test("reports the bound command for a single held key", () => {
+  test.each([
+    { key: "KeyW", action: "advances", command: Command.ADVANCE, value: 50 },
+    { key: "KeyS", action: "retreats", command: Command.RETREAT, value: 50 },
+    { key: "KeyA", action: "turns left", command: Command.TURN_LEFT, value: 50 },
+    { key: "KeyD", action: "turns right", command: Command.TURN_RIGHT, value: 50 },
+    {
+      key: "ArrowLeft",
+      action: "pans the camera left",
+      command: Command.LOOK_HORIZONTALLY,
+      value: -45,
+    },
+    {
+      key: "ArrowRight",
+      action: "pans the camera right",
+      command: Command.LOOK_HORIZONTALLY,
+      value: 45,
+    },
+    { key: "ArrowUp", action: "tilts the camera up", command: Command.LOOK_VERTICALLY, value: 45 },
+    {
+      key: "ArrowDown",
+      action: "tilts the camera down",
+      command: Command.LOOK_VERTICALLY,
+      value: -45,
+    },
+  ])("holding $key $action at $value", ({ key, command, value }) => {
     const stack = new HeldKeyStack();
 
-    stack.press("KeyW");
+    stack.press(key);
 
-    expect(stack.current()).toEqual({ command: Command.ADVANCE, value: 50 });
-  });
-
-  test("binds the arrow keys to camera pan and tilt", () => {
-    const stack = new HeldKeyStack();
-
-    stack.press("ArrowLeft");
-
-    expect(stack.current()).toEqual({ command: Command.LOOK_HORIZONTALLY, value: -45 });
+    expect(stack.current()).toEqual({ command, value });
   });
 
   test("ignores keys with no binding", () => {
