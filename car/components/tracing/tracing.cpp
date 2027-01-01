@@ -1,9 +1,13 @@
 #include "tracing.hpp"
 
+#include "opentelemetry/context/context.h"
 #include "opentelemetry/context/runtime_context.h"
 #include "opentelemetry/context/propagation/global_propagator.h"
-#include "opentelemetry/trace/propagation/http_trace_context.h"
+#include "opentelemetry/context/propagation/text_map_propagator.h"
+#include "opentelemetry/nostd/string_view.h"
 
+#include <cJSON.h>
+#include <map>
 #include <string>
 
 namespace {
@@ -22,16 +26,25 @@ class CJsonCarrier : public opentelemetry::context::propagation::TextMapCarrier 
     return {item->valuestring};
   }
 
-  void Set(opentelemetry::nostd::string_view /*key*/,
-           opentelemetry::nostd::string_view /*value*/) noexcept override {}
+  void Set(opentelemetry::nostd::string_view key,
+           opentelemetry::nostd::string_view value) noexcept override {
+    if (value.empty()) {
+      return;
+    }
+    const std::string name(key.data(), key.size());
+    const std::string text(value.data(), value.size());
+    cJSON_DeleteItemFromObjectCaseSensitive(obj_, name.c_str());
+    cJSON_AddStringToObject(obj_, name.c_str(), text.c_str());
+  }
 
  private:
   cJSON* obj_;
 };
 
+// Only injected into, so Get finds nothing.
 class HeadersCarrier : public opentelemetry::context::propagation::TextMapCarrier {
  public:
-  explicit HeadersCarrier(trace_headers_t& headers) : headers_(headers) {}
+  explicit HeadersCarrier(std::map<std::string, std::string>& headers) : headers_(headers) {}
 
   [[nodiscard]] opentelemetry::nostd::string_view Get(
       opentelemetry::nostd::string_view /*key*/) const noexcept override {
@@ -40,43 +53,35 @@ class HeadersCarrier : public opentelemetry::context::propagation::TextMapCarrie
 
   void Set(opentelemetry::nostd::string_view key,
            opentelemetry::nostd::string_view value) noexcept override {
-    if (key == "traceparent") {
-      headers_.traceparent.assign(value.data(), value.size());
-    } else if (key == "tracestate") {
-      headers_.tracestate.assign(value.data(), value.size());
+    if (value.empty()) {
+      return;
     }
+    headers_[std::string(key.data(), key.size())].assign(value.data(), value.size());
   }
 
  private:
-  trace_headers_t& headers_;
+  std::map<std::string, std::string>& headers_;
 };
 
-}  // namespace
-
-trace_headers_t tracing_headers() {
-  trace_headers_t headers;
+void inject(opentelemetry::context::propagation::TextMapCarrier& carrier) {
   auto propagator =
       opentelemetry::context::propagation::GlobalTextMapPropagator::GetGlobalPropagator();
   if (!propagator) {
-    return headers;
-  }
-  HeadersCarrier carrier(headers);
-  propagator->Inject(carrier, opentelemetry::context::RuntimeContext::GetCurrent());
-  return headers;
-}
-
-static void set_string(cJSON* obj, const char* key, const std::string& value) {
-  if (value.empty()) {
     return;
   }
-  cJSON_DeleteItemFromObjectCaseSensitive(obj, key);
-  cJSON_AddStringToObject(obj, key, value.c_str());
+  propagator->Inject(carrier, opentelemetry::context::RuntimeContext::GetCurrent());
 }
 
+}  // namespace
+
 void tracing_inject(cJSON* obj) {
-  trace_headers_t headers = tracing_headers();
-  set_string(obj, "traceparent", headers.traceparent);
-  set_string(obj, "tracestate", headers.tracestate);
+  CJsonCarrier carrier(obj);
+  inject(carrier);
+}
+
+void tracing_inject(std::map<std::string, std::string>& headers) {
+  HeadersCarrier carrier(headers);
+  inject(carrier);
 }
 
 opentelemetry::context::Context tracing_extract(const cJSON* obj) {

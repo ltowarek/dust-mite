@@ -139,7 +139,7 @@ W3C `traceparent` is embedded as a field in every JSON WebSocket message, linkin
 
 The rules for spans and trace context are in [CODING_STANDARDS.md#tracing](../../CODING_STANDARDS.md#tracing).
 
-**ESP32 firmware (C++)** — use `esp_opentelemetry_tracer()` from `car/components/tracing/tracing.hpp`:
+**ESP32 firmware (C++)** — use `esp_opentelemetry_tracer()` from `esp_opentelemetry.hpp`, and `tracing_inject()` / `tracing_extract()` from [car/components/tracing/include/tracing.hpp](../../car/components/tracing/include/tracing.hpp):
 
 ```cpp
 // Simple span
@@ -148,7 +148,7 @@ span->SetAttribute("key", "value");
 span->End();
 
 // Span linked to a parent extracted from an incoming JSON WebSocket message
-auto parent_ctx = tracing_extract(*json_obj);
+auto parent_ctx = tracing_extract(json_obj);
 opentelemetry::trace::StartSpanOptions opts;
 opts.parent = opentelemetry::trace::GetSpan(parent_ctx)->GetContext();
 auto span = esp_opentelemetry_tracer()->StartSpan(

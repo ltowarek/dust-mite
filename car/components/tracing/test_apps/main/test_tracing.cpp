@@ -2,6 +2,8 @@
 #include "unity.h"
 #include <cJSON.h>
 #include <cstring>
+#include <map>
+#include <string>
 
 #include "opentelemetry/context/propagation/global_propagator.h"
 #include "opentelemetry/context/runtime_context.h"
@@ -154,18 +156,31 @@ static opentelemetry::nostd::unique_ptr<opentelemetry::context::Token> attach_sp
       opentelemetry::trace::SetSpan(current, span));
 }
 
-TEST_CASE("headers with no active span have no traceparent", "[tracing]") {
-  TEST_ASSERT_TRUE(tracing_headers().traceparent.empty());
+TEST_CASE("inject into headers with no active span leaves them unchanged", "[tracing]") {
+  std::map<std::string, std::string> headers{{"Content-Type", "image/jpeg"}};
+  tracing_inject(headers);
+
+  const std::map<std::string, std::string> expected{{"Content-Type", "image/jpeg"}};
+  TEST_ASSERT_TRUE(headers == expected);
 }
 
-TEST_CASE("headers carry the active span's traceparent", "[tracing]") {
+TEST_CASE("inject into headers sets the active span's traceparent", "[tracing]") {
   auto token = attach_span(opentelemetry::trace::TraceState::GetDefault());
 
-  TEST_ASSERT_EQUAL_STRING(traceparent, tracing_headers().traceparent.c_str());
+  std::map<std::string, std::string> headers;
+  tracing_inject(headers);
+
+  const std::map<std::string, std::string> expected{{"traceparent", traceparent}};
+  TEST_ASSERT_TRUE(headers == expected);
 }
 
-TEST_CASE("headers carry the active span's tracestate", "[tracing]") {
+TEST_CASE("inject into headers sets the active span's tracestate", "[tracing]") {
   auto token = attach_span(opentelemetry::trace::TraceState::FromHeader("vendor=value"));
 
-  TEST_ASSERT_EQUAL_STRING("vendor=value", tracing_headers().tracestate.c_str());
+  std::map<std::string, std::string> headers;
+  tracing_inject(headers);
+
+  const std::map<std::string, std::string> expected{{"traceparent", traceparent},
+                                                    {"tracestate", "vendor=value"}};
+  TEST_ASSERT_TRUE(headers == expected);
 }
