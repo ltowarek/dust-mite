@@ -1,5 +1,6 @@
 """Tickets, and GitHub's answers about them, that several test modules build."""
 
+from collections.abc import Sequence
 from typing import Any
 
 from afk.ticket_check import Ticket
@@ -25,16 +26,18 @@ def make_ticket(
         open=is_open,
         parent=parent,
         open_blocking_tickets=blocked_by,
+        labels=frozenset(),
     )
 
 
 def make_issue(
-    number: int, *, state: str = "open", blocked_by: int = 0
+    number: int, *, state: str = "open", blocked_by: int = 0, labels: Sequence[str] = ()
 ) -> dict[str, Any]:
     return {
         "number": number,
         "html_url": f"{URL}/{number}",
         "title": "Fix the thing",
+        "labels": [{"name": label} for label in labels],
         "state": state,
         "issue_dependencies_summary": {"blocked_by": blocked_by},
     }

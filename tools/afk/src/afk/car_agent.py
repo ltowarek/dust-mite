@@ -11,7 +11,6 @@ from pathlib import Path
 import jwt
 
 from afk.git import run_git
-from afk.github import PullRequest
 from afk.runner import Runner
 
 logger = logging.getLogger(__name__)
@@ -20,15 +19,36 @@ logger = logging.getLogger(__name__)
 TIMED_OUT = 124
 AGENT_TIMEOUT_MINUTES = 180
 MAX_TURNS = 200
+_PLUGIN = "mattpocock-skills@claude-plugins-official"
+
+
+@dataclass(frozen=True)
+class Checkout:
+    """The `branch` that an agent commits to, and the `source` and commit it starts at.
+
+    `source` differs from `branch` only when GitHub does not hold `branch` yet.
+    """
+
+    source: str
+    commit: str
+    branch: str
+
+
+@dataclass(frozen=True)
+class AgentTask:
+    """The agent's prompt, and the folder of the skills plugin that it names."""
+
+    prompt: str
+    plugin: Path
 
 
 @dataclass(frozen=True)
 class AgentInputs:
-    """What the agent starts with: its workspace, drop folder and prompt."""
+    """What the agent starts with: its workspace, drop folder and task."""
 
     workspace: Path
     drop: Path
-    prompt: str
+    task: AgentTask
 
 
 # Starts the agent with the session's environment and returns its exit status.
@@ -39,8 +59,11 @@ def launch_on_host(
     claude: Callable[[Path], Runner], env: Mapping[str, str], agent: AgentInputs
 ) -> int:
     """Run `claude -p` in the agent's workspace on this host, as the maintainer."""
-    args = ["-p", agent.prompt, "--permission-mode", "auto"]
+    args = ["-p", agent.task.prompt, "--permission-mode", "auto"]
     args += ["--max-turns", str(MAX_TURNS)]
+    args += ["--model", "claude-opus-5-5", "--effort", "medium"]
+    # The plugin is installed per project, so the agent's clone does not load it.
+    args += ["--plugin-dir", str(agent.task.plugin)]
     gh_config = agent.workspace.parent / "gh-config"
     gh_config.mkdir(exist_ok=True)
     clean = {key: value for key, value in env.items() if not key.endswith("_TOKEN")}
@@ -60,6 +83,19 @@ def launch_on_host(
         return error.returncode
     logger.info("The agent exited with 0: %s", output)
     return 0
+
+
+def read_plugin_folder(claude: Runner, env: Mapping[str, str]) -> Path:
+    """Return the folder of the installed skills plugin, or exit without one."""
+    plugins = json.loads(claude(["plugin", "list", "--json"], env))
+    for plugin in plugins:
+        if plugin["id"] == _PLUGIN:
+            return Path(plugin["installPath"])
+    msg = (
+        f"Refused to run: the plugin {_PLUGIN} is not installed. "
+        "Install it as CONTRIBUTING.md says."
+    )
+    raise SystemExit(msg)
 
 
 @dataclass(frozen=True)
@@ -121,29 +157,32 @@ def mint_gh_token(
 
 
 def clone_at_head(
-    git: Runner, env: Mapping[str, str], pr: PullRequest, folder: Path
+    git: Runner, env: Mapping[str, str], checkout: Checkout, folder: Path
 ) -> None:
-    """Clone `pr`'s branch in full into `folder`, at the head that the session read."""
+    """Clone `checkout` in full into `folder`, at the commit that the session read."""
     url = f"https://github.com/{env['GH_REPO']}.git"
-    clone = ["clone", "--quiet", "--branch", pr.branch, url, str(folder)]
+    clone = ["clone", "--quiet", "--branch", checkout.source, url, str(folder)]
     run_git(git, env, clone)
     # The branch may have moved, even off this commit, since the session read it.
     in_folder = ["-C", str(folder)]
-    run_git(git, env, [*in_folder, "fetch", "--quiet", "origin", pr.head_sha])
-    run_git(git, env, [*in_folder, "reset", "--quiet", "--hard", pr.head_sha])
+    run_git(git, env, [*in_folder, "fetch", "--quiet", "origin", checkout.commit])
+    run_git(git, env, [*in_folder, "reset", "--quiet", "--hard", checkout.commit])
+    if checkout.branch != checkout.source:
+        switch = ["switch", "--quiet", "--create", checkout.branch]
+        run_git(git, env, [*in_folder, *switch])
 
 
 def start_agent(
     tools: AgentTools,
     env: Mapping[str, str],
-    pr: PullRequest,
+    checkout: Checkout,
     parent: Path,
-    prompt: str,
+    task: AgentTask,
 ) -> AgentRun:
-    """Start the agent on `pr`'s head in a fresh clone under `parent`."""
+    """Start the agent on `checkout` in a fresh clone under `parent`."""
     workspace, drop = parent / "workspace", parent / "drop"
     # A full clone, not a worktree, so the DUT run's rule against worktrees holds.
-    clone_at_head(tools.git, env, pr, workspace)
+    clone_at_head(tools.git, env, checkout, workspace)
     drop.mkdir(parents=True)
-    exit_status = tools.launcher(env, AgentInputs(workspace, drop, prompt))
+    exit_status = tools.launcher(env, AgentInputs(workspace, drop, task))
     return AgentRun(exit_status, drop)

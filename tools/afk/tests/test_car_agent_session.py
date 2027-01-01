@@ -2,25 +2,18 @@
 
 import json
 import sys
-from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from subprocess import CalledProcessError
 from typing import Any
 
 import pytest
 
-from afk.car_agent import AgentInputs
-from afk.car_agent_session import (
-    Plan,
-    SessionTools,
-    WorkedPullRequest,
-    plan,
-    run,
-)
+from afk.car_agent_session.item import Plan
+from afk.car_agent_session.pull_request import WorkedPullRequest, plan
 from afk.effects import (
     Comment,
-    CreateCheckRun,
     CreateIssue,
     EditLabels,
     Effect,
@@ -28,22 +21,29 @@ from afk.effects import (
     PushBranch,
 )
 from afk.github import PullRequest
-from afk.runner import Runner
-from afk.writer import Writer
+from tests.car_agent_session_context import (
+    FAIL,
+    FIX,
+    HEAD,
+    ISSUE,
+    NEEDS_CAR,
+    PASS,
+    REPOSITORY,
+    REWRITTEN,
+    TIP,
+    VIEW,
+    AgentLauncherSpy,
+    Car,
+    as_json,
+    make_check_run,
+    make_dut_run,
+    make_failed_check_run,
+    mints,
+    run_session,
+    writes,
+)
 from tests.car_key import CarKey
-from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
-HEAD = "1" * 40
-TIP = "2" * 40
-FIX = "3" * 40
-REWRITTEN = "4" * 40
-REPOSITORY = "ltowarek/dust-mite"
-INSTALLATION = ("api", f"repos/{REPOSITORY}/installation")
-ACCESS_TOKENS = ("api", "--method", "POST", "app/installations/42/access_tokens")
-VIEW = ("pr", "view", "7")
-NEEDS_CAR = "needs-car:copper"
-PASS = {"suite": "car", "result": "pass", "output": ""}
-FAIL = {"suite": "car", "result": "fail", "output": "boom"}
 RETRY = "Remove `afk:blocked` for a car agent session to take this PR again."
 BLOCKED = EditLabels(number=7, add=("afk:blocked",))
 IN_PROGRESS = EditLabels(number=7, add=("afk:in-progress",))
@@ -51,10 +51,6 @@ RELEASE = EditLabels(number=7, remove=("afk:in-progress",))
 MISMATCH = "The agent's structured output does not match its schema at"
 NOT_PASSED = "The car agent session could not make this PR pass its DUT run."
 PUSH_FIX = PushBranch(repository=REPOSITORY, branch="afk/issue-7", lease=HEAD)
-
-
-def make_dut_run(commit: str, *suites: Mapping[str, str]) -> dict[str, Any]:
-    return {"commit": commit, "suites": list(suites)}
 
 
 def make_output(outcome: str, *runs: Mapping[str, Any]) -> dict[str, Any]:
@@ -75,24 +71,6 @@ def make_blocked_output(*runs: Mapping[str, Any]) -> dict[str, Any]:
     return {**make_output("blocked", *runs), "reason": reason}
 
 
-def make_check_run(
-    commit: str, conclusion: str, title: str, rows: str, text: str = ""
-) -> CreateCheckRun:
-    return CreateCheckRun(
-        name="DUT run",
-        commit=commit,
-        conclusion=conclusion,
-        title=title,
-        summary=f"| Suite | Result |\n|---|---|\n{rows}",
-        text=text,
-    )
-
-
-def make_failed_check_run(commit: str) -> CreateCheckRun:
-    text = "### car\n\n```\nboom\n```"
-    return make_check_run(commit, "failure", "1 failed", "| car | fail |", text)
-
-
 PASSED_ON_HEAD = make_check_run(HEAD, "success", "1 passed", "| car | pass |")
 PASSED_ON_TIP = make_check_run(TIP, "success", "1 passed", "| car | pass |")
 
@@ -107,36 +85,6 @@ def make_ready_effects(number: int) -> list[Effect]:
 
 def make_blocked_comment(summary: str, reason: str) -> Comment:
     return Comment(number=7, body=f"{summary}\n\n**Reason:** {reason}\n\n{RETRY}")
-
-
-def as_json(effects: Sequence[Effect]) -> list[dict[str, Any]]:
-    """Return `effects` as a dry run's `effects` output lists them."""
-    listed = [{"type": type(effect).__name__, **asdict(effect)} for effect in effects]
-    return list(json.loads(json.dumps(listed)))
-
-
-@dataclass
-class AgentLauncherSpy:
-    """Record each prompt, and hand over the output and, if committed, a bundle."""
-
-    output: Mapping[str, Any] | str | None
-    committed: bool = False
-    exit_status: int = 0
-    interrupted: bool = False
-    prompts: list[str] = field(default_factory=list)
-
-    def __call__(self, _: Mapping[str, str], agent: AgentInputs) -> int:
-        self.prompts.append(agent.prompt)
-        if self.interrupted:
-            raise KeyboardInterrupt
-        if self.output is not None:
-            text = (
-                self.output if isinstance(self.output, str) else json.dumps(self.output)
-            )
-            (agent.drop / "agent-output.json").write_text(text)
-        if self.committed:
-            (agent.drop / "agent.bundle").write_bytes(b"bundle")
-        return self.exit_status
 
 
 def make_view(**changes: object) -> dict[str, Any]:
@@ -158,84 +106,10 @@ def make_view(**changes: object) -> dict[str, Any]:
     }
 
 
-@dataclass(frozen=True)
-class Car:
-    """What a session finds: the PR as `gh pr view` reads it, the agent, and `git`."""
-
-    agent: AgentLauncherSpy
-    view: Mapping[str, Any] = field(default_factory=make_view)
-    git_reads: Mapping[tuple[str, ...], str] = field(default_factory=dict)
-    git_failing: tuple[str, ...] | None = None
-    gh_failing: tuple[str, ...] | None = None
-    dry_run: bool = True
-
-
-@dataclass(frozen=True)
-class Session:
-    """A session's planned writes, the spies it ran with, and how it ended."""
-
-    effects: list[dict[str, Any]]
-    gh: GhSpy
-    git: GitSpy
-    ended: BaseException | None
-
-
-def run_session(tmp_path: Path, car_key: CarKey, car: Car) -> Session:
-    """Run a session on `car`; return its writes and how it ended."""
-    gh = GhSpy(
-        {
-            INSTALLATION: '{"id": 42}',
-            ACCESS_TOKENS: '{"token": "ghs_minted"}',
-            VIEW: json.dumps(car.view),
-        },
-        car.gh_failing,
-    )
-    reads: dict[tuple[str, ...], str] = {
-        ("rev-parse", "HEAD"): f"{TIP if car.agent.committed else HEAD}\n",
-        ("rev-list", "--count"): "0\n",
-        ("rev-list", f"{HEAD}..{TIP}"): f"{TIP}\n",
-    }
-    git = GitSpy({**reads, **car.git_reads}, car.git_failing)
-    env = {
-        "GH_REPO": REPOSITORY,
-        "AFK_PR": "7",
-        "AFK_APP_CLIENT_ID": "Iv23client",
-        "AFK_APP_KEY_FILE": str(car_key.file),
-        "AFK_DRY_RUN": "true" if car.dry_run else "false",
-    }
-    output = tmp_path / "output"
-    writer = Writer(gh, git, env, output)
-
-    def git_in(_: Path) -> Runner:
-        return git
-
-    ended: BaseException | None = None
-    try:
-        run(SessionTools(gh, git_in, car.agent), env, writer)
-    except (KeyboardInterrupt, SystemExit, CalledProcessError) as error:
-        ended = error
-    writer.report()
-    effects = json.loads(read_outputs(output).get("effects", "[]"))
-    return Session(effects, gh, git, ended)
-
-
-def mints(session: Session) -> list[list[str]]:
-    """Return the permissions that each token mint requested, sorted."""
-    return [
-        sorted(arg for arg in call.args if arg.startswith("permissions["))
-        for call in session.gh.calls
-        if tuple(call.args[: len(ACCESS_TOKENS)]) == ACCESS_TOKENS
-    ]
-
-
-def writes(session: Session) -> list[list[str]]:
-    """Return the `gh` calls that wrote, leaving out the token mints and the read."""
-    reads = (INSTALLATION, ACCESS_TOKENS, VIEW)
-    return [
-        call.args
-        for call in session.gh.calls
-        if not any(tuple(call.args[: len(read)]) == read for read in reads)
-    ]
+def make_car(agent: AgentLauncherSpy, view: Mapping[str, Any] | None = None) -> Car:
+    """Return a session's car with PR #7, as `view` or with its default fields."""
+    issue = json.dumps({"number": 7, "pull_request": {}})
+    return Car(agent, {ISSUE: issue, VIEW: json.dumps(view or make_view())})
 
 
 def make_worked(
@@ -424,7 +298,7 @@ class TestRun:
     ) -> None:
         agent = AgentLauncherSpy(make_passed_output(make_dut_run(HEAD, PASS)))
 
-        session = run_session(tmp_path, car_key, Car(agent))
+        session = run_session(tmp_path, car_key, make_car(agent))
 
         assert session.effects == as_json(
             [IN_PROGRESS, PASSED_ON_HEAD, *make_ready_effects(7), RELEASE]
@@ -466,7 +340,7 @@ class TestRun:
     ) -> None:
         agent = AgentLauncherSpy(None)
 
-        session = run_session(tmp_path, car_key, Car(agent, view))
+        session = run_session(tmp_path, car_key, make_car(agent, view))
 
         ended = session.ended
         assert isinstance(ended, SystemExit)
@@ -485,7 +359,9 @@ class TestRun:
             ("rev-list", f"{HEAD}..{TIP}"): f"{TIP}\n{FIX}\n"
         }
 
-        session = run_session(tmp_path, car_key, Car(agent, git_reads=pushed))
+        session = run_session(
+            tmp_path, car_key, replace(make_car(agent), git_reads=pushed)
+        )
 
         published = [make_failed_check_run(FIX), PASSED_ON_TIP]
         assert session.effects == as_json(
@@ -561,7 +437,7 @@ class TestRun:
     ) -> None:
         agent = AgentLauncherSpy(output, exit_status=exit_status)
 
-        session = run_session(tmp_path, car_key, Car(agent))
+        session = run_session(tmp_path, car_key, make_car(agent))
 
         summary = "The car agent session's agent failed on this PR."
         assert session.effects == as_json(
@@ -578,7 +454,9 @@ class TestRun:
             ("--no-replace-objects", "log"): "tools/x.py\0"
         }
 
-        session = run_session(tmp_path, car_key, Car(agent, git_reads=protected))
+        session = run_session(
+            tmp_path, car_key, replace(make_car(agent), git_reads=protected)
+        )
 
         body = (
             "The car agent session refused its agent's hand-over.\n\n"
@@ -614,7 +492,9 @@ class TestRun:
             ("ls-remote",): f"{remote_head}\trefs/heads/afk/issue-7\n"
         }
         push = ("-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "push")
-        car = Car(agent, git_reads=remote, git_failing=push, dry_run=False)
+        car = replace(
+            make_car(agent), git_reads=remote, git_failing=push, dry_run=False
+        )
 
         session = run_session(tmp_path, car_key, car)
 
@@ -641,7 +521,9 @@ class TestRun:
     ) -> None:
         agent = AgentLauncherSpy(make_passed_output(make_dut_run(HEAD, PASS)))
 
-        session = run_session(tmp_path, car_key, Car(agent, dry_run=dry_run))
+        session = run_session(
+            tmp_path, car_key, replace(make_car(agent), dry_run=dry_run)
+        )
 
         token = [
             f"permissions[checks]={access}",
@@ -656,12 +538,12 @@ class TestRun:
         ("car", "error"),
         [
             pytest.param(
-                Car(AgentLauncherSpy(None, interrupted=True)),
+                make_car(AgentLauncherSpy(None, interrupted=True)),
                 KeyboardInterrupt,
                 id="at Ctrl-C",
             ),
             pytest.param(
-                Car(AgentLauncherSpy(None), git_failing=("clone",)),
+                replace(make_car(AgentLauncherSpy(None)), git_failing=("clone",)),
                 CalledProcessError,
                 id="when a command of the session fails",
             ),
@@ -677,11 +559,24 @@ class TestRun:
             as_json([IN_PROGRESS, RELEASE]),
         )
 
+    def test_refuses_without_a_write_when_the_skills_are_not_installed(
+        self, tmp_path: Path, car_key: CarKey
+    ) -> None:
+        agent = AgentLauncherSpy(None)
+
+        session = run_session(tmp_path, car_key, replace(make_car(agent), plugins="[]"))
+
+        assert (type(session.ended), session.effects, agent.prompts) == (
+            SystemExit,
+            [],
+            [],
+        )
+
     def test_releases_the_pr_when_marking_it_in_progress_fails(
         self, tmp_path: Path, car_key: CarKey
     ) -> None:
         add = ("issue", "edit", "7", "--add-label")
-        car = Car(AgentLauncherSpy(None), gh_failing=add, dry_run=False)
+        car = replace(make_car(AgentLauncherSpy(None)), gh_failing=add, dry_run=False)
 
         session = run_session(tmp_path, car_key, car)
 
@@ -702,12 +597,16 @@ class TestRun:
             ],
         )
 
-        run_session(tmp_path, car_key, Car(agent, view))
+        run_session(tmp_path, car_key, make_car(agent, view))
 
         package = Path(__file__).parents[1] / "src/afk/car_agent_session"
-        expected = (package / "prompt.md").read_text()
+        hand_over = (package / "hand_over_prompt.md").read_text().strip()
+        expected = (package / "pull_request_prompt.md").read_text().strip()
         for name, value in {
-            "$schema": (package / "output.schema.json").read_text().strip(),
+            "$hand_over": hand_over,
+            "$schema": (package / "pull_request_output.schema.json")
+            .read_text()
+            .strip(),
             "$python": sys.executable,
             "$number": "7",
             "$repository": REPOSITORY,

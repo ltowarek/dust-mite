@@ -70,12 +70,12 @@ def main(argv: Sequence[str], gh: Runner, git: Runner, env: Mapping[str, str]) -
     subparsers = parser.add_subparsers(dest="phase", required=True)
     commands = {name: subparsers.add_parser(name) for name in sorted(phases)}
     session = commands["car-agent-session"]
-    session.add_argument("pr", help="the pull request's number")
+    session.add_argument("number", help="the ticket's or pull request's number")
     session.add_argument("--dry-run", action="store_true", help="print the writes")
     args = parser.parse_args(argv)
     if args.phase == "car-agent-session":
         dry_run = "true" if args.dry_run else "false"
-        env = {**env, "AFK_PR": str(args.pr), "AFK_DRY_RUN": dry_run}
+        env = {**env, "AFK_NUMBER": str(args.number), "AFK_DRY_RUN": dry_run}
     writer = Writer(gh, git, env, Path(env["GITHUB_OUTPUT"]))
     phases[args.phase](env, writer)
     writer.report()

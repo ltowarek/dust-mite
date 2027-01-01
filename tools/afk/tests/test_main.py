@@ -108,6 +108,7 @@ class TestMain:
             {
                 ("api", "repos/owner/repo/installation"): '{"id": 42}',
                 minted: '{"token": "ghs_minted"}',
+                ("api", "repos/owner/repo/issues/7"): '{"pull_request": {}}',
             },
             failing=view,
         )
@@ -121,7 +122,7 @@ class TestMain:
         with pytest.raises(CalledProcessError):
             main(["car-agent-session", "7", *options], gh, GitSpy(), env)
 
-        mint, read = gh.calls[1:]
+        mint, _, read = gh.calls[1:]
         assert (f"permissions[contents]={access}" in mint.args, read.args[:3]) == (
             True,
             list(view),

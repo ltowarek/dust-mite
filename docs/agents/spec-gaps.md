@@ -30,7 +30,9 @@ What the session learned goes into the comment.
 
 - **AFK run:** the agent writes the comment in its structured output, from `## What the run established` to the end, and changes nothing on GitHub.
   The workflow adds the first line before it and the run line after it, posts the comment on the ticket, removes `ready-for-agent` and adds `needs-triage`.
-- **Car agent session:** the session posts the comment without the run link and swaps the labels with `gh` itself, keeps `needs-car:<variant>` on the ticket, and ends.
+- **Car agent session:** the agent writes the comment in its structured output, as in an AFK run.
+  The session posts it without a run link, swaps the labels, keeps `needs-car:<variant>` on the ticket, and ends.
+  For a child ticket it also adds `afk:blocked` to the spec, as an AFK run does.
 
 The ticket is not picked again until the maintainer triages it.
 `/triage` posts a new full agent brief that supersedes the old one and applies `ready-for-agent` again.

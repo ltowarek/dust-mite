@@ -33,6 +33,7 @@ class Ticket:
     open: bool
     parent: int | None
     open_blocking_tickets: int
+    labels: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ def ticket(issue: dict[str, Any]) -> Ticket:
         open=issue["state"] == "open",
         parent=None if parent is None else int(parent.rsplit("/", 1)[1]),
         open_blocking_tickets=issue["issue_dependencies_summary"]["blocked_by"],
+        labels=frozenset(label["name"] for label in issue["labels"]),
     )
 
 

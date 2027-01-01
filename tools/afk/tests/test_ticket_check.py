@@ -1,5 +1,6 @@
 """Guards whether work on a ticket is refused, queued or goes ahead, and where."""
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -231,9 +232,9 @@ class TestTicket:
         ("issue", "expected"),
         [
             pytest.param(
-                make_issue(8, blocked_by=2),
-                make_ticket(8, blocked_by=2),
-                id="reads an open ticket without a parent",
+                make_issue(8, blocked_by=2, labels=["bug"]),
+                replace(make_ticket(8, blocked_by=2), labels=frozenset({"bug"})),
+                id="reads an open ticket without a parent, and its labels",
             ),
             pytest.param(
                 {

@@ -54,4 +54,4 @@ A car agent session leaves out the run link.
   It lists each follow-up ticket in `follow_ups`, with the title, the type and component labels, and a body that starts at `## Problem`.
   It lists each follow-up already covered in `already_covered`, with the problem and the number of the ticket or pull request that covers it.
   The [AFK run workflow](../../.github/workflows/afk-run.yml) adds the origin line and the labels, files the tickets whether or not the run opened a pull request, and posts the follow-ups already covered, one line each, as one comment on the pull request or, at a spec gap or when finding the fix needs the car, under their own heading in the comment on the ticket.
-- **Car agent session:** the session files each follow-up ticket with `gh` itself and applies the labels.
+- **Car agent session:** the agent files nothing itself, as in an AFK run; the session files each follow-up ticket and applies the labels.

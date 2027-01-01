@@ -24,14 +24,14 @@ from afk.runner import Runner
 
 @dataclass(frozen=True)
 class PublishedAfkRun:
-    """The AFK run whose work is published."""
+    """The AFK agent session whose work is published; only an AFK run has a URL."""
 
     repository: str
     ticket: int
     worked_ticket: int
     branch: str
     last_run: bool
-    url: str
+    url: str | None
 
 
 def _render_pr_body(pr_body: Mapping[str, Any]) -> str:
@@ -53,13 +53,15 @@ def _render_pr_body(pr_body: Mapping[str, Any]) -> str:
     return "\n\n".join(part for part in parts if part)
 
 
-def _done(
+def pull_request(
     output: Mapping[str, Any], run: PublishedAfkRun, open_pr: str | None
 ) -> list[Effect]:
+    """Return the writes, after the push, that open the PR or hand it on."""
     pr_body = _render_pr_body(output["pr_body"])
-    body = f"Closes #{run.ticket}\n\n{pr_body}\n\n[AFK run]({run.url})\n"
+    link = f"\n[AFK run]({run.url})\n" if run.url is not None else ""
+    body = f"Closes #{run.ticket}\n\n{pr_body}\n{link}"
     title = output.get("pr_title", "")
-    effects: list[Effect] = [PushBranch(repository=run.repository, branch=run.branch)]
+    effects: list[Effect] = []
     if open_pr is None:
         effects.append(CreatePullRequest(branch=run.branch, title=title, body=body))
     elif run.last_run:
@@ -116,7 +118,8 @@ def plan(
         case "spec_gap":
             return _spec_gap(output, run)
         case "done":
-            return _done(output, run, open_pr)
+            push = PushBranch(repository=run.repository, branch=run.branch)
+            return [push, *pull_request(output, run, open_pr)]
         case outcome:
             msg = f"Unknown outcome: {outcome}"
             raise ValueError(msg)
