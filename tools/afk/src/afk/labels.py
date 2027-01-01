@@ -11,6 +11,9 @@ class Label(StrEnum):
     BLOCKED = "afk:blocked"
 
 
+CAR_VARIANT = "copper"
+
+
 def needs_car(variant: str) -> str:
     """Return the label that hands a change to a car agent session on `variant`."""
     return f"needs-car:{variant}"

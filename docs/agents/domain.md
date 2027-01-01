@@ -49,6 +49,11 @@ Don't drift to synonyms the glossary explicitly avoids.
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
 
+## Research notes
+
+Commit a research note, such as one that `/research` writes, to `docs/research/` only when an ADR or a doc cites it.
+Otherwise, post it as a comment on the ticket that it informs, and do not commit the file.
+
 ## Flag ADR conflicts
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:

@@ -8,7 +8,6 @@ from collections.abc import AsyncGenerator, Callable
 from opentelemetry import trace
 from opentelemetry.semconv.attributes.network_attributes import NETWORK_PROTOCOL_NAME
 
-from .car import prepare_drive_command
 from .collision_monitor import CollisionMonitor
 from .command import Command
 from .metrics import record_command_blocked, record_command_sent
@@ -94,7 +93,7 @@ class CommandArbiter:
             )
             if command != requested:
                 record_command_blocked(requested)
-            self._commands.publish(prepare_drive_command(drive_command))
+            self._commands.publish(inject_trace_context(drive_command))
             record_command_sent(command)
 
     async def _read_telemetry(self, telemetry: Inbox[WebSocketMessage]) -> None:

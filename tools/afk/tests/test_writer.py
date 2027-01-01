@@ -10,6 +10,7 @@ from afk.effects import (
     CloseIssue,
     Comment,
     CommentPullRequest,
+    CreateCheckRun,
     CreateIssue,
     CreatePullRequest,
     CreateReviewComment,
@@ -254,6 +255,38 @@ class TestWriter:
                     "app-token",
                     id="comments on a line of a PR's diff with the run line",
                 ),
+                pytest.param(
+                    CreateCheckRun(
+                        name="DUT run",
+                        commit="abc123",
+                        conclusion="failure",
+                        title="1 of 2 suites failed",
+                        summary="| Suite | Result |",
+                        text="car: boom",
+                    ),
+                    [
+                        "api",
+                        "--method",
+                        "POST",
+                        "repos/{owner}/{repo}/check-runs",
+                        "-f",
+                        "name=DUT run",
+                        "-f",
+                        "head_sha=abc123",
+                        "-f",
+                        "status=completed",
+                        "-f",
+                        "conclusion=failure",
+                        "-f",
+                        "output[title]=1 of 2 suites failed",
+                        "-f",
+                        "output[summary]=| Suite | Result |",
+                        "-f",
+                        "output[text]=car: boom",
+                    ],
+                    "app-token",
+                    id="reports a completed check run on a commit without a run line",
+                ),
             ],
         )
         def test_runs_each_gh_write_as_its_command_with_its_token(
@@ -315,6 +348,38 @@ class TestWriter:
                 "https://github.com/owner/repo.git",
                 "HEAD:refs/heads/feature",
             ]
+
+        def test_writes_with_the_token_and_git_that_it_is_used_with(
+            self, tmp_path: Path
+        ) -> None:
+            gh, git = GhSpy(), GitSpy()
+            writer = Writer(gh, GitSpy(), ENV, tmp_path / "output")
+
+            used = writer.using(git, {**ENV, "AFK_APP_TOKEN": "fresh-token"})
+            used.write(PushBranch(repository="owner/repo", branch="feature"))
+            used.write(EditLabels(number=7, add=("a",)))
+
+            push = GitCall(
+                [
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "-c",
+                    "credential.helper=",
+                    "push",
+                    "https://github.com/owner/repo.git",
+                    "HEAD:refs/heads/feature",
+                ],
+                {
+                    "http.https://github.com/.extraheader": (
+                        "AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46ZnJlc2gtdG9rZW4="
+                    )
+                },
+            )
+            label = ["issue", "edit", "7", "--add-label", "a"]
+            assert (git.calls, gh.calls) == (
+                [push],
+                [GhCall(label, "fresh-token", "owner/repo")],
+            )
 
         def test_a_dry_run_runs_no_command(self, tmp_path: Path) -> None:
             gh, git = GhSpy(), GitSpy()
@@ -495,6 +560,22 @@ class TestWriter:
 
             bodies = [e["body"] for e in json.loads(read_outputs(output)["effects"])]
             assert bodies == ["Closes #7", "Closes #7", "It breaks."]
+
+        def test_reports_the_writes_made_through_each_use_once(
+            self, tmp_path: Path
+        ) -> None:
+            output = tmp_path / "output"
+            env = {**ENV, "AFK_DRY_RUN": "true"}
+            writer = Writer(GhSpy(), GitSpy(), env, output)
+
+            writer.using(GitSpy(), env).write(EditLabels(number=7, add=("a",)))
+            writer.using(GitSpy(), env).write(EditLabels(number=7, remove=("a",)))
+            writer.report()
+
+            assert json.loads(read_outputs(output)["effects"]) == [
+                {"type": "EditLabels", "number": 7, "add": ["a"], "remove": []},
+                {"type": "EditLabels", "number": 7, "add": [], "remove": ["a"]},
+            ]
 
         def test_a_dry_run_with_no_writes_reports_no_effects(
             self, tmp_path: Path

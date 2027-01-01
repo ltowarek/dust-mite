@@ -158,7 +158,7 @@ auto scope = opentelemetry::trace::Scope(span);
 span->End();
 ```
 
-**Python streamer** — use the module's own `tracer`, as in `streamer.py`, `car.py`, `command_arbiter.py` and `vision.py`, and the helpers from `controller/src/controller/tracing.py`:
+**Python streamer** — use the module's own `tracer`, as in `streamer.py`, `command_arbiter.py` and `vision.py`, and the helpers from `controller/src/controller/tracing.py`:
 
 ```python
 # Decorator — span wraps the entire function
