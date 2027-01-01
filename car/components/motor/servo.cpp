@@ -24,8 +24,9 @@ using servo_t = struct {
 static servo_t pan_servo = {3, 0, nullptr, nullptr, nullptr, nullptr};
 static servo_t tilt_servo = {38, 1, nullptr, nullptr, nullptr, nullptr};
 
-static int map_angle_to_duty(int angle) {
-  return interpolate(angle, MIN_ANGLE, MAX_ANGLE, MIN_DUTY, MAX_DUTY);
+uint32_t servo_pulse_width_us(int8_t angle) {
+  int servo_angle = -angle;  // Convert camera angle (-90=LEFT/DOWN) to servo angle (90=LEFT/DOWN)
+  return static_cast<uint32_t>(interpolate(servo_angle, MIN_ANGLE, MAX_ANGLE, MIN_DUTY, MAX_DUTY));
 }
 
 static void servo_mcpwm_init(servo_t* s) {
@@ -71,20 +72,13 @@ void servo_init() {
   move_tilt(0);
 }
 
-static void move_servo(servo_t* servo, int angle) {
-  auto duty_us = static_cast<uint32_t>(map_angle_to_duty(angle));
-  ESP_ERROR_CHECK(mcpwm_comparator_set_compare_value(servo->cmpr, duty_us));
+static void move_servo(servo_t* servo, int8_t angle) {
+  ESP_ERROR_CHECK(mcpwm_comparator_set_compare_value(servo->cmpr, servo_pulse_width_us(angle)));
   // Should we wait for servo to rotate?
   // uint32_t full_rotation_duration_ms = 150 * (180/60);
   // vTaskDelay(full_rotation_duration_ms/portTICK_PERIOD_MS);
 }
 
-void move_pan(int8_t angle) {
-  int servo_angle = -angle;  // Convert angle (-90=LEFT) to servo angle (90=LEFT)
-  move_servo(&pan_servo, servo_angle);
-}
+void move_pan(int8_t angle) { move_servo(&pan_servo, angle); }
 
-void move_tilt(int8_t angle) {
-  int servo_angle = -angle;  // Convert angle (-90=DOWN) to servo angle (90=LEFT)
-  move_servo(&tilt_servo, servo_angle);
-}
+void move_tilt(int8_t angle) { move_servo(&tilt_servo, angle); }
