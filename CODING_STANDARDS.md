@@ -79,8 +79,9 @@ Rules:
 - Doubles that only tests use live under `tests/`, not `src/`.
   Put a double in `src/` only if it is a product feature, such as a car simulator.
 - Doubles shared by several test modules live in a `test_doubles.py` next to those tests, with `__test__ = False` at module level so that pytest does not collect it.
-- Use hand-written doubles only: no `unittest.mock`, `pytest` `monkeypatch`, `vi.mock`, `vi.spyOn`, `vi.stubGlobal`, `vi.stubEnv`, gmock, or CMock.
+- Use hand-written doubles only: never generate a double or patch one in with a mocking library or the test framework.
   Inject the collaborator, setting, or environment mapping instead.
+  The linter configuration lists the banned APIs.
 - Names from third-party APIs, such as Vitest `vi.useFakeTimers` and OpenTelemetry `InMemoryMetricReader`, are exempt from the naming rule.
 
 ## Findings and suppressions
@@ -125,9 +126,11 @@ Profiles have no global provider, so a test that starts the profiler stops the `
 
 ## Firmware
 
-- Control off-by-default behavior with a Kconfig option (`default n`) in the relevant component's `Kconfig.projbuild`, with help text explaining what the flag does and why it defaults off.
+- Control off-by-default behavior with a Kconfig option (`default n`) in the `Kconfig.projbuild` of the component or test app it belongs to, with help text explaining what the flag does and why it defaults off.
+  This rule and the next cover every `default n` option that this repository defines, in the firmware and in the test apps.
 - Build and test every feature flag in CI, regardless of its default.
-  Set each off-by-default flag in a `car/sdkconfig.defaults.<overlay>` that CI builds on top of `sdkconfig.defaults`, so every flag-guarded code path compiles even though the default config never builds it.
+  Set each off-by-default flag in a `sdkconfig.defaults.<overlay>` beside the `sdkconfig.defaults` of the project the flag belongs to, which CI builds on top of that `sdkconfig.defaults`, so every flag-guarded code path compiles even though the default config never builds it.
+  The firmware's overlays sit in `car/`, and a test app's overlays sit in its `test_apps/` directory.
 - Pass `cJSON` objects by pointer, never by reference, because ESP-IDF's `malloc` misaligns them ([espressif/esp-idf#18685](https://github.com/espressif/esp-idf/issues/18685)).
 - Exclude a test app's hardware-only test files at the CMake level, through a Kconfig boolean set in `sdkconfig.defaults.qemu`, not with `#ifdef` guards inside test cases, so that no test file depends on its environment.
   `app_main` may keep one guard to skip hardware initialisation that would abort on QEMU.
