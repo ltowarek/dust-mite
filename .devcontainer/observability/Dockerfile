@@ -28,7 +28,6 @@ ENV UV_PROJECT_ENVIRONMENT=/home/$USERNAME/venv
 ENV UV_PYTHON_DOWNLOADS=never
 ENV PATH="/home/$USERNAME/venv/bin:$PATH"
 
-COPY --chown=$USERNAME:$USERNAME ./pyproject.toml ./uv.lock /tmp/workspace/
-COPY --chown=$USERNAME:$USERNAME ./observability/pyproject.toml ./observability/.python-version /tmp/workspace/observability/
-RUN uv sync --frozen --no-install-project --no-cache --directory /tmp/workspace/observability \
-    && rm -rf /tmp/workspace/
+COPY --chown=$USERNAME:$USERNAME ./observability/pyproject.toml ./observability/uv.lock ./observability/.python-version /tmp/observability/
+RUN uv sync --frozen --no-install-project --no-cache --directory /tmp/observability \
+    && rm -rf /tmp/observability/

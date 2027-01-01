@@ -40,7 +40,10 @@ updates:
       prefix: build
       include: scope
   - package-ecosystem: uv
-    directory: /
+    directories:
+      - /controller
+      - /observability
+      - /tools/afk
     schedule:
       interval: weekly
     cooldown:
@@ -48,6 +51,11 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    groups:
+      python-areas:
+        patterns:
+          - "*"
+        group-by: dependency-name
   - package-ecosystem: github-actions
     directory: /
     schedule:

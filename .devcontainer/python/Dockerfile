@@ -37,7 +37,6 @@ ENV UV_PYTHON_DOWNLOADS=never
 ENV PATH="/home/$USERNAME/venv/bin:$PATH"
 
 # The postCreateCommand installs the controller package itself, from the bind-mounted workspace.
-COPY --chown=$USERNAME:$USERNAME ./pyproject.toml ./uv.lock /tmp/workspace/
-COPY --chown=$USERNAME:$USERNAME ./controller/pyproject.toml ./controller/.python-version /tmp/workspace/controller/
-RUN uv sync --frozen --no-install-project --no-cache --directory /tmp/workspace/controller \
-    && rm -rf /tmp/workspace/
+COPY --chown=$USERNAME:$USERNAME ./controller/pyproject.toml ./controller/uv.lock ./controller/.python-version /tmp/controller/
+RUN uv sync --frozen --no-install-project --no-cache --directory /tmp/controller \
+    && rm -rf /tmp/controller/

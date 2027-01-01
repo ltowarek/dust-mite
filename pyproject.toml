@@ -1,6 +1,0 @@
-[tool.uv.workspace]
-members = [
-    "controller",
-    "observability",
-    "tools/afk",
-]

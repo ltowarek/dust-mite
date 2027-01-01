@@ -9,8 +9,8 @@ This document defines the high-level workflow for preparing Raspberry Pi OS (Tri
 
 ## Python dependencies
 
-The Raspberry Pi is another host for the controller, so its dependencies are the `rpi` dependency group of [controller/pyproject.toml](../../controller/pyproject.toml), locked in the uv workspace's [uv.lock](../../uv.lock) ([ADR 0009](../adr/0009-manage-python-dependencies-with-uv.md), [ADR 0017](../adr/0017-lock-python-areas-in-one-uv-workspace.md)).
-Raspberry Pi OS Trixie provides system Python 3.13, which meets the controller's `requires-python`, so the lock covers the Raspberry Pi.
+The Raspberry Pi is another host for the controller, so its dependencies are the `rpi` dependency group of [controller/pyproject.toml](../../controller/pyproject.toml), locked in the controller's [uv.lock](../../controller/uv.lock) ([ADR 0009](../adr/0009-manage-python-dependencies-with-uv.md)).
+Raspberry Pi OS Trixie provides system Python 3.13, which meets the controller's `requires-python`, so the controller's lock covers the Raspberry Pi.
 
 The playbook installs uv from its `armv7-unknown-linux-gnueabihf` release archive, pinned by the playbook's `uv_version` variable, which is kept equal to `UV_VERSION` in the Dockerfiles.
 It creates the venv `~/venv` with `uv venv --system-site-packages` on the system Python, then syncs only the `rpi` group into it with `uv sync --frozen --only-group rpi --no-install-project`.

@@ -28,15 +28,11 @@ ENV PATH="/home/$USERNAME/venv/bin:$PATH"
 
 WORKDIR /home/$USERNAME/workspace/controller
 
-COPY --chown=$USERNAME:$USERNAME pyproject.toml .python-version ./
-RUN --mount=type=bind,from=root,source=pyproject.toml,target=/home/$USERNAME/workspace/pyproject.toml \
-    --mount=type=bind,from=root,source=uv.lock,target=/home/$USERNAME/workspace/uv.lock \
-    uv sync --frozen --no-dev --no-install-project --no-cache
+COPY --chown=$USERNAME:$USERNAME pyproject.toml uv.lock .python-version ./
+RUN uv sync --frozen --no-dev --no-install-project --no-cache
 
 COPY --chown=$USERNAME:$USERNAME . .
-RUN --mount=type=bind,from=root,source=pyproject.toml,target=/home/$USERNAME/workspace/pyproject.toml \
-    --mount=type=bind,from=root,source=uv.lock,target=/home/$USERNAME/workspace/uv.lock \
-    --mount=type=bind,from=root,source=.git,target=/home/$USERNAME/workspace/.git \
+RUN --mount=type=bind,from=root,source=.git,target=/home/$USERNAME/workspace/.git \
     uv sync --frozen --no-dev --no-editable --no-cache
 
 CMD ["streamer"]

@@ -50,7 +50,6 @@ RUN install -d -o $USERNAME -g $USERNAME /opt/afk-venv
 
 USER $USERNAME
 
-COPY --chown=$USERNAME:$USERNAME pyproject.toml uv.lock /tmp/workspace/
-COPY --chown=$USERNAME:$USERNAME tools/afk/pyproject.toml tools/afk/.python-version /tmp/workspace/tools/afk/
-RUN uv sync --frozen --no-install-project --no-cache --directory /tmp/workspace/tools/afk \
-    && rm -rf /tmp/workspace/
+COPY --chown=$USERNAME:$USERNAME tools/afk/pyproject.toml tools/afk/uv.lock tools/afk/.python-version /tmp/afk/
+RUN uv sync --frozen --no-install-project --no-cache --directory /tmp/afk \
+    && rm -rf /tmp/afk/

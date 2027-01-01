@@ -1,8 +1,5 @@
 # Python projects declare their dependencies in pyproject.toml and lock them with uv
 
-Partly reversed by [ADR 0017](0017-lock-python-areas-in-one-uv-workspace.md): the controller, observability and `afk` now share one lock in a uv workspace.
-The car and the infrastructure tools keep their own locks, and the rest of this decision still holds.
-
 The Python projects declared their dependencies in pip-compile-multi `.in` files, so the packages carried no dependency metadata, and each `.txt` lock was resolved only for the platform and Python that compiled it.
 `controller/requirements/rpi.txt` was compiled on x86 with Python 3.12 and installed on a Raspberry Pi with Python 3.11 ([#374](https://github.com/ltowarek/dust-mite/issues/374)).
 
@@ -25,6 +22,7 @@ A devcontainer keeps its environment in the image, outside the bind-mounted work
   Rejected: it fixes the metadata but still resolves for one platform and one Python per compiled file.
 - **One uv workspace for all projects.**
   Rejected: a workspace has one lock and one `requires-python`, which clashes with `afk`'s Python 3.11, the controller's 3.12 and observability's pinned `ruff` and `mypy`.
+  [#445](https://github.com/ltowarek/dust-mite/issues/445) has since removed those clashes, but a workspace stays rejected: its members share the highest minimum Python version, and uv ignores their own `.python-version` files, while each project must stay free to choose its Python.
 - **A separate uv project for the Pi, with its own `requires-python = ">=3.11"`.**
   Rejected: the [Iron](../variants/iron.md) variant runs the controller itself on the Pi, and [#188](https://github.com/ltowarek/dust-mite/issues/188) has the Pi's camera service reuse controller code.
   The Pi's Python is the controller's concern.
@@ -45,4 +43,5 @@ A devcontainer keeps its environment in the image, outside the bind-mounted work
   The car's `pyproject.toml` copies ESP-IDF's constraints on the packages that its venv shares with the test group into `constraint-dependencies`, so the lock resolves inside them and `idf.py`'s dependency check still passes.
 - The production controller image installs with `uv sync --no-dev`, so its runtime carries no development tools.
 - The checks that [ADR 0008](0008-complex-automation-logic-in-tested-python.md) lists for Python projects become `pytest` through `uv run` and `uv lock --check`.
+- Nothing keeps a package at one version across the locks except Dependabot, which bumps it in the controller, observability and `afk` in one pull request ([#445](https://github.com/ltowarek/dust-mite/issues/445)); a manual relock of one of them can make the versions differ until the next bump.
 - Dependabot updates the locks through its `uv` ecosystem ([#373](https://github.com/ltowarek/dust-mite/issues/373)), but not `UV_VERSION` ([#386](https://github.com/ltowarek/dust-mite/issues/386)).

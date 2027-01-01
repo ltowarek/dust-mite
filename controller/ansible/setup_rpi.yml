@@ -45,7 +45,7 @@
       environment:
         UV_PYTHON_DOWNLOADS: never
 
-    - name: Install the controller's rpi dependency group from the workspace's lock
+    - name: Install the controller's rpi dependency group from its lock
       ansible.builtin.command:
         cmd: /usr/local/bin/uv sync --frozen --only-group rpi --no-install-project --python {{ rpi_python_bin }}
         chdir: "{{ repo_remote_path }}/controller"

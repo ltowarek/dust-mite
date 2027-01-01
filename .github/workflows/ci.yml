@@ -56,8 +56,6 @@ jobs:
               - '.editorconfig'
               - '.hadolint.yaml'
               - '.yamllint.yaml'
-              - 'pyproject.toml'
-              - 'uv.lock'
               - '.claude/**'
               - 'AGENTS.md'
               - 'CLAUDE.md'
@@ -73,8 +71,6 @@ jobs:
             observability:
               - '.github/workflows/ci.yml'
               - 'observability/**'
-              - 'pyproject.toml'
-              - 'uv.lock'
               - '.github/workflows/observability-checks.yml'
               - '.github/workflows/observability-tests.yml'
             python-controller:
@@ -82,8 +78,6 @@ jobs:
               - '.github/workflows/devcontainer-image.yml'
               - '.github/workflows/production-image.yml'
               - 'controller/**'
-              - 'pyproject.toml'
-              - 'uv.lock'
               - '.devcontainer/python/**'
               - '.github/workflows/python-controller-checks.yml'
               - '.github/workflows/python-controller-tests.yml'
