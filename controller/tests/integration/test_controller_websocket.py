@@ -1,8 +1,6 @@
 import pytest
 import websockets.asyncio.client
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry import trace
 
 from controller.command import Command
 from controller.senders import send_command
@@ -10,6 +8,8 @@ from controller.senders import send_command
 from .conftest import LocalServerSpy
 
 _WAIT_TIMEOUT_S = 5
+
+tracer = trace.get_tracer(__name__)
 
 
 class TestSendCommand:
@@ -32,14 +32,6 @@ class TestSendCommand:
     async def test_send_injects_trace_context(
         self, local_server_spy: LocalServerSpy
     ) -> None:
-        # A local provider, never registered as the process-wide global one, so
-        # this doesn't leak into other tests: `send_command`'s tracer picks up the
-        # active span's context from the ambient (contextvars-based) context
-        # regardless of which provider created it.
-        provider = TracerProvider()
-        provider.add_span_processor(SimpleSpanProcessor(InMemorySpanExporter()))
-        tracer = provider.get_tracer(__name__)
-
         with tracer.start_as_current_span("outer") as outer_span:
             trace_id = outer_span.get_span_context().trace_id
 

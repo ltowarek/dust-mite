@@ -10,18 +10,10 @@ from opentelemetry.sdk._logs.export import (
     InMemoryLogRecordExporter,
     SimpleLogRecordProcessor,
 )
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from controller.logging import install_log_handler
 
-
-def _make_tracer_provider() -> TracerProvider:
-    exporter = InMemorySpanExporter()
-    provider = TracerProvider()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    return provider
+tracer = trace.get_tracer(__name__)
 
 
 @pytest.fixture
@@ -68,8 +60,6 @@ class TestInstallLogHandler:
     def test_correlates_with_active_span(
         self, exporter: InMemoryLogRecordExporter
     ) -> None:
-        trace.set_tracer_provider(_make_tracer_provider())
-        tracer = trace.get_tracer(__name__)
         test_logger = logging.getLogger("test-correlates-with-active-span")
         test_logger.setLevel(logging.DEBUG)
 

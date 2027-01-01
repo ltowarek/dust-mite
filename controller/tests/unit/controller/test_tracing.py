@@ -1,25 +1,13 @@
 import opentelemetry.trace
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
 from controller.tracing import extract_trace_context, inject_trace_context
 
-
-def _make_provider() -> TracerProvider:
-    exporter = InMemorySpanExporter()
-    provider = TracerProvider()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    return provider
+tracer = opentelemetry.trace.get_tracer(__name__)
 
 
 class TestInjectTraceContext:
     def test_adds_traceparent(self) -> None:
-        provider = _make_provider()
-        opentelemetry.trace.set_tracer_provider(provider)
-        tracer = opentelemetry.trace.get_tracer(__name__)
-
         payload = {"command": 3, "value": 50}
         with tracer.start_as_current_span("test-span"):
             result = inject_trace_context(payload)
@@ -28,10 +16,6 @@ class TestInjectTraceContext:
         assert result["command"] == payload["command"]
 
     def test_preserves_existing_keys(self) -> None:
-        provider = _make_provider()
-        opentelemetry.trace.set_tracer_provider(provider)
-        tracer = opentelemetry.trace.get_tracer(__name__)
-
         payload = {"command": 3, "value": 50}
         with tracer.start_as_current_span("test-span"):
             result = inject_trace_context(payload)
@@ -40,10 +24,6 @@ class TestInjectTraceContext:
         assert result["value"] == payload["value"]
 
     def test_returns_copy(self) -> None:
-        provider = _make_provider()
-        opentelemetry.trace.set_tracer_provider(provider)
-        tracer = opentelemetry.trace.get_tracer(__name__)
-
         original = {"command": 1}
         with tracer.start_as_current_span("test-span"):
             result = inject_trace_context(original)
@@ -54,10 +34,6 @@ class TestInjectTraceContext:
 
 class TestExtractTraceContext:
     def test_recovers_span(self) -> None:
-        provider = _make_provider()
-        opentelemetry.trace.set_tracer_provider(provider)
-        tracer = opentelemetry.trace.get_tracer(__name__)
-
         with tracer.start_as_current_span("sender-span") as span:
             payload = inject_trace_context({"command": 1})
             sent_trace_id = span.get_span_context().trace_id
