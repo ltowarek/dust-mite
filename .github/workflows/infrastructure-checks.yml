@@ -1419,7 +1419,7 @@ jobs:
       number: ${{ fromJSON(vars.AFK_CANARY_TICKET) }}
       dry-run: true
       comment-id: 7229559029
-      model: claude-haiku-5-5
+      model: haiku
       effort: low
     secrets:
       AFK_APP_PRIVATE_KEY: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -1476,7 +1476,7 @@ jobs:
       number: ${{ fromJSON(vars.AFK_CANARY_PR) }}
       dry-run: true
       comment-id: 7229559029
-      model: claude-haiku-5-5
+      model: haiku
       effort: low
     secrets:
       AFK_APP_PRIVATE_KEY: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -1541,7 +1541,7 @@ jobs:
       number: ${{ fromJSON(vars.AFK_CANARY_PR) }}
       dry-run: true
       comment-id: 7229559029
-      model: claude-haiku-5-5
+      model: haiku
       effort: low
     secrets:
       AFK_APP_PRIVATE_KEY: ${{ secrets.AFK_APP_PRIVATE_KEY }}
@@ -1615,7 +1615,7 @@ jobs:
           NUMBER: ${{ matrix.number }}
           REF: ${{ inputs.branch }}
         run: |
-          url=$(gh workflow run "$WORKFLOW" --ref "$REF" -f number="$NUMBER" -f dry-run=true -f model=claude-haiku-5-5 -f effort=low \
+          url=$(gh workflow run "$WORKFLOW" --ref "$REF" -f number="$NUMBER" -f dry-run=true -f model=haiku -f effort=low \
             | grep -o 'https://[^ ]*/actions/runs/[0-9]*')
           echo "Dispatched $url"
           # The API returns 404 for a run's jobs for a few seconds after its dispatch, and gh run watch reads them.

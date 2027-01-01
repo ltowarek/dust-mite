@@ -15,6 +15,7 @@ runs:
       with:
         version: "0.13.10"
         enable-cache: false
+        ignore-empty-workdir: true
 
     # A caller loads this action with $/, which fetches the whole repository at its commit, so the package sits beside it.
     # uv installs the Python that tools/afk/.python-version pins.
