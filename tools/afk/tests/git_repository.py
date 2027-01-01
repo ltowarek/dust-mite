@@ -1,13 +1,12 @@
 """A real git repository, and its hand-over and receive, that their tests share."""
 
-import json
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from afk.git import run_git
-from afk.phases import hand_over
+from afk.phases import hand_over as hand_over_phase
 from afk.runner import Runner, runner
 from afk.writer import Writer
 from tests.test_doubles import GhSpy, read_outputs
@@ -15,7 +14,6 @@ from tests.test_doubles import GhSpy, read_outputs
 __test__ = False
 
 GIT = runner("git")
-OUTPUT = json.dumps({"outcome": "done", "needs_dut_run": False})
 
 Receive = Callable[[Runner, Mapping[str, str], Writer], None]
 
@@ -89,24 +87,36 @@ def make_origin(tmp_path: Path) -> Repository:
     return origin
 
 
-def hand_over_from(agent: Repository, tmp_path: Path) -> Path:
-    """Hand over the agent's commits and `OUTPUT`, and return its work folder."""
+def hand_over_from(agent: Repository, tmp_path: Path, output: str = "") -> Path:
+    """Hand over the agent's commits and `output`, and return its work folder."""
     work = tmp_path / "agent-work"
     env = {
         **agent.env,
         "AFK_AGENT_OUTCOME": "success",
-        "AFK_AGENT_OUTPUT": OUTPUT,
+        "AFK_AGENT_OUTPUT": output,
         "AFK_AGENT_WORK_PATH": str(work),
     }
-    hand_over.run(GIT, env, Writer(GhSpy(), GIT, env, tmp_path / "hand-over"))
+    hand_over_phase.run(GIT, env, Writer(GhSpy(), GIT, env, tmp_path / "hand-over"))
     return work
 
 
+@dataclass(frozen=True)
+class HandOver:
+    """The agent's repository, and the structured output that it hands over."""
+
+    agent: Repository
+    output: str
+
+
 def receive_in(
-    receive: Receive, publish: Repository, agent: Repository, tmp_path: Path, **env: str
+    receive: Receive,
+    publish: Repository,
+    hand_over: HandOver,
+    tmp_path: Path,
+    **env: str,
 ) -> dict[str, str]:
-    """Hand over from `agent`, run `receive` in `publish`, and return its outputs."""
-    work = hand_over_from(agent, tmp_path)
+    """Hand over, run `receive` in `publish`, and return its outputs."""
+    work = hand_over_from(hand_over.agent, tmp_path, hand_over.output)
     merged_env = {**publish.env, "AFK_AGENT_WORK_PATH": str(work), **env}
     output = tmp_path / "output"
     receive(GIT, merged_env, Writer(GhSpy(), GIT, merged_env, output))

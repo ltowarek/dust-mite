@@ -59,6 +59,15 @@ def _phases(gh: Runner, git: Runner) -> dict[str, Phase]:
     }
 
 
+def _report_refusal(refusal: SystemExit) -> None:
+    """Annotate the job with `refusal`, for its finish job to quote."""
+    message = str(refusal.code)
+    # A workflow command ends at a line break, and GitHub decodes these three.
+    for character, code in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A")):
+        message = message.replace(character, code)
+    sys.stdout.write(f"::error::{message}\n")
+
+
 gh = runner("gh")
 git = runner("git")
 
@@ -77,7 +86,12 @@ def main(argv: Sequence[str], gh: Runner, git: Runner, env: Mapping[str, str]) -
         dry_run = "true" if args.dry_run else "false"
         env = {**env, "AFK_NUMBER": str(args.number), "AFK_DRY_RUN": dry_run}
     writer = Writer(gh, git, env, Path(env["GITHUB_OUTPUT"]))
-    phases[args.phase](env, writer)
+    try:
+        phases[args.phase](env, writer)
+    except SystemExit as refusal:
+        if env.get("GITHUB_ACTIONS") == "true":
+            _report_refusal(refusal)
+        raise
     writer.report()
 
 

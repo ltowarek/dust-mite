@@ -3,16 +3,14 @@
 import functools
 import json
 import subprocess
-import sys
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
-import jsonschema
-
+from afk.agent_output import AgentOutput, InvalidOutput, OutputKind
 from afk.car_agent import (
     AGENT_TIMEOUT_MINUTES,
     MAX_TURNS,
@@ -38,6 +36,8 @@ from afk.runner import Runner, capped_runner, runner
 from afk.sandbox_receive import receive_hand_over
 from afk.writer import Writer
 
+Output = TypeVar("Output", bound=AgentOutput)
+
 
 @dataclass(frozen=True)
 class AgentFailure:
@@ -46,31 +46,27 @@ class AgentFailure:
     reason: str
 
 
-def _agent_output(agent_run: AgentRun, schema: str) -> Mapping[str, Any] | AgentFailure:
+def _agent_output(
+    agent_run: AgentRun, kind: OutputKind[Output]
+) -> Output | AgentFailure:
     """Return the structured output that the agent handed over, or its failure."""
-    if agent_run.exit_status == TIMED_OUT:
+    status, error = agent_run.exit.status, agent_run.exit.error
+    if status == TIMED_OUT:
         minutes = AGENT_TIMEOUT_MINUTES
         return AgentFailure(
             f"The agent ran out of its {minutes} minutes and was stopped."
         )
-    if agent_run.exit_status != 0:
+    if status != 0:
         cause = f"from an error or at its {MAX_TURNS}-turn cap"
-        status = agent_run.exit_status
-        return AgentFailure(f"The agent exited with status {status}, {cause}.")
-    path = agent_run.drop / "agent-output.json"
-    if not path.exists():
-        return AgentFailure("The agent handed over no structured output.")
-    try:
-        output: dict[str, Any] = json.loads(path.read_text())
-        jsonschema.validate(output, json.loads(schema))
-    except ValueError:
-        return AgentFailure("The agent's structured output is not JSON.")
-    except jsonschema.ValidationError as error:
+        reported = f" The agent reported: {error}" if error else ""
         return AgentFailure(
-            "The agent's structured output does not match its schema at "
-            f"`{error.json_path}`."
+            f"The agent exited with status {status}, {cause}.{reported}"
         )
-    return output
+    match kind.parse((agent_run.drop / "agent-output.json").read_text()):
+        case InvalidOutput(reason=reason):
+            return AgentFailure(reason)
+        case output:
+            return output
 
 
 def _with_token(gh: Runner, env: Mapping[str, str]) -> dict[str, str]:
@@ -101,7 +97,7 @@ def on_host(gh: Runner) -> SessionTools:
     def claude_in(cwd: Path) -> Runner:
         return capped_runner("claude", cwd, AGENT_TIMEOUT_MINUTES * 60)
 
-    launcher = functools.partial(launch_on_host, claude_in)
+    launcher = functools.partial(launch_on_host, claude_in, git_in)
     return SessionTools(
         gh, git_in, runner("claude"), launcher, functools.partial(datetime.now, UTC)
     )
@@ -113,7 +109,7 @@ class _Clone:
 
     git: Runner
     env: Mapping[str, str]
-    target: SessionTarget
+    target: SessionTarget[Any]
 
 
 def _received(clone: _Clone) -> Received:
@@ -152,7 +148,7 @@ def _write_all(writer: Writer, effects: list[Effect]) -> None:
 def _publish(gh: Runner, clone: _Clone, writer: Writer, agent_run: AgentRun) -> None:
     """Take in the agent's hand-over, and make the writes that it leads to."""
     target = clone.target
-    match _agent_output(agent_run, target.schema):
+    match _agent_output(agent_run, target.output_kind):
         case AgentFailure(reason=reason):
             summary = "The car agent session's agent failed on"
             _write_all(writer, target.failed(summary, reason))
@@ -173,7 +169,7 @@ def _publish(gh: Runner, clone: _Clone, writer: Writer, agent_run: AgentRun) -> 
     _write_all(writer, planned.writes)
 
 
-def _read_target(tools: SessionTools, env: Mapping[str, str]) -> SessionTarget:
+def _read_target(tools: SessionTools, env: Mapping[str, str]) -> SessionTarget[Any]:
     """Return the ticket or PR `AFK_NUMBER`, or exit with why it is refused."""
     number = int(env["AFK_NUMBER"])
     endpoint = f"repos/{env['GH_REPO']}/issues/{number}"
@@ -189,7 +185,7 @@ def run(tools: SessionTools, env: Mapping[str, str], writer: Writer) -> None:
     started = _with_token(tools.gh, env)
     target = _read_target(tools, started)
     plugin = read_plugin_folder(tools.claude, env) if target.runs_skills else None
-    task = AgentTask(target.prompt(sys.executable), plugin)
+    task = AgentTask(target.prompt, target.output_kind.schema, plugin)
     release = EditLabels(number=target.labelled, remove=(Label.IN_PROGRESS,))
     # The DUT run's containers may leave files that only root can delete.
     with tempfile.TemporaryDirectory(

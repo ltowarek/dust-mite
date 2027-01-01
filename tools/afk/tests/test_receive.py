@@ -1,30 +1,34 @@
 """Guards that a publish job takes in agent commits, refusing protected paths."""
 
-import functools
+import json
 from pathlib import Path
 
 import pytest
 
 from afk import receive
-from tests.git_repository import OUTPUT, make_origin, receive_in
+from afk.agent_output import TICKET_RUN
+from afk.writer import Writer
+from tests.agent_output import make_output
+from tests.git_repository import GIT, Repository, hand_over_from, make_origin
+from tests.test_doubles import GhSpy, GitSpy, read_outputs
+
+
+def receive_from(
+    agent: Repository, publish: Repository, base: str, tmp_path: Path
+) -> None:
+    work = hand_over_from(agent, tmp_path)
+    receive.receive(GIT, {**publish.env, "AFK_AGENT_WORK_PATH": str(work)}, base)
 
 
 class TestReceive:
-    def test_moves_head_to_the_agent_s_commits_and_sets_its_output(
-        self, tmp_path: Path
-    ) -> None:
+    def test_moves_head_to_the_agent_s_commits(self, tmp_path: Path) -> None:
         origin = make_origin(tmp_path)
         publish, agent = origin.clone("publish"), origin.clone("agent")
         agent.commit("docs/b.md")
 
-        outputs = receive_in(
-            functools.partial(receive.receive, base=origin.head()),
-            publish,
-            agent,
-            tmp_path,
-        )
+        receive_from(agent, publish, origin.head(), tmp_path)
 
-        assert (outputs, publish.head()) == ({"agent-output": OUTPUT}, agent.head())
+        assert publish.head() == agent.head()
 
     def test_leaves_head_on_the_base_when_the_agent_made_no_commits(
         self, tmp_path: Path
@@ -32,12 +36,7 @@ class TestReceive:
         origin = make_origin(tmp_path)
         publish, agent = origin.clone("publish"), origin.clone("agent")
 
-        receive_in(
-            functools.partial(receive.receive, base=origin.head()),
-            publish,
-            agent,
-            tmp_path,
-        )
+        receive_from(agent, publish, origin.head(), tmp_path)
 
         assert publish.head() == origin.head()
 
@@ -51,12 +50,7 @@ class TestReceive:
         agent.commit("docs/c.md")
 
         with pytest.raises(SystemExit, match="do not sit on"):
-            receive_in(
-                functools.partial(receive.receive, base=origin.head()),
-                publish,
-                agent,
-                tmp_path,
-            )
+            receive_from(agent, publish, origin.head(), tmp_path)
 
     @pytest.mark.parametrize(
         "path",
@@ -74,9 +68,16 @@ class TestReceive:
         agent.commit("docs/b.md")
 
         with pytest.raises(SystemExit, match=f"Refused to publish: .* {path}\\."):
-            receive_in(
-                functools.partial(receive.receive, base=origin.head()),
-                publish,
-                agent,
-                tmp_path,
-            )
+            receive_from(agent, publish, origin.head(), tmp_path)
+
+
+class TestTakeInOutput:
+    def test_sets_the_agent_s_output(self, tmp_path: Path) -> None:
+        text = json.dumps(make_output())
+        (tmp_path / "agent-output.json").write_text(text)
+        env = {"AFK_AGENT_WORK_PATH": str(tmp_path)}
+        output = tmp_path / "output"
+
+        receive.take_in_output(env, Writer(GhSpy(), GitSpy(), env, output), TICKET_RUN)
+
+        assert read_outputs(output) == {"agent-output": text}

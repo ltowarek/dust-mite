@@ -7,6 +7,7 @@ from subprocess import CalledProcessError
 import pytest
 
 from afk.__main__ import main
+from tests.agent_output import make_outcome_output, make_pr_run_output
 from tests.car_key import CarKey
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
@@ -65,7 +66,9 @@ class TestMain:
     def test_runs_afk_run_s_publish_phase_as_run_publish(self, tmp_path: Path) -> None:
         output = tmp_path / "output"
         env = {
-            "AFK_AGENT_OUTPUT": json.dumps({"outcome": "spec_gap", "spec_gaps": "?"}),
+            "AFK_AGENT_OUTPUT": json.dumps(
+                make_outcome_output("spec_gap", spec_gaps="?")
+            ),
             "AFK_BRANCH": "afk/issue-7-100",
             "AFK_DRY_RUN": "true",
             "AFK_LAST_RUN": "true",
@@ -127,6 +130,39 @@ class TestMain:
             True,
             list(view),
         )
+
+    @pytest.mark.parametrize(
+        ("github", "annotation"),
+        [
+            pytest.param(
+                {"GITHUB_ACTIONS": "true"},
+                "::error::Refused to publish: The agent's structured output does not "
+                "match its schema at `$`: `100%25%0A` is unknown.\n",
+                id="as an annotation on GitHub Actions",
+            ),
+            pytest.param({}, "", id="only by its exit elsewhere"),
+        ],
+    )
+    def test_reports_a_refusal(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        github: dict[str, str],
+        annotation: str,
+    ) -> None:
+        text = json.dumps({**make_pr_run_output(), "100%\n": 1})
+        (tmp_path / "agent-output.json").write_text(text)
+        env = {
+            **github,
+            "AFK_AGENT_WORK_PATH": str(tmp_path),
+            "AFK_HEAD_SHA": "head123",
+            "GITHUB_OUTPUT": str(tmp_path / "output"),
+        }
+
+        with pytest.raises(SystemExit, match="Refused to publish"):
+            main(["run-pr-receive"], GhSpy(), GitSpy(), env)
+
+        assert capsys.readouterr().out == annotation
 
     def test_rejects_an_unknown_phase(self, tmp_path: Path) -> None:
         with pytest.raises(SystemExit):

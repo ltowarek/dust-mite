@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from afk import finish
+from afk.agent_output import TICKET_RUN
 from afk.comment import CommentBody
 from afk.effects import (
     Comment,
@@ -43,7 +44,7 @@ class RunFinish:
         publish = needs["publish"]["outputs"]
         child_ticket = check.get("child-ticket")
         return cls(
-            needs=Needs.parse(needs, "implement"),
+            needs=Needs.parse(needs, "implement", TICKET_RUN),
             block=check.get("block") == "true",
             queue=check.get("queue") == "true",
             spec=check.get("spec") == "true",

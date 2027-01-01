@@ -5,12 +5,14 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from afk.agent_output import UPDATE_BRANCH
 from afk.effects import Comment, EditLabels, PushBranch
 from afk.github import PullRequest
 from afk.phases import update_branch_publish
 from afk.phases.update_branch_merge import Merge
 from afk.phases.update_branch_publish import Merged, plan
 from afk.writer import Writer
+from tests.agent_output import make_update_branch_output, parse_valid
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 RUN_URL = "https://github.com/owner/repo/actions/runs/77"
@@ -19,15 +21,11 @@ MERGED = Merged(main="main456", merge=Merge.CLEAN)
 PUSH = PushBranch(repository="owner/repo", branch="feature", lease="head123")
 
 
-def make_conflict_output(**fields: object) -> dict[str, Any]:
-    return {"conflict_summary": "Kept both lines.", "needs_dut_run": False, **fields}
-
-
 class TestPlan:
     def test_comments_that_an_up_to_date_branch_needs_no_push(self) -> None:
         merged = replace(MERGED, merge=Merge.UP_TO_DATE)
 
-        assert plan({}, PR, merged, repository="owner/repo") == [
+        assert plan(PR, merged, repository="owner/repo") == [
             Comment(
                 number=9,
                 body="The branch already contains `main` (main456); this AFK run "
@@ -36,7 +34,7 @@ class TestPlan:
         ]
 
     def test_pushes_a_clean_merge_with_a_lease_on_the_pr_s_head(self) -> None:
-        assert plan({}, PR, MERGED, repository="owner/repo") == [
+        assert plan(PR, MERGED, repository="owner/repo") == [
             PUSH,
             Comment(
                 number=9,
@@ -47,12 +45,12 @@ class TestPlan:
     def test_comments_the_agent_s_resolution_and_the_follow_ups_already_covered(
         self,
     ) -> None:
-        merged = replace(MERGED, merge=Merge.CONFLICT)
-        output = make_conflict_output(
+        output = make_update_branch_output(
             already_covered=[{"problem": "The camera\n breaks.", "covered_by": 30}]
         )
+        merged = Merged("main456", parse_valid(UPDATE_BRANCH, output))
 
-        assert plan(output, PR, merged, repository="owner/repo") == [
+        assert plan(PR, merged, repository="owner/repo") == [
             PUSH,
             Comment(
                 number=9,
@@ -66,10 +64,10 @@ class TestPlan:
     def test_labels_the_pr_for_the_car_when_the_resolution_needs_a_dut_run(
         self,
     ) -> None:
-        merged = replace(MERGED, merge=Merge.CONFLICT)
-        output = make_conflict_output(needs_dut_run=True, car_variant="copper")
+        output = make_update_branch_output(dut_run="copper")
+        merged = Merged("main456", parse_valid(UPDATE_BRANCH, output))
 
-        assert plan(output, PR, merged, repository="owner/repo") == [
+        assert plan(PR, merged, repository="owner/repo") == [
             PUSH,
             Comment(
                 number=9,
@@ -86,7 +84,7 @@ ENV = {
     "AFK_HEAD_SHA": "head123",
     "AFK_MAIN_SHA": "main456",
     "AFK_MERGE": "conflict",
-    "AFK_AGENT_OUTPUT": json.dumps(make_conflict_output()),
+    "AFK_AGENT_OUTPUT": json.dumps(make_update_branch_output()),
     "AFK_APP_TOKEN": "app-token",
     "AFK_DRY_RUN": "true",
     "GH_REPO": "owner/repo",

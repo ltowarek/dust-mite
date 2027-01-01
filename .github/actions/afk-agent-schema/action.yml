@@ -3,7 +3,7 @@ description: Read an AFK agent's output schema from the caller's commit, whateve
 
 inputs:
   schema:
-    description: The schema's file name under .github/, such as afk-run-output.schema.json
+    description: The schema's file name in the afk.agent_output package, such as run.schema.json
     required: true
 
 outputs:
@@ -21,5 +21,5 @@ runs:
       env:
         SCHEMA: ${{ inputs.schema }}
       run: |
-        json=$(jq -c . "$GITHUB_ACTION_PATH/../../$SCHEMA" | jq -Rr @sh)
+        json=$(jq -c . "$GITHUB_ACTION_PATH/../../../tools/afk/src/afk/agent_output/$SCHEMA" | jq -Rr @sh)
         echo "json=$json" >> "$GITHUB_OUTPUT"

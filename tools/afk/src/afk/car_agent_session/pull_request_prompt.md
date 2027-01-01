@@ -24,14 +24,14 @@ Make the pull request pass its DUT run, as GLOSSARY.md defines it.
 5. A spec gap stops the work, as [docs/agents/spec-gaps.md](docs/agents/spec-gaps.md) says: drop your commits, report the outcome `spec_gap`, and put the comment, from `## What the run established` to its end, in `spec_gaps`.
 6. Report follow-up tickets in `follow_ups` and follow-ups already covered in `already_covered`, as [docs/agents/follow-up-tickets.md](docs/agents/follow-up-tickets.md) says.
 
-List every DUT run that you ran in `dut_runs`, in order, each with the full SHA of the commit that it tested.
+For the outcomes `passed` and `blocked`, list every DUT run that you ran in `dut_runs`, in order, each with the full SHA of the commit that it tested.
 Never change a file under `.github/` or `tools/`: the car agent session refuses commits that do.
 You hold no GitHub token, and `gh` fails on every call: write nothing to GitHub, and file no ticket yourself.
+
+Commit before you return your structured output: the car agent session drops uncommitted changes.
 
 ## The pull request
 
 Its title, body, comments and reviews, as GitHub held them when the session started:
 
 $pull_request
-
-$hand_over

@@ -30,10 +30,12 @@ Find the ticket's cause on the car, fix it, and make your last commit pass its D
 7. A spec gap stops the work, as [docs/agents/spec-gaps.md](docs/agents/spec-gaps.md) says: drop your commits, report the outcome `spec_gap`, and put the comment, from `## What the run established` to its end, in `spec_gaps`.
 8. Report follow-up tickets in `follow_ups` and follow-ups already covered in `already_covered`, as [docs/agents/follow-up-tickets.md](docs/agents/follow-up-tickets.md) says.
 
-List every DUT run that you ran in `dut_runs`, in order, each with the full SHA of the commit that it tested.
+For the outcomes `done` and `blocked`, list every DUT run that you ran in `dut_runs`, in order, each with the full SHA of the commit that it tested.
 Never push: the car agent session publishes your commits only when your last DUT run is on your last commit and no suite of it failed.
 Never change a file under `.github/` or `tools/`: the car agent session refuses commits that do.
 Write nothing to GitHub: open no pull request, and file no ticket yourself.
+
+Commit before you return your structured output: the car agent session drops uncommitted changes.
 
 ## The ticket
 
@@ -42,5 +44,3 @@ Its title, body and comments, as GitHub held them when the session started:
 $ticket
 
 $spec
-
-$hand_over

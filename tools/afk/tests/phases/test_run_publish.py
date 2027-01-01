@@ -8,7 +8,7 @@ import pytest
 
 from afk.phases import run_publish
 from afk.writer import Writer
-from tests.agent_output import RENDERED_PR_BODY, make_output
+from tests.agent_output import RENDERED_PR_BODY, make_outcome_output, make_output
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
 
 PR_URL = "https://github.com/owner/repo/pull/9"
@@ -91,12 +91,9 @@ class TestRun:
     def test_sets_no_pr_or_head_and_reads_no_commit_when_the_ticket_needs_the_car(
         self, tmp_path: Path
     ) -> None:
-        agent_output = {
-            "outcome": "needs_car",
-            "needs_dut_run": False,
-            "car_variant": "copper",
-            "needs_car_reason": "Only on the car.",
-        }
+        agent_output = make_outcome_output(
+            "needs_car", car_variant="copper", reason="Only on the car."
+        )
         env = {**ENV, "AFK_AGENT_OUTPUT": json.dumps(agent_output)}
         gh, git = GhSpy(), GitSpy()
         output = tmp_path / "output"

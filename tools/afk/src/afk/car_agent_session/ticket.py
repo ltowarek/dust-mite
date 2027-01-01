@@ -1,12 +1,21 @@
 """Find and fix a needs-car ticket: its refusals, its prompt and its writes."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, assert_never
+from typing import assert_never
 
 from afk import ticket_publish
+from afk.agent_output import (
+    CAR_TICKET,
+    Blocked,
+    CarTicketOutput,
+    DutRun,
+    Fixed,
+    Reported,
+    SpecGap,
+)
 from afk.car_agent import Checkout
 from afk.car_agent_session.dut_run import check_runs, failing_suites, pass_refusal
 from afk.car_agent_session.target import (
@@ -15,8 +24,6 @@ from afk.car_agent_session.target import (
     conversation,
     covered_follow_ups,
     follow_ups,
-    hand_over_prompt,
-    read_package_file,
     render,
 )
 from afk.comment import CommentBody
@@ -125,22 +132,22 @@ def _stopped(ticket: WorkedTicket, summary: str, reason: str) -> list[Effect]:
 
 
 def _not_fixed(
-    ticket: WorkedTicket, output: Mapping[str, Any], reason: str
+    ticket: WorkedTicket, runs: Sequence[DutRun], reported: Reported, reason: str
 ) -> list[Effect]:
-    failing = failing_suites(output["dut_runs"])
+    failing = failing_suites(runs)
     if failing:
         reason = f"{reason} Suites that failed in the last DUT run: "
         reason += f"{', '.join(failing)}."
-    covered = covered_follow_ups(output)
+    covered = covered_follow_ups(reported)
     comments = [Comment(number=ticket.number, body=covered)] if covered else []
     summary = "The car agent session could not fix this ticket"
     return [*comments, *_stopped(ticket, summary, reason)]
 
 
 def _spec_gap(
-    ticket: WorkedTicket, run: PublishedWork, output: Mapping[str, Any]
+    ticket: WorkedTicket, run: PublishedWork, outcome: SpecGap, reported: Reported
 ) -> list[Effect]:
-    effects = ticket_publish.plan(output, run, None)
+    effects = ticket_publish.spec_gap(outcome, reported, run)
     if ticket.spec is None:
         return effects
     reason = "It has a spec gap, whose questions are on it."
@@ -172,7 +179,7 @@ def _implemented(ticket: WorkedTicket, sha: str) -> list[Effect]:
 def plan(
     ticket: WorkedTicket,
     received: Received,
-    output: Mapping[str, Any],
+    output: CarTicketOutput,
     open_pr: str | None,
 ) -> Plan:
     """Return the writes that end the ticket's work, from the agent's output."""
@@ -184,33 +191,40 @@ def plan(
         last_run=ticket.last_run,
         url=None,
     )
-    issues = follow_ups(ticket.number, output)
-    if output["outcome"] == "spec_gap":
-        return Plan(None, [*issues, *_spec_gap(ticket, run, output)])
-    if output["outcome"] == "blocked":
-        return Plan(None, [*issues, *_not_fixed(ticket, output, output["reason"])])
+    reported = output.reported
+    issues = follow_ups(ticket.number, reported)
+    match output.outcome:
+        case SpecGap() as outcome:
+            gap = _spec_gap(ticket, run, outcome, reported)
+            return Plan(None, [*issues, *gap])
+        case Blocked(reason=reason, dut_runs=runs):
+            blocked = _not_fixed(ticket, runs, reported, reason)
+            return Plan(None, [*issues, *blocked])
+        case Fixed() as fixed:
+            pass
+        case outcome:
+            assert_never(outcome)
     if received.added:
-        refusal = pass_refusal(received.tip, output["dut_runs"])
+        refusal = pass_refusal(received.tip, fixed.dut_runs)
     else:
         refusal = "The agent reported a fix, but it committed nothing."
     if refusal is not None:
-        return Plan(None, [*issues, *_not_fixed(ticket, output, refusal)])
-    covered = covered_follow_ups(output)
+        blocked = _not_fixed(ticket, fixed.dut_runs, reported, refusal)
+        return Plan(None, [*issues, *blocked])
+    covered = covered_follow_ups(reported)
     # An earlier last run may have left the spec's PR waiting for a DUT run.
     label = needs_car(CAR_VARIANT)
     waiting = ticket.last_run and open_pr is not None
     return Plan(
         PushBranch(repository=ticket.repository, branch=ticket.branch),
         [
-            *check_runs(output["dut_runs"], received.added),
+            *check_runs(fixed.dut_runs, received.added),
             *(
                 [EditPullRequestLabels(branch=ticket.branch, remove=(label,))]
                 if waiting
                 else []
             ),
-            *ticket_publish.pull_request(
-                {**output, "needs_dut_run": False}, run, open_pr
-            ),
+            *ticket_publish.pull_request(fixed.pr, None, run, open_pr),
             *issues,
             *(
                 [CommentPullRequest(branch=ticket.branch, body=covered)]
@@ -233,6 +247,7 @@ class TicketTarget:
     spec_conversation: str | None
     head_owner = "branch"
     runs_skills = True
+    output_kind = CAR_TICKET
 
     @property
     def labelled(self) -> int:
@@ -240,12 +255,8 @@ class TicketTarget:
         return self.ticket.labelled
 
     @property
-    def schema(self) -> str:
-        """The JSON schema of the agent's structured output."""
-        return read_package_file("ticket_output.schema.json")
-
-    def prompt(self, python: str) -> str:
-        """Return the agent's prompt, whose hand-over runs `python`."""
+    def prompt(self) -> str:
+        """The agent's prompt."""
         spec = ""
         if self.spec_conversation is not None:
             spec = render(
@@ -262,7 +273,6 @@ class TicketTarget:
             commit=self.checkout.commit,
             ticket=self.conversation,
             spec=spec,
-            hand_over=hand_over_prompt(self.schema, python),
         )
 
     def failed(self, summary: str, reason: str, /) -> list[Effect]:
@@ -280,7 +290,7 @@ class TicketTarget:
         gh: Runner,
         env: Mapping[str, str],
         received: Received,
-        output: Mapping[str, Any],
+        output: CarTicketOutput,
         /,
     ) -> Plan:
         """Return the writes that the agent's structured output leads to."""

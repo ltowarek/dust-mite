@@ -69,6 +69,11 @@ class TestAgentError:
                 "",
                 id="reads nothing from an error without a message",
             ),
+            pytest.param(
+                [{"type": "result", "is_error": True, "errors": ["No title.", "End."]}],
+                "No title.\nEnd.",
+                id="reads the errors of an agent that ran out of attempts",
+            ),
             pytest.param([], "", id="reads nothing from an empty execution"),
         ],
     )

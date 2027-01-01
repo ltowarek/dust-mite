@@ -4,9 +4,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib import resources
 from string import Template
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from afk.agent import already_covered, follow_up_issues
+from afk.agent_output import AgentOutput, OutputKind, Reported
 from afk.car_agent import Checkout
 from afk.comment import CommentBody
 from afk.effects import CreateIssue, Effect, PushBranch
@@ -30,7 +31,10 @@ class Plan:
     writes: list[Effect]
 
 
-class SessionTarget(Protocol):
+Output = TypeVar("Output", bound=AgentOutput)
+
+
+class SessionTarget(Protocol[Output]):
     """The ticket or PR that a session works."""
 
     @property
@@ -49,8 +53,8 @@ class SessionTarget(Protocol):
         ...
 
     @property
-    def schema(self) -> str:
-        """The JSON schema of the agent's structured output."""
+    def output_kind(self) -> OutputKind[Output]:
+        """The kind of the agent's structured output."""
         ...
 
     @property
@@ -58,8 +62,9 @@ class SessionTarget(Protocol):
         """Whether the agent's prompt names a skill of the skills plugin."""
         ...
 
-    def prompt(self, python: str) -> str:
-        """Return the agent's prompt, whose hand-over runs `python`."""
+    @property
+    def prompt(self) -> str:
+        """The agent's prompt."""
         ...
 
     def failed(self, summary: str, reason: str, /) -> list[Effect]:
@@ -75,26 +80,21 @@ class SessionTarget(Protocol):
         gh: Runner,
         env: Mapping[str, str],
         received: Received,
-        output: Mapping[str, Any],
+        output: Output,
         /,
     ) -> Plan:
         """Return the writes that the agent's structured output leads to."""
         ...
 
 
-def read_package_file(name: str) -> str:
+def _read_package_file(name: str) -> str:
     """Return the text of this package's file `name`."""
     return resources.files("afk.car_agent_session").joinpath(name).read_text()
 
 
 def render(template: str, **values: object) -> str:
     """Return this package's file `template` with `values`."""
-    return Template(read_package_file(template)).substitute(values).strip()
-
-
-def hand_over_prompt(schema: str, python: str) -> str:
-    """Return the prompt's last section, which ends the agent's work."""
-    return render("hand_over_prompt.md", python=python, schema=schema.strip())
+    return Template(_read_package_file(template)).substitute(values).strip()
 
 
 def _author(entry: Mapping[str, Any]) -> str:
@@ -118,16 +118,16 @@ def conversation(view: Mapping[str, Any]) -> str:
     return "\n\n".join(parts)
 
 
-def follow_ups(number: int, output: Mapping[str, Any]) -> list[CreateIssue]:
+def follow_ups(number: int, reported: Reported) -> list[CreateIssue]:
     """Return the follow-up tickets that the agent found while working `number`."""
     worked = f"while working #{number}"
     header = f"> *Follow-up ticket filed by an AFK agent session {worked}.*"
-    return follow_up_issues(output, header)
+    return follow_up_issues(reported, header)
 
 
-def covered_follow_ups(output: Mapping[str, Any]) -> str:
+def covered_follow_ups(reported: Reported) -> str:
     """Return the comment that lists the follow-ups already covered, if any."""
-    covered = already_covered(output)
+    covered = already_covered(reported)
     if not covered:
         return ""
     summary = "Follow-ups this car agent session found are already covered."

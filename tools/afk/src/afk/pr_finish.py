@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar, Self
 
 from afk import finish
+from afk.agent_output import AgentOutput, OutputKind
 from afk.effects import Effect
 from afk.finish import AfkRun, Needs
 
@@ -15,12 +16,13 @@ class PrFinish:
 
     needs: Needs
     agent_job: ClassVar[str]
+    output_kind: ClassVar[OutputKind[AgentOutput]]
     command: ClassVar[str]
 
     @classmethod
     def parse(cls, needs: Mapping[str, Any]) -> Self:
         """Read the finish job's `needs` context."""
-        return cls(needs=Needs.parse(needs, cls.agent_job))
+        return cls(needs=Needs.parse(needs, cls.agent_job, cls.output_kind))
 
     def worked(self, run: AfkRun) -> int:
         """Return the PR."""

@@ -8,7 +8,7 @@ from afk.writer import Writer
 from tests.git_repository import GIT, Repository, make_origin
 from tests.test_doubles import GhSpy, read_outputs
 
-OUTPUT = json.dumps({"outcome": "done", "needs_dut_run": False})
+OUTPUT = json.dumps({"outcome": {"done": {}}})
 
 
 def run_hand_over(

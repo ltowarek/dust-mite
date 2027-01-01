@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 
 from afk import finish
+from afk.agent_output import PR_RUN
 from afk.effects import Comment, Effect
 from afk.finish import AfkRun
 from afk.pr_finish import PrFinish
@@ -14,6 +15,7 @@ class RunPrFinish(PrFinish):
     """The afk-run-pr workflow's part of the finish phase."""
 
     agent_job = "implement"
+    output_kind = PR_RUN
     command = "/afk implement"
 
     def failure(self, _run: AfkRun) -> str:

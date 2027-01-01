@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 
 from afk import finish
+from afk.agent_output import UPDATE_BRANCH
 from afk.effects import Effect
 from afk.finish import AfkRun
 from afk.pr_finish import PrFinish
@@ -14,6 +15,7 @@ class UpdateBranchFinish(PrFinish):
     """The afk-update-branch workflow's part of the finish phase."""
 
     agent_job = "update-branch"
+    output_kind = UPDATE_BRANCH
     command = "/afk update-branch"
 
     def failure(self, _run: AfkRun) -> str:

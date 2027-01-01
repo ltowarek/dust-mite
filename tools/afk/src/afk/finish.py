@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from afk.agent import already_covered, follow_up_issues
+from afk.agent_output import AgentOutput, InvalidOutput, OutputKind, Reported
 from afk.comment import CommentBody
 from afk.effects import (
     CloseIssue,
@@ -39,6 +40,15 @@ class AfkRun:
     eyes_reaction_id: int | None = None
 
 
+def _reported(kind: OutputKind[AgentOutput], text: str) -> Reported:
+    """Return the follow-ups in an agent's output, or none when it is invalid."""
+    match kind.parse(text):
+        case InvalidOutput():
+            return Reported()
+        case output:
+            return output.reported
+
+
 @dataclass(frozen=True)
 class Needs:
     """How the run's check, agent and publish jobs ended, and what every run reads."""
@@ -47,21 +57,22 @@ class Needs:
     refusal: str
     agent_result: str
     publish_result: str
-    agent_output: Mapping[str, Any]
+    reported: Reported
     agent_error: str
 
     @classmethod
-    def parse(cls, needs: Mapping[str, Any], agent_job: str) -> "Needs":
+    def parse(
+        cls, needs: Mapping[str, Any], agent_job: str, kind: OutputKind[AgentOutput]
+    ) -> "Needs":
         """Read the finish job's `needs` context, whose `agent_job` runs the agent."""
         check = needs["check"]["outputs"]
         agent = needs[agent_job]["outputs"]
-        agent_output = agent.get("agent-output")
         return cls(
             check_result=needs["check"]["result"],
             refusal=check.get("refusal", ""),
             agent_result=needs[agent_job]["result"],
             publish_result=needs["publish"]["result"],
-            agent_output=json.loads(agent_output) if agent_output else {},
+            reported=_reported(kind, agent.get("agent-output") or ""),
             agent_error=agent.get("agent-error", ""),
         )
 
@@ -200,12 +211,12 @@ def _follow_ups(run: AfkRun, workflow: WorkflowFinish) -> list[Effect]:
         "> *Follow-up ticket filed by an AFK agent session while working "
         f"#{workflow.worked(run)}.* ([run]({run.url}))"
     )
-    return [*follow_up_issues(workflow.needs.agent_output, header)]
+    return [*follow_up_issues(workflow.needs.reported, header)]
 
 
 def covered_follow_ups(needs: Needs) -> str:
     """Return the comment that lists the follow-ups already covered, if any."""
-    covered = already_covered(needs.agent_output)
+    covered = already_covered(needs.reported)
     if not covered:
         return ""
     return CommentBody(

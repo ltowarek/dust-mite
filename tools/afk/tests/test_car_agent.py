@@ -3,7 +3,7 @@
 import json
 import re
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -12,6 +12,7 @@ import jwt
 import pytest
 
 from afk.car_agent import (
+    AgentExit,
     AgentInputs,
     AgentRun,
     AgentTask,
@@ -22,8 +23,9 @@ from afk.car_agent import (
     read_plugin_folder,
     start_agent,
 )
-from afk.runner import Runner
+from afk.runner import Runner, runner
 from tests.car_key import CarKey
+from tests.git_repository import Repository, make_origin
 from tests.test_doubles import GhSpy, GitCall, GitSpy
 
 MINTED = "ghs_minted"
@@ -42,6 +44,10 @@ GH_ANSWERS: dict[tuple[str, ...], str] = {
 EXIT_STATUS = 3
 TIMED_OUT = 124
 PLUGIN = Path("/plugins/mattpocock-skills/1.3.1")
+SCHEMA = '{"type": "object"}'
+TASK = AgentTask("Run.", SCHEMA, PLUGIN)
+OUTPUT = {"outcome": {"passed": {}}}
+RESULT = json.dumps({"type": "result", "structured_output": OUTPUT})
 CHECKOUT = Checkout("afk/issue-7", "head111", "afk/issue-7")
 
 
@@ -55,9 +61,10 @@ class ClaudeCall:
 
 
 class ClaudeSpy:
-    """Record every `claude` call, and end each with `exit_status`."""
+    """Record every `claude` call, and end each with `stdout` and `exit_status`."""
 
-    def __init__(self, exit_status: int = 0) -> None:
+    def __init__(self, stdout: str = RESULT, exit_status: int = 0) -> None:
+        self._stdout = stdout
         self._exit_status = exit_status
         self.calls: list[ClaudeCall] = []
 
@@ -65,8 +72,10 @@ class ClaudeSpy:
         def run(args: Sequence[str], env: Mapping[str, str]) -> str:
             self.calls.append(ClaudeCall(list(args), cwd, dict(env)))
             if self._exit_status != 0:
-                raise subprocess.CalledProcessError(self._exit_status, args)
-            return ""
+                raise subprocess.CalledProcessError(
+                    self._exit_status, args, self._stdout
+                )
+            return self._stdout
 
         return run
 
@@ -81,11 +90,11 @@ class LauncherSpy:
         self.git_calls_before: list[GitCall] = []
         self.drop_existed: bool = False
 
-    def __call__(self, _: Mapping[str, str], agent: AgentInputs) -> int:
+    def __call__(self, _: Mapping[str, str], agent: AgentInputs) -> AgentExit:
         self.launches.append(agent)
         self.git_calls_before = list(self._git.calls)
         self.drop_existed = agent.drop.is_dir()
-        return self._exit_status
+        return AgentExit(self._exit_status)
 
 
 @dataclass(frozen=True)
@@ -104,7 +113,7 @@ def start(
         ENV,
         checkout,
         tmp_path,
-        AgentTask("Run the DUT run.", PLUGIN),
+        TASK,
     )
     return Started(run, launcher)
 
@@ -162,16 +171,14 @@ class TestStartAgent:
         started = start(tmp_path)
 
         workspace, drop = tmp_path / "workspace", tmp_path / "drop"
-        assert started.launcher.launches == [
-            AgentInputs(workspace, drop, AgentTask("Run the DUT run.", PLUGIN))
-        ]
+        assert started.launcher.launches == [AgentInputs(workspace, drop, TASK)]
 
     def test_reports_the_agent_s_exit_status_and_its_drop_folder(
         self, tmp_path: Path
     ) -> None:
         started = start(tmp_path, exit_status=EXIT_STATUS)
 
-        assert started.run == AgentRun(EXIT_STATUS, tmp_path / "drop")
+        assert started.run == AgentRun(AgentExit(EXIT_STATUS), tmp_path / "drop")
 
     def test_clones_the_pr_s_branch_in_full_at_its_commit_before_the_agent_starts(
         self, tmp_path: Path
@@ -215,81 +222,142 @@ class TestStartAgent:
         assert started.launcher.drop_existed
 
 
-def launch(tmp_path: Path, host_env: Mapping[str, str], claude: ClaudeSpy) -> int:
-    agent = AgentInputs(
-        tmp_path / "workspace", tmp_path / "drop", AgentTask("Run.", PLUGIN)
-    )
-    return launch_on_host(claude, host_env, agent)
+def launch(
+    tmp_path: Path, claude: Callable[[Path], Runner], task: AgentTask = TASK
+) -> AgentExit:
+    """Launch the agent in an empty workspace, with the maintainer's tokens set."""
+    tokens = {"GH_TOKEN": "gho_me", "AFK_APP_TOKEN": "ghs_rw"}
+    agent = AgentInputs(tmp_path / "workspace", tmp_path / "drop", task)
+    return launch_on_host(claude, git_stub, {**HOST_ENV, **tokens}, agent)
+
+
+def git_stub(_: Path) -> Runner:
+    return GitSpy({("rev-list", "--count"): "0\n"})
+
+
+def launch_in_repository(
+    workspace: Repository, tmp_path: Path, claude: ClaudeSpy
+) -> Path:
+    """Launch the agent in `workspace` with real `git`, and return its drop folder."""
+    drop = tmp_path / "drop"
+    # As a session runs it: the folder, not a git variable, selects the repository.
+    env = {
+        key: value
+        for key, value in workspace.env.items()
+        if key not in ("GIT_DIR", "GIT_WORK_TREE")
+    }
+
+    def git_in(cwd: Path) -> Runner:
+        return runner("git", cwd)
+
+    launch_on_host(claude, git_in, env, AgentInputs(workspace.path, drop, TASK))
+    return drop
+
+
+ARGS = ["-p", "Run.", "--permission-mode", "auto", "--max-turns", "200"]
+ARGS += ["--model", "opus", "--effort", "medium"]
+ARGS += ["--output-format", "json", "--json-schema", SCHEMA]
 
 
 class TestLaunchOnHost:
-    def test_runs_claude_on_the_prompt_in_auto_mode_capped_in_the_workspace(
-        self, tmp_path: Path
+    @pytest.mark.parametrize(
+        ("task", "args"),
+        [
+            pytest.param(
+                TASK, [*ARGS, "--plugin-dir", str(PLUGIN)], id="with its plugin"
+            ),
+            pytest.param(
+                AgentTask("Run.", SCHEMA, None),
+                ARGS,
+                id="without a plugin it needs not",
+            ),
+        ],
+    )
+    def test_runs_claude_capped_in_the_workspace(
+        self, tmp_path: Path, task: AgentTask, args: list[str]
     ) -> None:
         claude = ClaudeSpy()
 
-        launch(tmp_path, HOST_ENV, claude)
-
-        agent_env = {
-            **HOST_ENV,
-            "GH_CONFIG_DIR": str(tmp_path / "gh-config"),
-            "GH_TOKEN": "none",
-            "AFK_AGENT_WORK_PATH": str(tmp_path / "drop"),
-        }
-        assert claude.calls == [
-            ClaudeCall(
-                [
-                    "-p",
-                    "Run.",
-                    "--permission-mode",
-                    "auto",
-                    "--max-turns",
-                    "200",
-                    "--model",
-                    "opus",
-                    "--effort",
-                    "medium",
-                    "--plugin-dir",
-                    str(PLUGIN),
-                ],
-                tmp_path / "workspace",
-                agent_env,
-            )
-        ]
-
-    def test_loads_no_plugin_for_a_prompt_without_skills(self, tmp_path: Path) -> None:
-        claude = ClaudeSpy()
-        task = AgentTask("Run.", None)
-        agent = AgentInputs(tmp_path / "workspace", tmp_path / "drop", task)
-
-        launch_on_host(claude, HOST_ENV, agent)
+        launch(tmp_path, claude, task)
 
         [call] = claude.calls
-        assert call.args == [
-            "-p",
-            "Run.",
-            "--permission-mode",
-            "auto",
-            "--max-turns",
-            "200",
-            "--model",
-            "opus",
-            "--effort",
-            "medium",
-        ]
+        assert (call.args, call.cwd) == (args, tmp_path / "workspace")
 
     def test_gives_the_agent_no_token_and_an_empty_gh_config(
         self, tmp_path: Path
     ) -> None:
         claude = ClaudeSpy()
-        host_env = {**HOST_ENV, "GH_TOKEN": "gho_me", "AFK_APP_TOKEN": "ghs_rw"}
 
-        launch(tmp_path, host_env, claude)
+        launch(tmp_path, claude)
 
+        gh_config = tmp_path / "gh-config"
+        agent_env = {**HOST_ENV, "GH_CONFIG_DIR": str(gh_config), "GH_TOKEN": "none"}
         [call] = claude.calls
-        tokens = {key: value for key, value in call.env.items() if "TOKEN" in key}
-        gh_config = list(Path(call.env["GH_CONFIG_DIR"]).iterdir())
-        assert (tokens, gh_config) == ({"GH_TOKEN": "none"}, [])
+        assert (call.env, list(gh_config.iterdir())) == (agent_env, [])
+
+    @pytest.mark.parametrize(
+        ("stdout", "expected"),
+        [
+            pytest.param(RESULT, json.dumps(OUTPUT), id="the structured output"),
+            pytest.param(
+                f'[{{"type": "system"}}, {RESULT}]',
+                json.dumps(OUTPUT),
+                id="the structured output that a verbose claude prints last",
+            ),
+            pytest.param(
+                '{"type": "result", "result": "Done."}',
+                "",
+                id="nothing for a result without structured output",
+            ),
+            pytest.param("Done.", "", id="nothing for text that is not JSON"),
+        ],
+    )
+    def test_hands_over(self, tmp_path: Path, stdout: str, expected: str) -> None:
+        ended = launch(tmp_path, ClaudeSpy(stdout))
+
+        handed_over = (tmp_path / "drop" / "agent-output.json").read_text()
+        assert (ended, handed_over) == (AgentExit(0), expected)
+
+    def test_hands_over_the_agent_s_commits(self, tmp_path: Path) -> None:
+        workspace = make_origin(tmp_path).clone("workspace")
+        head = workspace.commit("docs/b.md")
+
+        drop = launch_in_repository(workspace, tmp_path, ClaudeSpy())
+
+        bundle = str(drop / "agent.bundle")
+        assert workspace.git("bundle", "list-heads", bundle) == f"{head} HEAD\n"
+
+    def test_hands_over_an_output_too_large_for_an_environment_variable(
+        self, tmp_path: Path
+    ) -> None:
+        workspace = make_origin(tmp_path).clone("workspace")
+        output = {"output": "x" * 200_000}
+        claude = ClaudeSpy(json.dumps({"structured_output": output}))
+
+        drop = launch_in_repository(workspace, tmp_path, claude)
+
+        assert json.loads((drop / "agent-output.json").read_text()) == output
+
+    @pytest.mark.parametrize(
+        ("stdout", "error"),
+        [
+            pytest.param(
+                '{"type": "result", "is_error": true, "errors": ["No reason."]}',
+                "No reason.",
+                id="with the error that its result reports",
+            ),
+            pytest.param("", "", id="without an error when it printed nothing"),
+        ],
+    )
+    def test_reports_a_failed_agent_and_hands_over_nothing(
+        self, tmp_path: Path, stdout: str, error: str
+    ) -> None:
+        ended = launch(tmp_path, ClaudeSpy(stdout, EXIT_STATUS))
+
+        assert (ended, (tmp_path / "drop").exists()) == (
+            AgentExit(EXIT_STATUS, error),
+            False,
+        )
 
     def test_caps_turns_as_the_afk_run_workflows_do(self) -> None:
         workflows = Path(__file__).parents[3] / ".github/workflows"
@@ -329,13 +397,6 @@ class TestLaunchOnHost:
             "afk-update-branch.yml": {value},
         }
 
-    def test_returns_the_agent_s_exit_status(self, tmp_path: Path) -> None:
-        claude = ClaudeSpy(exit_status=EXIT_STATUS)
-
-        status = launch(tmp_path, HOST_ENV, claude)
-
-        assert status == EXIT_STATUS
-
     def test_returns_timeout_s_status_when_the_agent_runs_out_of_time(
         self, tmp_path: Path
     ) -> None:
@@ -345,11 +406,7 @@ class TestLaunchOnHost:
 
             return run
 
-        agent = AgentInputs(
-            tmp_path / "workspace", tmp_path / "drop", AgentTask("Run.", PLUGIN)
-        )
-
-        assert launch_on_host(out_of_time_stub, HOST_ENV, agent) == TIMED_OUT
+        assert launch(tmp_path, out_of_time_stub) == AgentExit(TIMED_OUT)
 
 
 def make_claude_stub(plugins: list[dict[str, str]]) -> Runner:

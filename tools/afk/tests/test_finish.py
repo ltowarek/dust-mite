@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from afk.agent_output import TICKET_RUN, UPDATE_BRANCH
 from afk.finish import FailedStep, Needs, failed_step, job_errors
 from tests.finish_context import SEP
 
@@ -20,7 +21,7 @@ class TestNeeds:
                 "publish": {"result": "skipped", "outputs": {}},
             }
 
-            parsed = Needs.parse(context, "update-branch")
+            parsed = Needs.parse(context, "update-branch", UPDATE_BRANCH)
 
             assert (parsed.failed, parsed.implemented, parsed.agent_error) == (
                 True,
@@ -35,7 +36,7 @@ class TestNeeds:
                 "publish": {"result": "failure", "outputs": {}},
             }
 
-            parsed = Needs.parse(context, "implement")
+            parsed = Needs.parse(context, "implement", TICKET_RUN)
 
             assert (parsed.failed, parsed.implemented) == (True, False)
 
