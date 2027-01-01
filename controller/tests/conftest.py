@@ -1,4 +1,6 @@
 import pytest
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -27,3 +29,9 @@ def pytest_collection_modifyitems(
             continue
         reason = marker.kwargs.get("reason", "requires --dut")
         item.add_marker(pytest.mark.skip(reason=reason))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def global_tracer_provider() -> None:
+    """Set the global `TracerProvider` once, since OpenTelemetry ignores later calls."""
+    trace.set_tracer_provider(TracerProvider())

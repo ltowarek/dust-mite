@@ -41,13 +41,23 @@ If checks fail, apply automatic fixes:
   - Streamer-spy-based: runs against an in-process WebSocket server standing in for the streamer; runs in CI.
   - Full-stack (`tests/e2e/full_stack.test.js`): runs against the real running stack; on-demand only, not run in CI.
 
-Run specific suites:
+`run_tests.sh` runs everything CI runs: `run_vitest.sh`, then `run_e2e_tests.sh`.
+It takes no arguments.
+
+Run one test tool on its own, with the tool's own arguments passed through:
+
+| Script | Runs |
+|---|---|
+| `run_vitest.sh` | Vitest with coverage: the unit and integration tests |
+| `run_e2e_tests.sh` | Playwright's `firefox` project: the streamer-spy-based E2E tests |
+| `run_full_stack_tests.sh` | Playwright's `full_stack` project: the full-stack E2E tests, which need the running headless stack |
 
 ```bash
-./scripts/run_tests.sh tests/unit
-./scripts/run_tests.sh tests/integration
-./scripts/run_tests.sh tests/e2e
-./scripts/run_tests.sh tests/e2e/full_stack
+./scripts/run_vitest.sh tests/unit
+./scripts/run_vitest.sh tests/integration
+./scripts/run_e2e_tests.sh
+./scripts/run_e2e_tests.sh tests/e2e/index.test.js
+./scripts/run_full_stack_tests.sh
 ```
 
 ## Full-stack E2E tests
@@ -67,7 +77,7 @@ Execute tests inside it:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.headless.yml exec test-runner npm ci
-docker compose -f docker-compose.yml -f docker-compose.headless.yml exec test-runner scripts/run_tests.sh tests/e2e/full_stack
+docker compose -f docker-compose.yml -f docker-compose.headless.yml exec test-runner scripts/run_full_stack_tests.sh
 ```
 
 The test-runner connects to the `js` and `mimir` containers over the Docker network; no port forwarding to the host is required.

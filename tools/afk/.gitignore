@@ -11,3 +11,4 @@ results.xml
 
 .venv
 venv/
+build/
