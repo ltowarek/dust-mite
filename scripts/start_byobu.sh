@@ -13,7 +13,7 @@ byobu split-window -v -t 'dust-mite:0.{right}' # top-right / bottom-right
 
 # Top-left: C++ monitor
 byobu send-keys -t 'dust-mite:0.{top-left}' \
-    'docker compose exec cpp /home/dustmite/run_cpp.sh; exec bash' Enter
+    'docker compose exec cpp /home/dustmite/run_serial_monitor.sh; exec bash' Enter
 
 # Top-right: Python streamer
 byobu send-keys -t 'dust-mite:0.{top-right}' \

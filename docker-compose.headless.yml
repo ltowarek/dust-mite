@@ -1,6 +1,6 @@
 services:
   cpp:
-    command: script -q -c "/home/dustmite/run_cpp.sh" /dev/null
+    command: script -q -c "/home/dustmite/run_serial_monitor.sh" /dev/null
 
   python:
     command: /home/dustmite/workspace/controller/scripts/run_streamer.sh
