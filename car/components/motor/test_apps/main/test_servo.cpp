@@ -1,47 +1,14 @@
 #include "servo.hpp"
 #include "unity.h"
-#include "esp_log.h"
 
-TEST_CASE("pan", "[servo]") {
-  int angle = 0;
-  ESP_LOGI("test", "Angle: %d", angle);
-  move_pan(angle);
-  vTaskDelay(pdMS_TO_TICKS(1000));
-
-  angle = 90;
-  ESP_LOGI("test", "Angle: %d", angle);
-  move_pan(angle);
-  vTaskDelay(pdMS_TO_TICKS(1000));
-
-  angle = -90;
-  ESP_LOGI("test", "Angle: %d", angle);
-  move_pan(angle);
-  vTaskDelay(pdMS_TO_TICKS(1000));
-
-  angle = 0;
-  ESP_LOGI("test", "Angle: %d", angle);
-  move_pan(angle);
-  vTaskDelay(pdMS_TO_TICKS(1000));
+TEST_CASE("servo_pulse_width_at_minus_90_degrees", "[servo]") {
+  TEST_ASSERT_EQUAL_UINT32(2400, servo_pulse_width_us(-90));
 }
 
-TEST_CASE("tilt", "[servo]") {
-  int angle = 0;
-  ESP_LOGI("test", "Angle: %d", angle);
-  move_tilt(angle);
-  vTaskDelay(pdMS_TO_TICKS(1000));
+TEST_CASE("servo_pulse_width_at_0_degrees", "[servo]") {
+  TEST_ASSERT_EQUAL_UINT32(1450, servo_pulse_width_us(0));
+}
 
-  angle = 90;
-  ESP_LOGI("test", "Angle: %d", angle);
-  move_tilt(angle);
-  vTaskDelay(pdMS_TO_TICKS(1000));
-
-  angle = -90;
-  ESP_LOGI("test", "Angle: %d", angle);
-  move_tilt(angle);
-  vTaskDelay(pdMS_TO_TICKS(1000));
-
-  angle = 0;
-  ESP_LOGI("test", "Angle: %d", angle);
-  move_tilt(angle);
-  vTaskDelay(pdMS_TO_TICKS(1000));
+TEST_CASE("servo_pulse_width_at_90_degrees", "[servo]") {
+  TEST_ASSERT_EQUAL_UINT32(500, servo_pulse_width_us(90));
 }
