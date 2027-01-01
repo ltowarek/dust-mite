@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from afk.car_agent_session.item import Plan
 from afk.car_agent_session.pull_request import WorkedPullRequest, plan
+from afk.car_agent_session.target import Plan
 from afk.effects import (
     Comment,
     CreateIssue,
@@ -568,17 +568,13 @@ class TestRun:
             as_json([IN_PROGRESS, RELEASE]),
         )
 
-    def test_refuses_without_a_write_when_the_skills_are_not_installed(
-        self, tmp_path: Path, car_key: CarKey
-    ) -> None:
-        agent = AgentLauncherSpy(None)
+    def test_needs_no_skills_plugin(self, tmp_path: Path, car_key: CarKey) -> None:
+        agent = AgentLauncherSpy(make_passed_output(make_dut_run(HEAD, PASS)))
 
         session = run_session(tmp_path, car_key, replace(make_car(agent), plugins="[]"))
 
-        assert (type(session.ended), session.effects, agent.prompts) == (
-            SystemExit,
-            [],
-            [],
+        assert session.effects == as_json(
+            [IN_PROGRESS, PASSED_ON_HEAD, *make_ready_effects(7), RELEASE]
         )
 
     def test_releases_the_pr_when_marking_it_in_progress_fails(

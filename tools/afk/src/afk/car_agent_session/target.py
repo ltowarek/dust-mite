@@ -30,7 +30,7 @@ class Plan:
     writes: list[Effect]
 
 
-class Item(Protocol):
+class SessionTarget(Protocol):
     """The ticket or PR that a session works."""
 
     @property
@@ -53,16 +53,21 @@ class Item(Protocol):
         """The JSON schema of the agent's structured output."""
         ...
 
+    @property
+    def runs_skills(self) -> bool:
+        """Whether the agent's prompt names a skill of the skills plugin."""
+        ...
+
     def prompt(self, python: str) -> str:
         """Return the agent's prompt, whose hand-over runs `python`."""
         ...
 
     def failed(self, summary: str, reason: str, /) -> list[Effect]:
-        """Return the writes that block the item; `summary` ends before its kind."""
+        """Return the writes that block the target; `summary` ends before its kind."""
         ...
 
     def refused(self, reason: str, /) -> list[Effect]:
-        """Return the writes that block the item after a refused hand-over."""
+        """Return the writes that block the target after a refused hand-over."""
         ...
 
     def plan(

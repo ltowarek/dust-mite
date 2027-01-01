@@ -27,8 +27,8 @@ from afk.car_agent import (
     read_plugin_folder,
     start_agent,
 )
-from afk.car_agent_session.item import Item, Received
 from afk.car_agent_session.pull_request import read_pull_request
+from afk.car_agent_session.target import Received, SessionTarget
 from afk.car_agent_session.ticket import read_ticket
 from afk.effects import EditLabels, Effect
 from afk.git import read_head, run_git
@@ -109,39 +109,39 @@ def on_host(gh: Runner) -> SessionTools:
 
 @dataclass(frozen=True)
 class _Clone:
-    """The session's clone for `item`, which takes in the agent's commits."""
+    """The session's clone for `target`, which takes in the agent's commits."""
 
     git: Runner
     env: Mapping[str, str]
-    item: Item
+    target: SessionTarget
 
 
 def _received(clone: _Clone) -> Received:
     """Return the commits that the session's clone took in."""
     git, env = clone.git, clone.env
     tip = read_head(git, env)
-    base = clone.item.checkout.commit
+    base = clone.target.checkout.commit
     added = run_git(git, env, ["rev-list", f"{base}..{tip}"]).split()
     return Received(tip, frozenset(added))
 
 
 def _push_failed(clone: _Clone) -> list[Effect]:
-    """Return the writes that block an item whose fix could not be pushed."""
-    item = clone.item
-    base = item.checkout.commit
-    remote = ["ls-remote", "origin", f"refs/heads/{item.checkout.branch}"]
+    """Return the writes that block a target whose fix could not be pushed."""
+    target = clone.target
+    base = target.checkout.commit
+    remote = ["ls-remote", "origin", f"refs/heads/{target.checkout.branch}"]
     remote_head = run_git(clone.git, clone.env, remote).split("\t")[0]
-    if item.checkout.source != item.checkout.branch:
-        reason = f"The push of the new branch `{item.checkout.branch}` failed."
+    if target.checkout.source != target.checkout.branch:
+        reason = f"The push of the new branch `{target.checkout.branch}` failed."
     elif not remote_head:
-        branch = item.checkout.branch
+        branch = target.checkout.branch
         reason = f"The branch `{branch}` was deleted during the DUT run."
     elif remote_head == base:
-        reason = f"The push failed with the {item.head_owner}'s head still at {base}."
+        reason = f"The push failed with the {target.head_owner}'s head still at {base}."
     else:
         moved = f"from {base} to {remote_head}"
-        reason = f"The {item.head_owner}'s head moved {moved} during the DUT run."
-    return item.failed("The car agent session could not push its fix to", reason)
+        reason = f"The {target.head_owner}'s head moved {moved} during the DUT run."
+    return target.failed("The car agent session could not push its fix to", reason)
 
 
 def _write_all(writer: Writer, effects: list[Effect]) -> None:
@@ -151,19 +151,19 @@ def _write_all(writer: Writer, effects: list[Effect]) -> None:
 
 def _publish(gh: Runner, clone: _Clone, writer: Writer, agent_run: AgentRun) -> None:
     """Take in the agent's hand-over, and make the writes that it leads to."""
-    item = clone.item
-    match _agent_output(agent_run, item.schema):
+    target = clone.target
+    match _agent_output(agent_run, target.schema):
         case AgentFailure(reason=reason):
             summary = "The car agent session's agent failed on"
-            _write_all(writer, item.failed(summary, reason))
+            _write_all(writer, target.failed(summary, reason))
             return
         case output:
             pass
     receive_env = {**clone.env, "AFK_AGENT_WORK_PATH": str(agent_run.drop)}
-    base = item.checkout.commit
-    if not receive_hand_over(clone.git, receive_env, writer, base, item.refused):
+    base = target.checkout.commit
+    if not receive_hand_over(clone.git, receive_env, writer, base, target.refused):
         return
-    planned = item.plan(gh, clone.env, _received(clone), output)
+    planned = target.plan(gh, clone.env, _received(clone), output)
     if planned.push is not None:
         try:
             writer.write(planned.push)
@@ -173,7 +173,7 @@ def _publish(gh: Runner, clone: _Clone, writer: Writer, agent_run: AgentRun) -> 
     _write_all(writer, planned.writes)
 
 
-def _read_item(tools: SessionTools, env: Mapping[str, str]) -> Item:
+def _read_target(tools: SessionTools, env: Mapping[str, str]) -> SessionTarget:
     """Return the ticket or PR `AFK_NUMBER`, or exit with why it is refused."""
     number = int(env["AFK_NUMBER"])
     endpoint = f"repos/{env['GH_REPO']}/issues/{number}"
@@ -187,9 +187,10 @@ def _read_item(tools: SessionTools, env: Mapping[str, str]) -> Item:
 def run(tools: SessionTools, env: Mapping[str, str], writer: Writer) -> None:
     """Work the ticket or PR `AFK_NUMBER` on the car, or refuse it without a write."""
     started = _with_token(tools.gh, env)
-    item = _read_item(tools, started)
-    task = AgentTask(item.prompt(sys.executable), read_plugin_folder(tools.claude, env))
-    release = EditLabels(number=item.labelled, remove=(Label.IN_PROGRESS,))
+    target = _read_target(tools, started)
+    plugin = read_plugin_folder(tools.claude, env) if target.runs_skills else None
+    task = AgentTask(target.prompt(sys.executable), plugin)
+    release = EditLabels(number=target.labelled, remove=(Label.IN_PROGRESS,))
     # The DUT run's containers may leave files that only root can delete.
     with tempfile.TemporaryDirectory(
         prefix="car-agent-session-", ignore_cleanup_errors=True
@@ -197,16 +198,16 @@ def run(tools: SessionTools, env: Mapping[str, str], writer: Writer) -> None:
         workdir = Path(folder)
         git = tools.git_in(workdir)
         try:
-            in_progress = EditLabels(number=item.labelled, add=(Label.IN_PROGRESS,))
+            in_progress = EditLabels(number=target.labelled, add=(Label.IN_PROGRESS,))
             writer.using(git, started).write(in_progress)
-            clone_at_head(git, env, item.checkout, workdir / "clone")
+            clone_at_head(git, env, target.checkout, workdir / "clone")
             agent_tools = AgentTools(git, tools.launcher)
             agent_run = start_agent(
-                agent_tools, env, item.checkout, workdir / "agent", task
+                agent_tools, env, target.checkout, workdir / "agent", task
             )
             # Minted after the agent, which may outlast a token's hour.
             ended_env = _with_token(tools.gh, env)
-            clone = _Clone(tools.git_in(workdir / "clone"), ended_env, item)
+            clone = _Clone(tools.git_in(workdir / "clone"), ended_env, target)
             ended = writer.using(clone.git, ended_env)
             _publish(tools.gh, clone, ended, agent_run)
             ended.write(release)

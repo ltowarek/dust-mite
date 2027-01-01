@@ -9,7 +9,7 @@ from typing import Any, assert_never
 from afk import ticket_publish
 from afk.car_agent import Checkout
 from afk.car_agent_session.dut_run import check_runs, failing_suites, pass_refusal
-from afk.car_agent_session.item import (
+from afk.car_agent_session.target import (
     Plan,
     Received,
     conversation,
@@ -221,7 +221,7 @@ def plan(
 
 
 @dataclass(frozen=True)
-class TicketItem:
+class TicketTarget:
     """A needs-car ticket, as a session works it."""
 
     ticket: WorkedTicket
@@ -230,6 +230,7 @@ class TicketItem:
     conversation: str
     spec_conversation: str | None
     head_owner = "branch"
+    runs_skills = True
 
     @property
     def labelled(self) -> int:
@@ -310,7 +311,7 @@ def _read_conversation(gh: Runner, env: Mapping[str, str], number: int) -> str:
 
 def read_ticket(
     gh: Runner, env: Mapping[str, str], number: int, now: datetime
-) -> TicketItem:
+) -> TicketTarget:
     """Return the ticket, or exit with why the session refuses it."""
     # An AFK run's check reads with the workflow's token, which a session lacks.
     check_env = {**env, Token.WORKFLOW: env[Token.APP]}
@@ -325,7 +326,7 @@ def read_ticket(
             pass
         case decision:
             assert_never(decision)
-    return TicketItem(
+    return TicketTarget(
         ticket,
         _read_checkout(gh, env, ticket.branch),
         state.ticket.url,

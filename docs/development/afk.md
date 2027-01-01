@@ -68,46 +68,46 @@ With the car connected, the maintainer starts a car agent session on one ticket 
 ./scripts/run_car_agent_session.sh <number>
 ```
 
-The session reads from GitHub whether the number is a ticket or a pull request.
-It works that one item, as an AFK run does; to work several, start one session after another.
+The session reads from GitHub whether the number, its target, is a ticket or a pull request.
+It works that one target, as an AFK run does; to work several, start one session after another.
 The script needs uv on the host, and runs the session as an AFK action runs its phase.
 It syncs the `afk` package and its locked runtime dependencies into a venv outside the repository, as the [setup-afk](../../.github/actions/setup-afk/action.yml) action does, rebuilding `afk` each time so that the session runs the checkout's own code, loads `.env`, sets `GH_REPO`, points `GITHUB_OUTPUT` at the terminal, and runs `python -m afk car-agent-session` with its own arguments.
-The session's decisions live in the `car_agent_session` package of the `afk` package: `pull_request` and `ticket` hold each item's refusals and writes, and the package itself runs the steps that they share.
+The session's decisions live in the `car_agent_session` package of the `afk` package: `pull_request` and `ticket` hold each kind of target's refusals and writes, and the package itself runs the steps that they share.
 A ticket's branch, pull request and comments come from the same `ticket_check` and `ticket_publish` modules as an AFK run's.
 The session takes no variant: `copper` is the only variant whose firmware is in the repository, so the package holds it as `CAR_VARIANT`.
 With `--dry-run`, every token that the session mints has read permissions only, and the session prints its planned writes as an `effects` output instead of making them; the agent and the car still run.
 
-The session refuses an item by printing the reason and exiting with an error, and writes nothing.
+The session refuses its target by printing the reason and exiting with an error, and writes nothing.
 It refuses:
 
 - a pull request that is not open, has auto-merge on, comes from a fork, lacks `needs-car:copper`, or carries `afk:blocked` or `afk:in-progress`
 - a ticket that is closed, is a spec, lacks `needs-car:copper` or `ready-for-agent`, carries `afk:blocked`, `afk:in-progress` or `afk:queued`, has an open blocking ticket, or already has an open pull request that closes it
 - a child ticket whose spec carries `afk:in-progress` or `afk:queued`, or that is not the one that the spec's next AFK run would take; the refusal names that one
-- any item, when the `mattpocock-skills` plugin is not installed
+- any ticket, when the `mattpocock-skills` plugin is not installed
 
 A spec's `afk:blocked` refuses nothing, because an AFK run that stops for the car sets it.
 
-Otherwise the session adds `afk:in-progress` first, so that no AFK run takes the item meanwhile, and removes it as its last write, whatever the outcome.
+Otherwise the session adds `afk:in-progress` first, so that no AFK run takes the target meanwhile, and removes it as its last write, whatever the outcome.
 As in an AFK run, a child ticket's spec carries `afk:in-progress` and `afk:blocked`, not the child ticket.
 
-The session mints a token with Contents, Pull requests, Issues and Checks write right before each batch of writes, as each AFK job mints its own at its start: one at the start, for its reads of the item and `afk:in-progress`, and one after the agent ends.
+The session mints a token with Contents, Pull requests, Issues and Checks write right before each batch of writes, as each AFK job mints its own at its start: one at the start, for its reads of the target and `afk:in-progress`, and one after the agent ends.
 An App installation token lasts an hour, and the agent may run 180 minutes, so no token is minted before the agent and used after it.
-The session starts one fresh agent in a full clone, with the item's prompt and output schema in the `car_agent_session` package; the prompt holds the item's title, body, comments and reviews, and those of a child ticket's spec.
+The session starts one fresh agent in a full clone, with the target's prompt and output schema in the `car_agent_session` package; the prompt holds the target's title, body, comments and reviews, and those of a child ticket's spec.
 The agent runs on the same model and effort as an AFK run.
-The `mattpocock-skills` plugin is installed per project, so it does not load in a clone by itself; the session passes its installed folder to the agent with `--plugin-dir`.
+The `mattpocock-skills` plugin is installed per project, so it does not load in a clone by itself; the session passes its installed folder to a ticket's agent with `--plugin-dir`.
 
 | | Pull request | Ticket |
 |---|---|---|
 | Branch | The pull request's | `car-agent/issue-<number>-<timestamp>` from `main`, or for a child ticket its spec's `agent/prd-<spec>-<slug>`, which starts from `main` when it does not exist yet |
 | Agent's work | Runs the DUT run on the head; when a suite fails, fixes the failure and runs the whole DUT run again, until no suite fails or it gives up | Follows the `implement` skill, as an AFK run's agent does, finds the cause on the car, fixes it, and ends with a passing DUT run on its last commit, or gives up |
-| Skills | `diagnosing-bugs` when a suite fails, and no other | `implement` and every skill that it names, `diagnosing-bugs` and `pr` |
+| Skills | None, as in an AFK run on a pull request | `implement` and every skill that it names, and `pr`, as in an AFK run on a ticket |
 
 The agent stops after 200 turns or 180 minutes; at the time cap, the session sends SIGTERM to the agent and waits for it to exit.
 The agent's own commands run in process groups of their own, so after the time cap or Ctrl-C a DUT run may keep running and leave the headless stack up; the maintainer stops it with `./scripts/stop_headless.sh`.
 The session takes in the agent's hand-over with `receive_hand_over`, with the commit that the agent's clone started at as the base.
 
 The agent's structured output lists every DUT run that it made, each with the commit that it tested and each suite as `pass`, `fail` or `not_run`.
-The session counts an item as passing only when its last DUT run is on the commit that the agent handed over and no suite of it failed; a ticket also needs at least one commit.
+The session counts its target as passing only when its last DUT run is on the commit that the agent handed over and no suite of it failed; a ticket also needs at least one commit.
 For a pull request, the session writes, by outcome:
 
 | Outcome | Writes |

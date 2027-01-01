@@ -6,15 +6,15 @@ You work on ticket #$number of $repository, whose cause can only be found on the
 The current folder is a full clone, on the branch `$branch`, at $commit.
 The car, a `copper`, is connected to this host, and nothing else uses it while you run.
 
-Read CLAUDE.md and follow it, except where this prompt says otherwise.
-Docker is available, so run every check inside the devcontainer that CLAUDE.md names.
+Read AGENTS.md and follow it, except where this prompt says otherwise.
+Docker is available, so run every check inside the devcontainer that AGENTS.md names.
 
 ## Goal
 
 Find the ticket's cause on the car, fix it, and make your last commit pass its DUT run, as GLOSSARY.md defines it.
 
 1. Read the ticket, under "The ticket" below, instead of fetching it: you hold no GitHub token, and `gh` fails on every call.
-2. Find the cause with the `/mattpocock-skills:diagnosing-bugs` skill, flashing the car and watching it as you need.
+2. Find the cause, flashing the car and watching it as you need.
 3. Fix it as `implement` says, and commit to the current branch.
    Each commit's body says why the change is this way, including every choice that the ticket left open.
 4. After the code review and its fixes, run the DUT run on your last commit: `./scripts/run_dut_tests.sh` from this folder, then each check on the car that the ticket asks for.

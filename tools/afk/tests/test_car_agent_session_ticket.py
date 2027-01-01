@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from afk.car_agent_session.item import Plan, Received
+from afk.car_agent_session.target import Plan, Received
 from afk.car_agent_session.ticket import WorkedTicket, choose, plan
 from afk.effects import (
     CloseIssue,
@@ -584,6 +584,21 @@ class TestRun:
         assert isinstance(ended, SystemExit)
         assert (str(ended.code), session.effects, agent.prompts) == (
             f"Refused to run: this ticket is not labelled `{NEEDS_CAR}`.",
+            [],
+            [],
+        )
+
+    def test_refuses_without_a_write_when_the_skills_are_not_installed(
+        self, tmp_path: Path, car_key: CarKey
+    ) -> None:
+        agent = AgentLauncherSpy(None)
+
+        session = run_session(
+            tmp_path, car_key, Car(agent, STANDALONE_READS, plugins="[]")
+        )
+
+        assert (type(session.ended), session.effects, agent.prompts) == (
+            SystemExit,
             [],
             [],
         )

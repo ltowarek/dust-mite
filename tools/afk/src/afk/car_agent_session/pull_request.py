@@ -8,7 +8,7 @@ from typing import Any, assert_never
 from afk import pr_check
 from afk.car_agent import Checkout
 from afk.car_agent_session.dut_run import check_runs, pass_refusal
-from afk.car_agent_session.item import (
+from afk.car_agent_session.target import (
     Plan,
     Received,
     conversation,
@@ -134,13 +134,14 @@ def _target(view: Mapping[str, Any]) -> PullRequest:
 
 
 @dataclass(frozen=True)
-class PullRequestItem:
+class PullRequestTarget:
     """A needs-car PR, as a session works it."""
 
     pr: PullRequest
     repository: str
     conversation: str
     head_owner = "PR"
+    runs_skills = False
 
     @property
     def checkout(self) -> Checkout:
@@ -192,10 +193,10 @@ class PullRequestItem:
 
 def read_pull_request(
     gh: Runner, env: Mapping[str, str], number: int
-) -> PullRequestItem:
+) -> PullRequestTarget:
     """Return the PR, or exit with why the session refuses it."""
     prompted = ("labels", "title", "body", "comments", "reviews")
     fields = ",".join((*pr_check.VIEW_FIELDS, *prompted))
     args = ["pr", "view", str(number), "--json", fields]
     view = json.loads(run_gh(gh, env, Token.APP, args))
-    return PullRequestItem(_target(view), env["GH_REPO"], conversation(view))
+    return PullRequestTarget(_target(view), env["GH_REPO"], conversation(view))

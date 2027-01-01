@@ -1,4 +1,4 @@
-"""Guards how a car agent session starts its agent for one item."""
+"""Guards how a car agent session starts its agent for one target."""
 
 import json
 import re
@@ -255,6 +255,27 @@ class TestLaunchOnHost:
                 tmp_path / "workspace",
                 agent_env,
             )
+        ]
+
+    def test_loads_no_plugin_for_a_prompt_without_skills(self, tmp_path: Path) -> None:
+        claude = ClaudeSpy()
+        task = AgentTask("Run.", None)
+        agent = AgentInputs(tmp_path / "workspace", tmp_path / "drop", task)
+
+        launch_on_host(claude, HOST_ENV, agent)
+
+        [call] = claude.calls
+        assert call.args == [
+            "-p",
+            "Run.",
+            "--permission-mode",
+            "auto",
+            "--max-turns",
+            "200",
+            "--model",
+            "opus",
+            "--effort",
+            "medium",
         ]
 
     def test_gives_the_agent_no_token_and_an_empty_gh_config(

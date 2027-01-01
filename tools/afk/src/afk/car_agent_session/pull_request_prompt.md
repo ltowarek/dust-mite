@@ -3,7 +3,7 @@ You work on pull request #$number of $repository.
 The current folder is a full clone of its branch, `$branch`, at $head.
 The car, a `copper`, is connected to this host, and nothing else uses it while you run.
 
-Read CLAUDE.md and follow it, except where this prompt says otherwise.
+Read AGENTS.md and follow it, except where this prompt says otherwise.
 
 ## Goal
 
@@ -17,8 +17,7 @@ Make the pull request pass its DUT run, as GLOSSARY.md defines it.
    A suite or check that needs the maintainer's hands, such as watching the car move, is `not_run`, never `fail`.
    Put the last 50 lines of each failing suite's output in its `output`, and leave `output` empty otherwise.
 3. If no suite failed, the outcome is `passed`, and you commit nothing.
-4. If a suite failed, find the cause with the `/mattpocock-skills:diagnosing-bugs` skill, and run no other skill.
-   Fix it on this branch with commits that follow CONTRIBUTING.md and CODING_STANDARDS.md.
+4. If a suite failed, find the cause and fix it on this branch with commits that follow CONTRIBUTING.md and CODING_STANDARDS.md.
    Then run the whole DUT run again on the new `HEAD`.
    Repeat until no suite fails, and the outcome is `passed`, or until you conclude that you cannot make it pass, and the outcome is `blocked`, with your `reason`.
    Never push: the car agent session publishes your commits only when your last DUT run is on your last commit and no suite of it failed.

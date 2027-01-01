@@ -36,10 +36,10 @@ class Checkout:
 
 @dataclass(frozen=True)
 class AgentTask:
-    """The agent's prompt, and the folder of the skills plugin that it names."""
+    """The agent's prompt, and the folder of the skills plugin if it names a skill."""
 
     prompt: str
-    plugin: Path
+    plugin: Path | None
 
 
 @dataclass(frozen=True)
@@ -62,7 +62,8 @@ def launch_on_host(
     args = ["-p", agent.task.prompt, "--permission-mode", "auto"]
     args += ["--max-turns", str(MAX_TURNS)]
     args += ["--model", "opus", "--effort", "medium"]
-    args += ["--plugin-dir", str(agent.task.plugin)]
+    if agent.task.plugin is not None:
+        args += ["--plugin-dir", str(agent.task.plugin)]
     gh_config = agent.workspace.parent / "gh-config"
     gh_config.mkdir(exist_ok=True)
     clean = {key: value for key, value in env.items() if not key.endswith("_TOKEN")}
