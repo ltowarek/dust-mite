@@ -14,4 +14,4 @@ USER $USERNAME
 
 RUN echo "source $IDF_PATH/export.sh > /dev/null 2>&1" >> "$HOME/.bashrc"
 
-COPY --chown=$USERNAME:$USERNAME scripts/run_cpp.sh /home/$USERNAME/run_cpp.sh
+COPY --chown=$USERNAME:$USERNAME scripts/run_serial_monitor.sh /home/$USERNAME/run_serial_monitor.sh

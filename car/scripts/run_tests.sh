@@ -4,13 +4,6 @@ set -e
 source "$IDF_PATH/export.sh"
 
 CAR_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-CLEAN=0
-
-for arg in "$@"; do
-    case "$arg" in
-    --clean) CLEAN=1 ;;
-    esac
-done
 
 COMPONENT_TEST_PROJECTS=(
     "components/tracing/test_apps"
@@ -25,9 +18,6 @@ FAILED=0
 build() {
     local dir="$1"
     pushd "$dir" >/dev/null
-    if [ "$CLEAN" -eq 1 ]; then
-        idf.py fullclean
-    fi
     idf.py build
     popd >/dev/null
 }

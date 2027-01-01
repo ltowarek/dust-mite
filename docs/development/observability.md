@@ -225,7 +225,7 @@ For how the sampler, exporter, and symbolizer work internally, see the [esp-open
 To profile a build:
 
 1. Bring up the stack (`./scripts/start_headless.sh`) — it includes `pyroscope` and `profiling-symbolizer`.
-2. Build the firmware with the debug overlay (enables the sampler, the span→profile task slot, and the symbolizer endpoint; see [car/sdkconfig.defaults.debug](../../car/sdkconfig.defaults.debug)), then flash it: `./scripts/run_build.sh --debug . && idf.py flash` Symbols need no publishing step: the symbolizer mounts `car/` and finds the matching ELF by hash (the profile `build_id` equals the ELF's sha256) in `build/` or any `build_<overlay>/`, for the firmware and the component test apps.
+2. Build the firmware with the debug overlay (enables the sampler, the span→profile task slot, and the symbolizer endpoint; see [car/sdkconfig.defaults.debug](../../car/sdkconfig.defaults.debug)), then flash it: `SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.debug" ./scripts/run_build.sh . && idf.py flash` Symbols need no publishing step: the symbolizer mounts `car/` and finds the matching ELF by hash (the profile `build_id` equals the ELF's sha256) in `build/` or any `build_<overlay>/`, for the firmware and the component test apps.
 3. Open Grafana → **Explore** → **Pyroscope** datasource.
    Filter by `{service_name="dust-mite-car"}`, optionally split by `thread_name` (FreeRTOS task).
    Idle task dominance means the workload is not CPU-bound (hardware/scheduling limited); a specific application or esp-idf frame dominating means there is code to optimise.
