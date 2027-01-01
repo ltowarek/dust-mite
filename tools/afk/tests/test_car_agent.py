@@ -246,7 +246,7 @@ class TestLaunchOnHost:
                     "--max-turns",
                     "200",
                     "--model",
-                    "claude-opus-5-5",
+                    "opus",
                     "--effort",
                     "medium",
                     "--plugin-dir",
@@ -287,7 +287,7 @@ class TestLaunchOnHost:
     @pytest.mark.parametrize(
         ("name", "value"),
         [
-            pytest.param("model", "claude-opus-5-5", id="the model"),
+            pytest.param("model", "opus", id="the model"),
             pytest.param("effort", "medium", id="the effort"),
         ],
     )

@@ -61,7 +61,7 @@ def launch_on_host(
     """Run `claude -p` in the agent's workspace on this host, as the maintainer."""
     args = ["-p", agent.task.prompt, "--permission-mode", "auto"]
     args += ["--max-turns", str(MAX_TURNS)]
-    args += ["--model", "claude-opus-5-5", "--effort", "medium"]
+    args += ["--model", "opus", "--effort", "medium"]
     args += ["--plugin-dir", str(agent.task.plugin)]
     gh_config = agent.workspace.parent / "gh-config"
     gh_config.mkdir(exist_ok=True)
