@@ -315,11 +315,19 @@ Documentation images should be optimized and branded consistently before they ar
 When adding new documentation images:
 
 1. Put the image under [docs/images/](docs/images/).
-2. Optimize it:
+2. Optimize it with the script for its kind of image.
+   Each script overwrites the image it is given.
+   - For a photo, `optimize_photo.sh` scales the image to fill 1920×1440 and crops it from the centre, so every photo has the same size:
 
-   ```bash
-   ./scripts/optimize_image.sh <path_to_image.jpg>
-   ```
+     ```bash
+     ./scripts/optimize_photo.sh <path_to_photo.jpg>
+     ```
+
+   - For a screenshot, `optimize_screenshot.sh` only shrinks the image when it is larger than 1920×1440 and never crops it, so none of its content is cut off:
+
+     ```bash
+     ./scripts/optimize_screenshot.sh <path_to_screenshot.png>
+     ```
 
 3. Apply logo overlay (available under [docs/images/logos/](docs/images/logos/)):
 
