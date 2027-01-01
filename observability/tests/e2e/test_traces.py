@@ -23,14 +23,6 @@ CASES = [
     ("dust-mite-streamer", "streamer.send_camera_frame"),
 ]
 
-# The car's spans that carry their connection's attributes, with the path each
-# one's endpoint serves. GET /stream and ws.telemetry.connection are left out
-# for the reason CASES gives.
-CONNECTION_CASES = [
-    ("ws.command.receive", "/"),
-    ("ws.telemetry.send", "/telemetry"),
-]
-
 
 class TestTracePipeline:
     @pytest.mark.dut
@@ -41,7 +33,20 @@ class TestTracePipeline:
         )
 
     @pytest.mark.dut
-    @pytest.mark.parametrize(("span_name", "url_path"), CONNECTION_CASES)
+    # GET /stream and ws.telemetry.connection are left out for the reason CASES gives.
+    @pytest.mark.parametrize(
+        ("span_name", "url_path"),
+        [
+            pytest.param(
+                "ws.command.receive", "/", id="command receive carries the drive path"
+            ),
+            pytest.param(
+                "ws.telemetry.send",
+                "/telemetry",
+                id="telemetry send carries the telemetry path",
+            ),
+        ],
+    )
     def test_car_span_has_connection_attributes(
         self, span_name: str, url_path: str
     ) -> None:

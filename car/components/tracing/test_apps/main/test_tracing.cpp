@@ -170,7 +170,8 @@ TEST_CASE("inject into headers sets the active span's traceparent", "[tracing]")
   std::map<std::string, std::string> headers;
   tracing_inject(headers);
 
-  TEST_ASSERT_EQUAL_STRING(traceparent, headers["traceparent"].c_str());
+  const std::map<std::string, std::string> expected{{"traceparent", traceparent}};
+  TEST_ASSERT_TRUE(headers == expected);
 }
 
 TEST_CASE("inject into headers sets the active span's tracestate", "[tracing]") {
@@ -179,5 +180,7 @@ TEST_CASE("inject into headers sets the active span's tracestate", "[tracing]") 
   std::map<std::string, std::string> headers;
   tracing_inject(headers);
 
-  TEST_ASSERT_EQUAL_STRING("vendor=value", headers["tracestate"].c_str());
+  const std::map<std::string, std::string> expected{{"traceparent", traceparent},
+                                                    {"tracestate", "vendor=value"}};
+  TEST_ASSERT_TRUE(headers == expected);
 }
