@@ -24,21 +24,20 @@ from afk.car_agent import (
     start_agent,
 )
 from afk.runner import Runner
+from tests.app_token import (
+    ACCESS_TOKENS,
+    INSTALLATION,
+    MINTED,
+    TOKEN_ANSWERS,
+    make_app_env,
+)
 from tests.car_key import CarKey
 from tests.test_doubles import GhSpy, GitCall, GitSpy
 
-MINTED = "ghs_minted"
 HOST_ENV = {"HOME": "/home/maintainer", "PATH": "/usr/bin"}
 ENV = {
     "GH_REPO": "ltowarek/dust-mite",
     "GH_TOKEN": "gho_maintainer",
-    "AFK_APP_CLIENT_ID": "Iv23client",
-}
-INSTALLATION = ("api", "repos/ltowarek/dust-mite/installation")
-ACCESS_TOKENS = ("api", "--method", "POST", "app/installations/42/access_tokens")
-GH_ANSWERS: dict[tuple[str, ...], str] = {
-    INSTALLATION: '{"id": 42}',
-    ACCESS_TOKENS: json.dumps({"token": MINTED}),
 }
 EXIT_STATUS = 3
 TIMED_OUT = 124
@@ -114,9 +113,9 @@ class TestMintGhToken:
     def test_signs_in_as_the_app_for_ten_minutes_with_the_car_key(
         self, car_key: CarKey
     ) -> None:
-        gh = GhSpy(GH_ANSWERS)
+        gh = GhSpy(TOKEN_ANSWERS)
 
-        mint_gh_token(gh, {**ENV, "AFK_APP_KEY_FILE": str(car_key.file)}, {})
+        mint_gh_token(gh, {**ENV, **make_app_env(car_key)}, {})
 
         # Decoding with the key's public half verifies the RS256 signature.
         claims: dict[str, Any] = jwt.decode(
@@ -128,8 +127,8 @@ class TestMintGhToken:
     def test_asks_as_the_app_for_a_token_for_the_repository_alone(
         self, car_key: CarKey
     ) -> None:
-        gh = GhSpy(GH_ANSWERS)
-        env = {**ENV, "AFK_APP_KEY_FILE": str(car_key.file)}
+        gh = GhSpy(TOKEN_ANSWERS)
+        env = {**ENV, **make_app_env(car_key)}
 
         minted = mint_gh_token(gh, env, {"checks": "write", "metadata": "read"})
 
@@ -158,9 +157,9 @@ class TestMintGhToken:
 
 class TestMintReadToken:
     def test_asks_for_read_permissions_alone(self, car_key: CarKey) -> None:
-        gh = GhSpy(GH_ANSWERS)
+        gh = GhSpy(TOKEN_ANSWERS)
 
-        mint_read_token(gh, {**ENV, "AFK_APP_KEY_FILE": str(car_key.file)})
+        mint_read_token(gh, {**ENV, **make_app_env(car_key)})
 
         permissions = [arg for arg in gh.calls[-1].args if "permissions[" in arg]
         assert permissions == [

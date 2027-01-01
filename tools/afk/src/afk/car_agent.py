@@ -71,11 +71,12 @@ def _write_telemetry_settings(env: Mapping[str, str], workspace: Path) -> None:
 def _write_gh_wrapper(folder: Path, host_path: str) -> None:
     """Write a `gh` that runs the host's `gh` with a new read-only token."""
     folder.mkdir()
+    # Without -P, a module in the agent's folder replaces a standard one of its name.
     wrapper = folder / "gh"
     wrapper.write_text(
         "#!/bin/sh\n"
         f"export PATH={shlex.quote(host_path)}\n"
-        f"GH_TOKEN=$({shlex.quote(sys.executable)} -m afk.read_token) || exit 1\n"
+        f"GH_TOKEN=$({shlex.quote(sys.executable)} -P -m afk.read_token) || exit 1\n"
         "export GH_TOKEN\n"
         'exec gh "$@"\n'
     )
@@ -93,12 +94,12 @@ def launch_on_host(
         args += ["--plugin-dir", str(agent.task.plugin)]
     gh_config = agent.workspace.parent / "gh-config"
     gh_config.mkdir(exist_ok=True)
-    wrappers = agent.workspace.parent / "bin"
-    _write_gh_wrapper(wrappers, env["PATH"])
+    wrapper_folder = agent.workspace.parent / "bin"
+    _write_gh_wrapper(wrapper_folder, env["PATH"])
     clean = {key: value for key, value in env.items() if not key.endswith("_TOKEN")}
     agent_env = {
         **clean,
-        "PATH": f"{wrappers}:{env['PATH']}",
+        "PATH": f"{wrapper_folder}:{env['PATH']}",
         "GH_CONFIG_DIR": str(gh_config),
         "GH_TOKEN": "none",
         "AFK_AGENT_WORK_PATH": str(agent.drop),
