@@ -117,7 +117,7 @@ class TestReceiveHandOver:
         desk, agent = origin.clone("desk"), origin.clone("agent")
         tip = agent.commit("docs/b.md")
         work = hand_over_from(agent, tmp_path)
-        # As the desk script runs it: from its clone, with no git variable set.
+        # As a car agent session runs it: from its clone, with no git variable set.
         env = {
             k: v for k, v in desk.env.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")
         }

@@ -207,6 +207,7 @@ jobs:
             Set needs_dut_run to whether your commits can only be confirmed by a DUT run on the car, judged from the change itself; if they can, set car_variant.
           claude_args: >-
             --model ${{ inputs.model }} --effort ${{ inputs.effort }}
+            --max-turns 200
             --allowedTools Bash,Read,Edit,Write,Glob,Grep,Task,TodoWrite
             --json-schema ${{ steps.schema.outputs.json }}
 

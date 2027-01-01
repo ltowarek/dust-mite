@@ -103,7 +103,7 @@ class RunFinish:
         else:
             reason = "It has a spec gap, whose questions are on it."
         return finish.stop(
-            run,
+            run.number,
             f"AFK spec implementation stopped at child ticket #{self.worked(run)}",
             reason,
             f"Comment `{self.command}` to resume it.",

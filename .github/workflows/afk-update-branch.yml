@@ -173,6 +173,7 @@ jobs:
           # A dispatch has no model or effort input.
           claude_args: >-
             --model ${{ inputs.model || 'claude-opus-5-5' }} --effort ${{ inputs.effort || 'medium' }}
+            --max-turns 200
             --allowedTools Bash,Read,Edit,Write,Glob,Grep,Task,TodoWrite
             --json-schema ${{ steps.schema.outputs.json }}
 

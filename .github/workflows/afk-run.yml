@@ -176,6 +176,7 @@ jobs:
             ${{ needs.check.outputs.spec == 'true' && format('This ticket is a child ticket of the spec #{0}, and the current branch already holds the commits of its earlier child tickets. Review only your own commits, but write pr_title and pr_body and judge needs_dut_run for the branch''s whole change against main.', inputs.number) || '' }}
           claude_args: >-
             --model ${{ inputs.model }} --effort ${{ inputs.effort }}
+            --max-turns 200
             --allowedTools Bash,Read,Edit,Write,Glob,Grep,Skill,Task,TodoWrite
             --json-schema ${{ steps.schema.outputs.json }}
 

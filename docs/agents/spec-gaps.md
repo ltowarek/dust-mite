@@ -30,7 +30,7 @@ What the session learned goes into the comment.
 
 - **AFK run:** the agent writes the comment in its structured output, from `## What the run established` to the end, and changes nothing on GitHub.
   The workflow adds the first line before it and the run line after it, posts the comment on the ticket, removes `ready-for-agent` and adds `needs-triage`.
-- **Car agent session:** the session posts the comment without the run link and swaps the labels with `gh` itself, keeps `needs-car:<variant>` on the ticket, and moves on to the next item.
+- **Car agent session:** the session posts the comment without the run link and swaps the labels with `gh` itself, keeps `needs-car:<variant>` on the ticket, and ends.
 
 The ticket is not picked again until the maintainer triages it.
 `/triage` posts a new full agent brief that supersedes the old one and applies `ready-for-agent` again.
@@ -41,7 +41,14 @@ The latest agent brief is the contract.
 An AFK run on a pull request does not stop at a spec gap that a review comment raises.
 It asks the question as a reply in that comment's thread, or as a top-level comment when the comment is not in a thread, and makes no change for that comment.
 The run keeps the rest of its work and leaves the labels as they are.
-The rest of this document applies to tickets only.
+
+## A car agent session's pull request
+
+A car agent session that finds a spec gap while it runs the DUT run of a `needs-car:<variant>` pull request writes the comment in its structured output, as an AFK run does.
+The session discards the agent's commits, adds `afk:blocked` to the pull request, posts the comment on it without a run link, keeps `needs-car:<variant>`, and ends.
+After the answer, removing `afk:blocked` lets a car agent session take the pull request again.
+
+The rest of this document applies to tickets, except that a car agent session's comment also follows the [comment format](#comment-format), with "this PR" in place of "this ticket".
 
 ## Comment format
 
