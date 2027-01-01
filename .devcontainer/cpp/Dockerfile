@@ -105,6 +105,10 @@ RUN userdel -r ubuntu \
 
 ENV IDF_CCACHE_ENABLE=1
 ENV CCACHE_DIR=/home/${USERNAME}/.ccache
+# ESP-IDF 6.1 writes a compiler specs file into each new build folder, and ccache's default, its
+# modification time, would make every new build folder miss the cache.
+# ESP-IDF 6.2 no longer writes it (espressif/esp-idf@159bc4b1b), so remove this there.
+ENV CCACHE_COMPILERCHECK=content
 
 RUN mkdir -p /home/$USERNAME/.ccache && \
     chown -R $USERNAME:$USERNAME /home/$USERNAME/.ccache
