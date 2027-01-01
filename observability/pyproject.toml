@@ -52,3 +52,8 @@ unfixable = ["F401"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"unittest.mock".msg = "Inject the collaborator and use a hand-written double."
+"pytest.MonkeyPatch".msg = "Inject the collaborator and use a hand-written double."
+"_pytest.monkeypatch".msg = "Inject the collaborator and use a hand-written double."
