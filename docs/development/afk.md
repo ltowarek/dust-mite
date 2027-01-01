@@ -57,6 +57,7 @@ The agent can reach everything that the maintainer's user can reach on the host,
 The agent's `gh` can only read GitHub, so that the agent can search for duplicates before it reports a follow-up ticket.
 It is a wrapper that the session puts first on the agent's `PATH`: for each call, it mints an AFK App token through `afk.read_token`, with the permissions of an AFK run's `GITHUB_TOKEN`, which only read contents, issues and pull requests, and runs the host's `gh` with it.
 A token per call never expires during the agent's 180 minutes.
+The wrapper can go once `gh` itself signs in as a GitHub App and renews its tokens ([cli/cli#8747](https://github.com/cli/cli/issues/8747)).
 Without the wrapper, `gh` fails: it reads an empty config folder through `GH_CONFIG_DIR`, and its `GH_TOKEN` is the placeholder `none`, without which `gh` takes the maintainer's token from the keyring.
 The session still puts the text of the ticket or pull request in the prompt, so that the agent works on what the session checked.
 The read-only tokens, the empty config, the bundle hand-over and the protected-path check stop only an agent that follows its instructions.
