@@ -54,9 +54,13 @@ The agent can reach everything that the maintainer's user can reach on the host,
 - `.env`, including `WIFI_SSID` and `WIFI_PASSWORD`, which the firmware it builds and flashes needs
 - the car's serial port, `CAR_SERIAL_PORT`, and every address that the host can reach on the LAN
 
-The agent holds no GitHub token: its `gh` reads an empty config folder through `GH_CONFIG_DIR`, and its `GH_TOKEN` is the placeholder `none`, without which `gh` takes the maintainer's token from the keyring.
-The session puts the text of the ticket or pull request in the prompt instead, so the agent needs no `gh`.
-The missing token, the empty config, the bundle hand-over and the protected-path check stop only an agent that follows its instructions.
+The agent's `gh` can only read GitHub, so that the agent can search for duplicates before it reports a follow-up ticket.
+It is a wrapper that the session puts first on the agent's `PATH`: for each call, it mints an AFK App token through `afk.read_token`, with the permissions of an AFK run's `GITHUB_TOKEN`, which only read contents, issues and pull requests, and runs the host's `gh` with it.
+A token per call never expires during the agent's 180 minutes.
+The wrapper can go once `gh` itself signs in as a GitHub App and renews its tokens ([cli/cli#8747](https://github.com/cli/cli/issues/8747)).
+Without the wrapper, `gh` fails: it reads an empty config folder through `GH_CONFIG_DIR`, and its `GH_TOKEN` is the placeholder `none`, without which `gh` takes the maintainer's token from the keyring.
+The session still puts the text of the ticket or pull request in the prompt, so that the agent works on what the session checked.
+The read-only tokens, the empty config, the bundle hand-over and the protected-path check stop only an agent that follows its instructions.
 A prompt-injected agent can still read the credentials above and merge a pull request without review.
 The `DUT run` check run reports the agent's structured output, so its result is the agent's word.
 The car shares the maintainer's Wi-Fi network, so the Wi-Fi password that the agent can read opens that whole network.
@@ -92,7 +96,7 @@ Otherwise the session adds `afk:in-progress` first, so that no AFK run takes the
 As in an AFK run, a child ticket's spec carries `afk:in-progress` and `afk:blocked`, not the child ticket.
 
 The session mints a token with Contents, Pull requests, Issues and Checks write right before each batch of writes, as each AFK job mints its own at its start: one at the start, for its reads of the target and `afk:in-progress`, and one after the agent ends.
-An App installation token lasts an hour, and the agent may run 180 minutes, so no token is minted before the agent and used after it.
+An App installation token lasts an hour, and the agent may run 180 minutes, so no write token is minted before the agent and used after it.
 The session starts one fresh agent in a full clone, with the target's prompt from the `car_agent_session` package and its [output schema](#agent-output); the prompt holds the target's title, body, comments and reviews, and those of a child ticket's spec.
 The agent runs on the same model and effort as an AFK run.
 Claude Code passes no `OTEL_*` variable on to the commands that it runs, so the session writes those variables, and no others, to the clone's `.env`, where Docker Compose reads them for the headless stack.

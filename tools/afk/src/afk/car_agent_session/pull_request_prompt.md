@@ -26,7 +26,7 @@ Make the pull request pass its DUT run, as GLOSSARY.md defines it.
 
 For the outcomes `passed` and `blocked`, list every DUT run that you ran in `dut_runs`, in order, each with the full SHA of the commit that it tested.
 Never change a file under `.github/` or `tools/`: the car agent session refuses commits that do.
-You hold no GitHub token, and `gh` fails on every call: write nothing to GitHub, and file no ticket yourself.
+Your `gh` can only read GitHub: write nothing to it, and file no ticket yourself.
 
 Commit before you return your structured output: the car agent session drops uncommitted changes.
 

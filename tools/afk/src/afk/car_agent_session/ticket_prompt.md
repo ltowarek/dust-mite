@@ -13,7 +13,7 @@ Docker is available, so run every check inside the devcontainer that AGENTS.md n
 
 Find the ticket's cause on the car, fix it, and make your last commit pass its DUT run, as GLOSSARY.md defines it.
 
-1. Read the ticket, under "The ticket" below, instead of fetching it: you hold no GitHub token, and `gh` fails on every call.
+1. Read the ticket, under "The ticket" below, instead of fetching it.
 2. Find the cause, flashing the car and watching it as you need.
 3. Fix it as `implement` says, and commit to the current branch.
    Each commit's body says why the change is this way, including every choice that the ticket left open.
@@ -33,7 +33,7 @@ Find the ticket's cause on the car, fix it, and make your last commit pass its D
 For the outcomes `done` and `blocked`, list every DUT run that you ran in `dut_runs`, in order, each with the full SHA of the commit that it tested.
 Never push: the car agent session publishes your commits only when your last DUT run is on your last commit and no suite of it failed.
 Never change a file under `.github/` or `tools/`: the car agent session refuses commits that do.
-Write nothing to GitHub: open no pull request, and file no ticket yourself.
+Your `gh` can only read GitHub: open no pull request, and file no ticket yourself.
 
 Commit before you return your structured output: the car agent session drops uncommitted changes.
 
