@@ -12,6 +12,7 @@ from afk.effects import (
     CloseIssue,
     Comment,
     CommentPullRequest,
+    CreateCheckRun,
     CreateIssue,
     CreatePullRequest,
     CreateReviewComment,
@@ -29,6 +30,7 @@ from afk.effects import (
 from afk.git import push_args, run_git
 from afk.github import (
     Token,
+    check_run_args,
     dispatch_args,
     issue_args,
     pull_request_args,
@@ -86,6 +88,8 @@ def command_for(effect: Effect) -> Command:
             command = GhCommand(pull_request_args(effect), Token.APP)
         case ReplyToReviewComment() | CreateReviewComment():
             command = GhCommand(review_args(effect), Token.APP)
+        case CreateCheckRun():
+            command = GhCommand(check_run_args(effect), Token.APP)
         case _:
             assert_never(effect)
     return command
@@ -113,6 +117,7 @@ def _with_run_line(effect: Effect, url: str) -> Effect:
             | EditPullRequest()
             | EditPullRequestLabels()
             | MarkPullRequestReady()
+            | CreateCheckRun()
         ):
             return effect
         case _:
@@ -132,7 +137,12 @@ class Writer:
     """Route every write of a phase, so that a dry run carries out none."""
 
     def __init__(
-        self, gh: Runner, git: Runner, env: Mapping[str, str], output: Path
+        self,
+        gh: Runner,
+        git: Runner,
+        env: Mapping[str, str],
+        output: Path,
+        planned: list[Effect] | None = None,
     ) -> None:
         """Write through `gh` and `git`, with tokens and `AFK_DRY_RUN` from `env`."""
         self._gh = gh
@@ -141,7 +151,11 @@ class Writer:
         self._run_url = run_url(env) if "GITHUB_RUN_ID" in env else None
         self._output = output
         self._dry_run = env.get("AFK_DRY_RUN") == "true"
-        self._planned: list[Effect] = []
+        self._planned = [] if planned is None else planned
+
+    def using(self, git: Runner, env: Mapping[str, str]) -> "Writer":
+        """Return a writer with `git` and `env`'s tokens, reporting through this one."""
+        return Writer(self._gh, git, env, self._output, self._planned)
 
     def write(self, effect: Effect) -> None:
         """Carry out `effect`, or only record it in a dry run, with any run line."""

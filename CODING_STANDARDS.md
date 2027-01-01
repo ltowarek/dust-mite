@@ -35,7 +35,10 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
 - Classical TDD follows from that split: prefer real collaborators in tests.
   Where a real collaborator is impractical, use a hand-written stub, spy, or fake as described in [Test doubles](#test-doubles).
   Never use mocks or monkeypatching.
-- A test checks one thing, so that a failing test names one broken behavior.
+- A test checks one behavior, so that a failing test names what broke.
+  It makes as many assertions as that behavior needs, such as the exception and the state left behind.
+  An assertion that only guards the next one doesn't count as a second behavior.
+  It has one act, unless the sequence is the behavior.
 - A test checks what the unit leaves behind, which is its result, its writes, or the state of a real collaborator, not the calls that the unit makes.
   Check a spy's calls only when the call is the behavior: the token that a read uses, a write that a dry run cannot show, or an order that the unit must keep.
 - Prefer one parametrized test for tests that share their steps and differ only in their data, and give each case an id that reads like a test name.
@@ -52,6 +55,7 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
   Name a builder, a function that returns test data, `make_<what it returns>`, for example `make_ticket()`.
 - A test asserts on the whole result, never only that one element is present or absent, so that an unexpected extra element fails it.
   For example, a test of a function that plans AFK effects compares the whole list it returns with `==`, not with `not any(isinstance(effect, React) for effect in effects)`.
+  When the result holds irrelevant or unstable fields, such as a timestamp, assert on each relevant field instead.
 
 ## Test doubles
 
@@ -103,12 +107,19 @@ Rules:
   Only an entry workflow reads the triggering event, and passes what a reusable workflow needs from it as an input.
   [ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md) explains why.
 
+## Observability
+
+Each Python module creates its `logger`, its `tracer` and its meter's instruments once, at module level, from the global API.
+In tests, one session-wide fixture sets the global logger, tracer and meter providers, and nothing else sets them.
+A test that attaches its own span processor uses a local `TracerProvider` instead.
+Profiles have no global provider, so a test that starts the profiler stops the `Sampler` it gets back.
+
 ## Tracing
 
 - A domain function may open spans with its module's `tracer` and set attributes on the current span, but takes and returns no OpenTelemetry object, such as a span, a context or a carrier.
+- A message that holds trace context among its own fields or headers is not a carrier; inject the trace context where the message is published or sent.
 - Only the tracing adapters expose OpenTelemetry objects: the controller's [tracing module](controller/src/controller/tracing.py), the car's [tracing component](car/components/tracing/), and the web's propagation setup in [web/src/index.js](web/src/index.js).
 - Extract trace context at the site that opens the span; never pass a parent context down a call chain.
-  Each Python module has its own `tracer = trace.get_tracer(__name__)`.
 
 [Adding spans](docs/development/observability.md#adding-spans) shows each form.
 

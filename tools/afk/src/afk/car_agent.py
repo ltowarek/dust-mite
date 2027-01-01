@@ -1,4 +1,4 @@
-"""Start a car agent session's agent for one item, through a launcher."""
+"""Start a car agent session's agent through a launcher, and mint the App's tokens."""
 
 import json
 import logging
@@ -15,35 +15,69 @@ from afk.runner import Runner
 
 logger = logging.getLogger(__name__)
 
+# The exit status of an agent stopped at its time cap, as timeout(1) reports one.
+TIMED_OUT = 124
+AGENT_TIMEOUT_MINUTES = 180
+MAX_TURNS = 200
+_PLUGIN = "mattpocock-skills@claude-plugins-official"
+
+
+@dataclass(frozen=True)
+class Checkout:
+    """The `branch` that an agent commits to, and the `source` and commit it starts at.
+
+    `source` differs from `branch` only when GitHub does not hold `branch` yet.
+    """
+
+    source: str
+    commit: str
+    branch: str
+
+
+@dataclass(frozen=True)
+class AgentTask:
+    """The agent's prompt, and the folder of the skills plugin if it names a skill."""
+
+    prompt: str
+    plugin: Path | None
+
 
 @dataclass(frozen=True)
 class AgentInputs:
-    """What the agent starts with: its workspace, drop folder, prompt and gh token."""
+    """What the agent starts with: its workspace, drop folder and task."""
 
     workspace: Path
     drop: Path
-    prompt: str
-    read_only_gh_token: str
+    task: AgentTask
 
 
-# Starts the agent and returns its exit status.
-AgentLauncher = Callable[[AgentInputs], int]
+# Starts the agent with the session's environment and returns its exit status.
+AgentLauncher = Callable[[Mapping[str, str], AgentInputs], int]
 
 
 def launch_on_host(
     claude: Callable[[Path], Runner], env: Mapping[str, str], agent: AgentInputs
 ) -> int:
     """Run `claude -p` in the agent's workspace on this host, as the maintainer."""
-    args = ["-p", agent.prompt, "--permission-mode", "auto"]
-    # The item's read-only gh token is the only token the agent holds.
+    args = ["-p", agent.task.prompt, "--permission-mode", "auto"]
+    args += ["--max-turns", str(MAX_TURNS)]
+    args += ["--model", "opus", "--effort", "medium"]
+    if agent.task.plugin is not None:
+        args += ["--plugin-dir", str(agent.task.plugin)]
+    gh_config = agent.workspace.parent / "gh-config"
+    gh_config.mkdir(exist_ok=True)
     clean = {key: value for key, value in env.items() if not key.endswith("_TOKEN")}
     agent_env = {
         **clean,
-        "GH_TOKEN": agent.read_only_gh_token,
+        "GH_CONFIG_DIR": str(gh_config),
+        "GH_TOKEN": "none",
         "AFK_AGENT_WORK_PATH": str(agent.drop),
     }
     try:
         output = claude(agent.workspace)(args, agent_env)
+    except subprocess.TimeoutExpired:
+        logger.info("The agent ran out of its %d minutes.", AGENT_TIMEOUT_MINUTES)
+        return TIMED_OUT
     except subprocess.CalledProcessError as error:
         logger.info("The agent exited with %d: %s", error.returncode, error.stdout)
         return error.returncode
@@ -51,18 +85,30 @@ def launch_on_host(
     return 0
 
 
+def read_plugin_folder(claude: Runner, env: Mapping[str, str]) -> Path:
+    """Return the folder of the installed skills plugin, or exit without one."""
+    plugins = json.loads(claude(["plugin", "list", "--json"], env))
+    for plugin in plugins:
+        if plugin["id"] == _PLUGIN:
+            return Path(plugin["installPath"])
+    msg = (
+        f"Refused to run: the plugin {_PLUGIN} is not installed. "
+        "Install it as CONTRIBUTING.md says."
+    )
+    raise SystemExit(msg)
+
+
 @dataclass(frozen=True)
 class AgentTools:
-    """The programs that prepare an item's agent, and the launcher that starts it."""
+    """The `git` that clones the agent's workspace, and the launcher that starts it."""
 
-    gh: Runner
     git: Runner
     launcher: AgentLauncher
 
 
 @dataclass(frozen=True)
 class AgentRun:
-    """How the agent's run ended, and the folder that holds its hand-off."""
+    """How the agent's run ended, and the folder that holds its hand-over."""
 
     exit_status: int
     drop: Path
@@ -77,8 +123,10 @@ def _app_jwt(env: Mapping[str, str]) -> str:
     return jwt.encode(claims, key, algorithm="RS256")
 
 
-def mint_read_only_gh_token(gh: Runner, env: Mapping[str, str]) -> str:
-    """Return a new read-only App installation token for the repository alone."""
+def mint_gh_token(
+    gh: Runner, env: Mapping[str, str], permissions: Mapping[str, str]
+) -> str:
+    """Return a new App installation token for the repository alone."""
     owner_repo = env["GH_REPO"]
     app_jwt = _app_jwt(env)
     # GitHub takes an App's JWT as a bearer token; GH_TOKEN keeps gh off any login.
@@ -86,9 +134,11 @@ def mint_read_only_gh_token(gh: Runner, env: Mapping[str, str]) -> str:
     app_env = {**env, "GH_TOKEN": app_jwt}
     installation_args = ["api", f"repos/{owner_repo}/installation", *bearer]
     installation = json.loads(gh(installation_args, app_env))
-    # Every permission the AFK GitHub App holds, downgraded to read.
-    names = ("contents", "pull_requests", "issues", "checks", "actions", "metadata")
-    permissions = [arg for name in names for arg in ("-f", f"permissions[{name}]=read")]
+    fields = [
+        arg
+        for name, access in permissions.items()
+        for arg in ("-f", f"permissions[{name}]={access}")
+    ]
     args = [
         "api",
         "--method",
@@ -97,7 +147,7 @@ def mint_read_only_gh_token(gh: Runner, env: Mapping[str, str]) -> str:
         *bearer,
         "-f",
         f"repositories[]={owner_repo.split('/')[1]}",
-        *permissions,
+        *fields,
     ]
     token = json.loads(gh(args, app_env))["token"]
     if not isinstance(token, str):
@@ -106,16 +156,33 @@ def mint_read_only_gh_token(gh: Runner, env: Mapping[str, str]) -> str:
     return token
 
 
+def clone_at_head(
+    git: Runner, env: Mapping[str, str], checkout: Checkout, folder: Path
+) -> None:
+    """Clone `checkout` in full into `folder`, at the commit that the session read."""
+    url = f"https://github.com/{env['GH_REPO']}.git"
+    clone = ["clone", "--quiet", "--branch", checkout.source, url, str(folder)]
+    run_git(git, env, clone)
+    # The branch may have moved, even off this commit, since the session read it.
+    in_folder = ["-C", str(folder)]
+    run_git(git, env, [*in_folder, "fetch", "--quiet", "origin", checkout.commit])
+    run_git(git, env, [*in_folder, "reset", "--quiet", "--hard", checkout.commit])
+    if checkout.branch != checkout.source:
+        switch = ["switch", "--quiet", "--create", checkout.branch]
+        run_git(git, env, [*in_folder, *switch])
+
+
 def start_agent(
-    tools: AgentTools, env: Mapping[str, str], branch: str, parent: Path, prompt: str
+    tools: AgentTools,
+    env: Mapping[str, str],
+    checkout: Checkout,
+    parent: Path,
+    task: AgentTask,
 ) -> AgentRun:
-    """Start the agent on `branch` in a fresh clone under `parent`."""
-    gh_token = mint_read_only_gh_token(tools.gh, env)
+    """Start the agent on `checkout` in a fresh clone under `parent`."""
     workspace, drop = parent / "workspace", parent / "drop"
     # A full clone, not a worktree, so the DUT run's rule against worktrees holds.
-    url = f"https://github.com/{env['GH_REPO']}.git"
-    clone = ["clone", "--quiet", "--branch", branch, url, str(workspace)]
-    run_git(tools.git, env, clone)
+    clone_at_head(tools.git, env, checkout, workspace)
     drop.mkdir(parents=True)
-    exit_status = tools.launcher(AgentInputs(workspace, drop, prompt, gh_token))
+    exit_status = tools.launcher(env, AgentInputs(workspace, drop, task))
     return AgentRun(exit_status, drop)
