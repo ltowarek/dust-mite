@@ -9,9 +9,11 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
 - Write the **idiomatic** form: the one the library's own docs and examples use, or the standard library's.
   Prefer the plain, vendor-maintained setup to tricks or copies that the repository maintains.
   When the surrounding code is built around another pattern, redesign it to the idiomatic one, however much that touches.
-- Define a module-level constant only for a value that more than one place uses.
-  Write a value that only one place uses where it is used.
-  Two kinds of value stay at module level even when only one place uses them: a multi-line query string, such as a GraphQL document, and a compiled regular expression.
+- Name a value unless its meaning is clear where it is used.
+- Declare a constant where the language's convention puts it.
+  In C++, declare a constant that only one function or test uses inside it, as `constexpr`.
+  Two kinds of C++ constant stay at file level even when only one function uses them: a table transcribed from an external spec, such as a register map or a pin assignment, and ESP-IDF's `TAG`.
+  In Python and JavaScript, module level and inside the function are both fine.
 - Outside tests, use `isinstance` only on a value whose type the code does not own, such as parsed input, a third-party object or a caught exception.
   For the repository's own types, give the type a field or method that answers the question, or, over a closed union, use an exhaustive `match` that ends in `assert_never`, which ty checks.
 - Declare every environment variable in [scripts/dump_env.sh](scripts/dump_env.sh) with a default, and list it under `environment:` in each compose service whose container reads it, because a container sees only the variables its service lists.
