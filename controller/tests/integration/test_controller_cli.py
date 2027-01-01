@@ -287,11 +287,12 @@ class TestDrive:
 
 def _connections_to(records: list[logging.LogRecord], path: str) -> int:
     return sum(
-        record.name == "controller.streamer"
+        1
+        for record in records
+        if record.name == "controller.streamer"
         and record.msg == "Server connection from: %s to %s"
         and isinstance(record.args, tuple)
         and record.args[1] == path
-        for record in records
     )
 
 

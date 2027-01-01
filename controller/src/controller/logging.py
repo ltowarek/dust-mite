@@ -21,7 +21,7 @@ def configure_logging(endpoint: str | None, resource: Resource) -> None:
     console_handler.name = CONSOLE_HANDLER_NAME
     console_handler.setFormatter(logging.Formatter(logging.BASIC_FORMAT))
     logging.getLogger().addHandler(console_handler)
-    if not endpoint:
+    if endpoint is None or endpoint == "":
         logger.debug("No OTLP logs endpoint, skipping log configuration")
         return
     exporter = OTLPLogExporter(endpoint=endpoint)

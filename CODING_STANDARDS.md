@@ -13,7 +13,7 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
   Write a value that only one place uses where it is used.
   Two kinds of value stay at module level even when only one place uses them: a multi-line query string, such as a GraphQL document, and a compiled regular expression.
 - Outside tests, use `isinstance` only on a value whose type the code does not own, such as parsed input, a third-party object or a caught exception.
-  For the repository's own types, give the type a field or method that answers the question, or, over a closed union, use an exhaustive `match` that ends in `assert_never`, which mypy checks.
+  For the repository's own types, give the type a field or method that answers the question, or, over a closed union, use an exhaustive `match` that ends in `assert_never`, which ty checks.
 - Declare every environment variable in [scripts/dump_env.sh](scripts/dump_env.sh) with a default, and list it under `environment:` in each compose service whose container reads it, because a container sees only the variables its service lists.
 
 ## Comments
@@ -94,7 +94,8 @@ Rules:
   Once a script or step decides something, by branching or looping on data it reads, or passes about 100 lines, move its logic into tested Python in the area that owns it, or in `tools/<name>/` for repository tooling, and keep a thin entry point in `scripts/`.
   Scripts in `scripts/wizards/`, which the `/wizard` skill generates, are exempt.
   [ADR 0008](docs/adr/0008-complex-automation-logic-in-tested-python.md) explains why.
-- Pin each development tool's version, in exactly one place. apt packages are the one exception and stay unpinned ([ADR 0006](docs/adr/0006-leave-apt-package-versions-unpinned.md)).
+- Pin the version of each development tool that the repository installs, in exactly one place. apt packages are the one exception and stay unpinned ([ADR 0006](docs/adr/0006-leave-apt-package-versions-unpinned.md)).
+  The rule leaves out tools that the host or the CI runner provides, such as `gh`, Git and Docker; [ADR 0005](docs/adr/0005-lock-workflow-actions-in-a-lockfile.md) explains why for `gh`.
 - A workflow or action passes untrusted values to a `run:` command only through environment variables, never by expanding them inline in `run:`, where the shell would run them as code.
 - A reusable workflow runs whole on every trigger that calls it: no `if:` or input skips part of it on one trigger and runs it on another, and an entry workflow whose trigger cannot run all of it does not call it.
   Only an entry workflow reads the triggering event, and passes what a reusable workflow needs from it as an input.

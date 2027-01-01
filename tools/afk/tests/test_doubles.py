@@ -25,7 +25,7 @@ class _Spy(Generic[Call]):
 
         A call that starts with `failing` raises; any other call answers "".
         """
-        self._answers = answers or {}
+        self._answers: Mapping[tuple[str, ...], str] = answers or {}
         self._failing = failing
         self.calls: list[Call] = []
 

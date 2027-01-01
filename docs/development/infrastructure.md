@@ -26,7 +26,7 @@ Open the repository root in the `Infrastructure` devcontainer and run the checks
 ```
 
 The infrastructure check also checks the [tools/afk/](../../tools/afk/) package, which holds the AFK loop's logic ([ADR 0008](../adr/0008-complex-automation-logic-in-tested-python.md)).
-It runs ruff with every rule, ruff format, mypy in strict mode with `explicit-override`, `uv lock --check` and pytest, through uv on the devcontainer's Python 3.11, from the package's own `./scripts/run_checks.sh`.
+It runs ruff with every rule, ruff format, ty with every stable rule as an error, `uv lock --check` and pytest, through uv on the devcontainer's Python 3.11, from the package's own `./scripts/run_checks.sh`.
 The package's runtime dependencies are declared under `[project] dependencies` in [tools/afk/pyproject.toml](../../tools/afk/pyproject.toml), its development tools in its `dev` group, and both are locked in [tools/afk/uv.lock](../../tools/afk/uv.lock), as [Python dependencies](../../CONTRIBUTING.md#python-dependencies) describes.
 The devcontainer syncs that lock into `/opt/afk-venv`, which `UV_PROJECT_ENVIRONMENT` names for the whole image.
 The infrastructure tools have their own venv, because `uv sync` and `uv run` remove every package that their project does not lock.

@@ -28,8 +28,8 @@
                     "editor.defaultFormatter": "charliermarsh.ruff"
                 },
                 "ruff.importStrategy": "fromEnvironment",
-                "mypy-type-checker.importStrategy": "fromEnvironment",
-                "mypy-type-checker.reportingScope": "workspace",
+                "ty.importStrategy": "fromEnvironment",
+                "ty.diagnosticMode": "workspace",
                 "cSpell.words": [
                     "devcontainer",
                     "opentelemetry",
@@ -51,7 +51,7 @@
                 "ms-python.debugpy",
                 "streetsidesoftware.code-spell-checker",
                 "charliermarsh.ruff",
-                "ms-python.mypy-type-checker"
+                "astral-sh.ty"
             ]
         }
     },

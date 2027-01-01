@@ -113,7 +113,10 @@ def mint_gh_token(
         f"repositories[]={owner_repo.split('/')[1]}",
         *fields,
     ]
-    token: str = json.loads(gh(args, app_env))["token"]
+    token = json.loads(gh(args, app_env))["token"]
+    if not isinstance(token, str):
+        msg = f"Expected a string token, got {type(token).__name__}"
+        raise TypeError(msg)
     return token
 
 

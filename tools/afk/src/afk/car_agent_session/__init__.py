@@ -39,7 +39,7 @@ from afk.effects import (
 )
 from afk.finish import stop
 from afk.git import read_head, run_git
-from afk.github import PullRequest, Token, run_gh
+from afk.github import PullRequest, Token, run_gh, text
 from afk.labels import CAR_VARIANT, Label, needs_car
 from afk.pr_check import Refusal, Target
 from afk.runner import Runner, capped_runner, runner
@@ -234,12 +234,13 @@ def _agent_output(agent_run: AgentRun) -> Mapping[str, Any] | AgentFailure:
 
 
 def _read_schema() -> str:
-    return resources.files(__package__).joinpath("output.schema.json").read_text()
+    return resources.files(__name__).joinpath("output.schema.json").read_text()
 
 
 def _author(entry: Mapping[str, Any]) -> str:
     # GitHub returns no author for a deleted account.
-    return (entry.get("author") or {}).get("login") or "ghost"
+    login = (entry.get("author") or {}).get("login")
+    return text(login) if login else "ghost"
 
 
 def _pull_request_text(view: Mapping[str, Any]) -> str:
@@ -259,7 +260,7 @@ def _pull_request_text(view: Mapping[str, Any]) -> str:
 
 def prompt(pr: PullRequest, repository: str, view: Mapping[str, Any]) -> str:
     """Return the agent's prompt for `pr`, read from this package."""
-    template = Template(resources.files(__package__).joinpath("prompt.md").read_text())
+    template = Template(resources.files(__name__).joinpath("prompt.md").read_text())
     return template.substitute(
         number=pr.number,
         repository=repository,

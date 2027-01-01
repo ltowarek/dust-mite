@@ -115,7 +115,7 @@ def issue(response: dict[str, Any]) -> Issue:
 def open_blockers(response: dict[str, Any]) -> tuple[int, ...]:
     """Return the ticket's open blocking tickets from the blockers query."""
     nodes = response["data"]["repository"]["issue"]["blockedBy"]["nodes"]
-    return tuple(node["number"] for node in nodes if node["state"] == "OPEN")
+    return tuple(int(node["number"]) for node in nodes if node["state"] == "OPEN")
 
 
 def _workflow(verb: Verb, kind: Kind) -> str:

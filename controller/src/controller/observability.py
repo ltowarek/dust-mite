@@ -23,9 +23,9 @@ def _signal_endpoint(
     The signal's own variable is used as given; otherwise `path` is appended
     to the shared base `OTEL_EXPORTER_OTLP_ENDPOINT`.
     """
-    if endpoint := environ.get(signal_variable):
+    if endpoint := environ.get(signal_variable, ""):
         return endpoint
-    if base := environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
+    if base := environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", ""):
         return f"{base.rstrip('/')}/{path}"
     return None
 

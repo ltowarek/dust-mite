@@ -44,7 +44,7 @@ def configure_tracing(endpoint: str | None, resource: Resource) -> None:
     ``endpoint`` is the full OTLP/HTTP traces URL; configuration is skipped
     if it is empty.
     """
-    if not endpoint:
+    if endpoint is None or endpoint == "":
         logger.debug("No OTLP traces endpoint, skipping tracer configuration")
         return
     exporter = OTLPSpanExporter(endpoint=endpoint)

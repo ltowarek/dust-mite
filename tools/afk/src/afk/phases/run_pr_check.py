@@ -41,7 +41,7 @@ class Conversation:
     review_threads: tuple[dict[str, Any], ...] = ()
 
 
-def _login(author: Mapping[str, Any] | None) -> str | None:
+def _login(author: Mapping[str, str] | None) -> str | None:
     # GitHub returns no author for a deleted account.
     return None if author is None else author["login"]
 

@@ -75,7 +75,7 @@ def main(argv: Sequence[str], gh: Runner, git: Runner, env: Mapping[str, str]) -
     args = parser.parse_args(argv)
     if args.phase == "car-agent-session":
         dry_run = "true" if args.dry_run else "false"
-        env = {**env, "AFK_PR": args.pr, "AFK_DRY_RUN": dry_run}
+        env = {**env, "AFK_PR": str(args.pr), "AFK_DRY_RUN": dry_run}
     writer = Writer(gh, git, env, Path(env["GITHUB_OUTPUT"]))
     phases[args.phase](env, writer)
     writer.report()

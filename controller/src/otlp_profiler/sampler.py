@@ -36,7 +36,11 @@ def walk_stack(frame: FrameType) -> Stack:
     current: FrameType | None = frame
     while current is not None:
         code = current.f_code
-        entries.append((code.co_qualname, code.co_filename, current.f_lineno))
+        line = current.f_lineno
+        # OTLP reads line 0 as an unknown line.
+        entries.append(
+            (code.co_qualname, code.co_filename, line if isinstance(line, int) else 0)
+        )
         current = current.f_back
     return tuple(entries)
 
@@ -134,7 +138,7 @@ class Sampler:
             if info is None:
                 continue
             thread_name, native_id = info
-            if not linux_thread_state.is_running(native_id):
+            if linux_thread_state.is_running(native_id) is not True:
                 continue
             stack = walk_stack(frame)
             self._aggregator.add_sample(stack, thread_name, span_contexts[thread_id])

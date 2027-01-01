@@ -29,7 +29,7 @@ def configure_metrics(endpoint: str | None, resource: Resource) -> None:
     URL, sets it as the global provider and installs the instruments on it,
     skipping configuration if ``endpoint`` is empty.
     """
-    if not endpoint:
+    if endpoint is None or endpoint == "":
         logger.debug("No OTLP metrics endpoint, skipping metrics configuration")
         return
     exporter = OTLPMetricExporter(endpoint=endpoint)

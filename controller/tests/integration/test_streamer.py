@@ -12,7 +12,7 @@ import socket
 import threading
 import time
 import urllib.parse
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 
 import pytest
 import websockets.exceptions
@@ -54,7 +54,7 @@ def _streamer(
     telemetry: CarEndpointSpy,
     control: CarEndpointSpy,
     process_camera_frame: Callable[[bytes], bytes] | None = None,
-) -> Iterator[StreamerEndpoints]:
+) -> Generator[StreamerEndpoints, None, None]:
     settings = local_streamer_settings(camera, telemetry, control)
     processor = (
         {} if process_camera_frame is None else {"process": process_camera_frame}
@@ -103,7 +103,7 @@ class _Viewer:
 
 
 @contextlib.contextmanager
-def _viewer(url: str) -> Iterator[_Viewer]:
+def _viewer(url: str) -> Generator[_Viewer, None, None]:
     parts = urllib.parse.urlsplit(url)
     connection = http.client.HTTPConnection(
         parts.hostname or "", parts.port, timeout=WAIT_TIMEOUT_S
@@ -117,7 +117,7 @@ def _viewer(url: str) -> Iterator[_Viewer]:
 
 
 @contextlib.contextmanager
-def _viewer_that_stops_reading(url: str) -> Iterator[None]:
+def _viewer_that_stops_reading(url: str) -> Generator[None, None, None]:
     parts = urllib.parse.urlsplit(url)
     small_receive_buffer = 4096
     with socket.socket() as viewer:
@@ -693,7 +693,8 @@ class TestStreamer:
             car_control: CarEndpointSpy,
             car_endpoint: str,
         ) -> None:
-            car: CarEndpointSpy = request.getfixturevalue(car_endpoint)
+            car = request.getfixturevalue(car_endpoint)
+            assert isinstance(car, CarEndpointSpy)
             with contextlib.ExitStack() as viewers:
                 with _streamer(camera_feed, telemetry_feed, car_control) as streamer:
                     viewers.enter_context(_viewer(streamer.camera))

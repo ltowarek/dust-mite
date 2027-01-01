@@ -10,7 +10,7 @@ import logging
 import os
 import signal
 import weakref
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncGenerator, Callable, Mapping
 from typing import Any, Self
 
 import websockets.asyncio.server
@@ -227,7 +227,7 @@ class StreamerEndpoints:
 @contextlib.asynccontextmanager
 async def serve_streamer(
     settings: StreamerSettings, process: CameraFrameProcessor = process_camera_frame
-) -> AsyncIterator[StreamerEndpoints]:
+) -> AsyncGenerator[StreamerEndpoints, None]:
     """Serve the Streamer endpoints while the context is open; port 0 binds any."""
     commands: Broadcast[WebSocketMessage] = Broadcast()
     async with asyncio.TaskGroup() as tasks:
@@ -282,7 +282,7 @@ async def _publish_telemetry(uri: str, telemetry: Broadcast[WebSocketMessage]) -
 @contextlib.asynccontextmanager
 async def _serve_camera(
     host: str, port: int, camera: RefCountFeed[CameraStreamPart]
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str, None]:
     """Serve the processed Camera stream on `CAMERA_PATH`; yield its URL."""
     app = web.Application()
     app[_viewers] = weakref.WeakSet()

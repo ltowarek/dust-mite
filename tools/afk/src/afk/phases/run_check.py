@@ -9,7 +9,7 @@ from typing import Any
 
 from afk.comment import CommentBody
 from afk.effects import EditLabels
-from afk.github import Token, read_graphql, run_gh
+from afk.github import Token, read_graphql, run_gh, text
 from afk.labels import Label
 from afk.runner import Runner
 from afk.writer import Writer
@@ -64,14 +64,14 @@ def ticket(issue: dict[str, Any]) -> Ticket:
 
 def open_blocker_urls(response: list[dict[str, Any]]) -> tuple[str, ...]:
     """Return the URLs of a ticket's open blocking tickets from the API."""
-    return tuple(i["html_url"] for i in response if i["state"] == "open")
+    return tuple(text(i["html_url"]) for i in response if i["state"] == "open")
 
 
 def open_closing_pull_requests(response: dict[str, Any]) -> tuple[str, ...]:
     """Return the URLs of the open PRs that close the ticket, from the query."""
     issue = response["data"]["repository"]["issue"]
     nodes = issue["closedByPullRequestsReferences"]["nodes"]
-    return tuple(node["url"] for node in nodes if node["state"] == "OPEN")
+    return tuple(text(node["url"]) for node in nodes if node["state"] == "OPEN")
 
 
 def _open(children: Sequence[Ticket]) -> list[Ticket]:
