@@ -101,12 +101,18 @@ Rules:
   Only an entry workflow reads the triggering event, and passes what a reusable workflow needs from it as an input.
   [ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md) explains why.
 
+## Observability
+
+Each Python module creates its `logger`, its `tracer` and its meter's instruments once, at module level, from the global API.
+In tests, one session-wide fixture sets the global logger, tracer and meter providers, and nothing else sets them.
+A test that attaches its own span processor uses a local `TracerProvider` instead.
+Profiles have no global provider, so a test that starts the profiler stops the `Sampler` it gets back.
+
 ## Tracing
 
 - A domain function may open spans with its module's `tracer` and set attributes on the current span, but takes and returns no OpenTelemetry object, such as a span, a context or a carrier.
 - Only the tracing adapters expose OpenTelemetry objects: the controller's [tracing module](controller/src/controller/tracing.py), the car's [tracing component](car/components/tracing/), and the web's propagation setup in [web/src/index.js](web/src/index.js).
 - Extract trace context at the site that opens the span; never pass a parent context down a call chain.
-  Each Python module has its own `tracer = trace.get_tracer(__name__)`.
 
 [Adding spans](docs/development/observability.md#adding-spans) shows each form.
 
