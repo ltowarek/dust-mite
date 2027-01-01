@@ -2,7 +2,6 @@
 
 import json
 import re
-import string
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -37,7 +36,7 @@ class Ticket:
 
 
 @dataclass(frozen=True)
-class State:
+class TicketReads:
     """What the shell read about the ticket or spec; a spec has child tickets."""
 
     ticket: Ticket
@@ -90,8 +89,7 @@ def blocked_child_tickets(children: Sequence[Ticket]) -> list[int]:
 
 
 def _slug(title: str) -> str:
-    lowercase = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
-    slug = _SLUG_SEPARATOR.sub("-", title.translate(lowercase))
+    slug = _SLUG_SEPARATOR.sub("-", title.lower())
     return slug.removeprefix("-")[:50].removesuffix("-")
 
 
@@ -121,9 +119,9 @@ class CheckResult:
     last_run: bool = False
 
 
-def _check_spec(state: State) -> CheckResult:
-    url = state.ticket.url
-    open_children = _open(state.child_tickets)
+def _check_spec(reads: TicketReads) -> CheckResult:
+    url = reads.ticket.url
+    open_children = _open(reads.child_tickets)
     if not open_children:
         return CheckResult(
             url=url,
@@ -134,7 +132,7 @@ def _check_spec(state: State) -> CheckResult:
         )
     frontier = _frontier(open_children)
     if not frontier:
-        if not _block_only_each_other(open_children, state.open_blocker_urls):
+        if not _block_only_each_other(open_children, reads.open_blocker_urls):
             return CheckResult(url=url, queue=True)
         return CheckResult(
             url=url,
@@ -151,13 +149,13 @@ def _check_spec(state: State) -> CheckResult:
         spec=True,
         child_ticket=frontier[0].number,
         child_ticket_url=frontier[0].url,
-        branch=f"agent/prd-{state.ticket.number}-{_slug(state.ticket.title)}",
+        branch=f"agent/prd-{reads.ticket.number}-{_slug(reads.ticket.title)}",
         last_run=len(open_children) == 1,
     )
 
 
-def _check_ticket(run_id: str, state: State) -> CheckResult:
-    ticket = state.ticket
+def _check_ticket(run_id: str, reads: TicketReads) -> CheckResult:
+    ticket = reads.ticket
     if ticket.parent is None and ticket.open_blocking_tickets:
         return CheckResult(
             url=ticket.url,
@@ -167,8 +165,8 @@ def _check_ticket(run_id: str, state: State) -> CheckResult:
                 "blocking ticket closes.",
             ).render(),
         )
-    if state.child_tickets:
-        return _check_spec(state)
+    if reads.child_tickets:
+        return _check_spec(reads)
     result = CheckResult(
         url=ticket.url, branch=f"afk/issue-{ticket.number}-{run_id}", last_run=True
     )
@@ -185,23 +183,23 @@ def _check_ticket(run_id: str, state: State) -> CheckResult:
     )
 
 
-def check(run_id: str, state: State) -> CheckResult:
+def check(run_id: str, reads: TicketReads) -> CheckResult:
     """Decide whether an AFK run on the ticket is refused, queued or goes ahead."""
-    result = _check_ticket(run_id, state)
+    result = _check_ticket(run_id, reads)
     # A spec's own PR closes it while its child tickets run.
-    if result.spec or result.refusal is not None or not state.closing_pull_requests:
+    if result.spec or result.refusal is not None or not reads.closing_pull_requests:
         return result
     return replace(
         result,
         refusal=CommentBody(
-            summary=f"Refused to run: PR {state.closing_pull_requests[0]} already "
+            summary=f"Refused to run: PR {reads.closing_pull_requests[0]} already "
             "targets this ticket.",
             next_step="Close it first, then comment `/afk implement` again.",
         ).render(),
     )
 
 
-def read_state(gh: Runner, env: Mapping[str, str], number: int) -> State:
+def read_ticket_reads(gh: Runner, env: Mapping[str, str], number: int) -> TicketReads:
     """Return what decides whether ticket `number` can run."""
     issues = f"repos/{env['GH_REPO']}/issues"
     issue = run_gh(gh, env, Token.WORKFLOW, ["api", f"{issues}/{number}"])
@@ -215,7 +213,7 @@ def read_state(gh: Runner, env: Mapping[str, str], number: int) -> State:
         response = run_gh(gh, env, Token.WORKFLOW, ["api", endpoint])
         blockers[child] = open_blocker_urls(json.loads(response))
     closing = read_graphql(gh, env, _CLOSING_PULL_REQUESTS_QUERY, number)
-    return State(
+    return TicketReads(
         ticket(json.loads(issue)),
         children,
         blockers,

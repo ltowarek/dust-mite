@@ -34,7 +34,7 @@ from afk.labels import CAR_VARIANT, Label, needs_car
 from afk.pr_check import Refusal
 from afk.runner import Runner
 from afk.sandbox_receive import block
-from afk.ticket_check import State, check, read_state
+from afk.ticket_check import TicketReads, check, read_ticket_reads
 from afk.ticket_publish import PublishedWork, read_open_pull_request
 
 
@@ -54,13 +54,13 @@ class WorkedTicket:
         return self.spec or self.number
 
 
-def _ticket_refusal(state: State) -> str | None:
-    ticket = state.ticket
+def _ticket_refusal(reads: TicketReads) -> str | None:
+    ticket = reads.ticket
     needed = (needs_car(CAR_VARIANT), "ready-for-agent")
     checks = [
         (not ticket.open, "this ticket is closed."),
         (
-            bool(state.child_tickets),
+            bool(reads.child_tickets),
             "this ticket is a spec. Name its next child ticket instead.",
         ),
         *(
@@ -74,13 +74,15 @@ def _ticket_refusal(state: State) -> str | None:
         ),
         *(
             (True, f"PR {url} already targets this ticket.")
-            for url in state.closing_pull_requests
+            for url in reads.closing_pull_requests
         ),
     ]
     return next((reason for refused, reason in checks if refused), None)
 
 
-def _child_ticket(repository: str, number: int, spec: State) -> WorkedTicket | Refusal:
+def _child_ticket(
+    repository: str, number: int, spec: TicketReads
+) -> WorkedTicket | Refusal:
     """Return the child ticket if `spec`'s next AFK run would take it, or a refusal."""
     name = f"its spec #{spec.ticket.number}"
     for label in (Label.IN_PROGRESS, Label.QUEUED):
@@ -97,11 +99,11 @@ def _child_ticket(repository: str, number: int, spec: State) -> WorkedTicket | R
 
 
 def choose(
-    repository: str, state: State, spec: State | None, now: datetime
+    repository: str, reads: TicketReads, spec: TicketReads | None, now: datetime
 ) -> WorkedTicket | Refusal:
     """Return the ticket with the branch of its fix, or why the session refuses it."""
-    number = state.ticket.number
-    refusal = _ticket_refusal(state)
+    number = reads.ticket.number
+    refusal = _ticket_refusal(reads)
     if refusal is not None:
         return Refusal(refusal)
     if spec is not None:
@@ -315,10 +317,10 @@ def read_ticket(
     """Return the ticket, or exit with why the session refuses it."""
     # An AFK run's check reads with the workflow's token, which a session lacks.
     check_env = {**env, Token.WORKFLOW: env[Token.APP]}
-    state = read_state(gh, check_env, number)
-    parent = state.ticket.parent
-    spec = None if parent is None else read_state(gh, check_env, parent)
-    match choose(env["GH_REPO"], state, spec, now):
+    reads = read_ticket_reads(gh, check_env, number)
+    parent = reads.ticket.parent
+    spec = None if parent is None else read_ticket_reads(gh, check_env, parent)
+    match choose(env["GH_REPO"], reads, spec, now):
         case Refusal(body=body):
             msg = f"Refused to run: {body}"
             raise SystemExit(msg)
@@ -329,7 +331,7 @@ def read_ticket(
     return TicketTarget(
         ticket,
         _read_checkout(gh, env, ticket.branch),
-        state.ticket.url,
+        reads.ticket.url,
         _read_conversation(gh, env, number),
         None if parent is None else _read_conversation(gh, env, parent),
     )

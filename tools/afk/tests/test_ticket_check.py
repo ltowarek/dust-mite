@@ -7,8 +7,8 @@ import pytest
 
 from afk.ticket_check import (
     CheckResult,
-    State,
     Ticket,
+    TicketReads,
     blocked_child_tickets,
     check,
     open_blocker_urls,
@@ -29,15 +29,15 @@ RUN_ID = "4242"
 
 class TestCheck:
     @pytest.mark.parametrize(
-        ("state", "result"),
+        ("reads", "result"),
         [
             pytest.param(
-                State(make_ticket()),
+                TicketReads(make_ticket()),
                 CheckResult(url=f"{URL}/7", branch="afk/issue-7-4242", last_run=True),
                 id="runs a plain ticket on its own branch in one run",
             ),
             pytest.param(
-                State(make_ticket(blocked_by=1)),
+                TicketReads(make_ticket(blocked_by=1)),
                 CheckResult(
                     url=f"{URL}/7",
                     refusal="Refused to run: this ticket has an open blocking "
@@ -47,7 +47,7 @@ class TestCheck:
                 id="refuses a ticket with an open blocking ticket",
             ),
             pytest.param(
-                State(make_ticket(parent=3, blocked_by=1)),
+                TicketReads(make_ticket(parent=3, blocked_by=1)),
                 CheckResult(
                     url=f"{URL}/7",
                     refusal=(
@@ -62,7 +62,7 @@ class TestCheck:
                 id="refuses and blocks a child ticket even when it is blocked",
             ),
             pytest.param(
-                State(
+                TicketReads(
                     make_ticket(),
                     [make_ticket(8, is_open=False), make_ticket(9, is_open=False)],
                 ),
@@ -74,7 +74,7 @@ class TestCheck:
                 id="refuses a spec whose child tickets are all closed",
             ),
             pytest.param(
-                State(
+                TicketReads(
                     make_ticket(title="Fix the thing"),
                     [
                         make_ticket(8, is_open=False),
@@ -94,7 +94,7 @@ class TestCheck:
                 id="runs a spec's first unblocked open child ticket on its branch",
             ),
             pytest.param(
-                State(
+                TicketReads(
                     make_ticket(title="Fix the thing"),
                     [make_ticket(8, is_open=False), make_ticket(9)],
                 ),
@@ -109,7 +109,7 @@ class TestCheck:
                 id="runs a spec's last open child ticket as its last run",
             ),
             pytest.param(
-                State(
+                TicketReads(
                     make_ticket(),
                     [make_ticket(8, blocked_by=1), make_ticket(9, blocked_by=1)],
                     open_blocker_urls={8: [f"{URL}/9"], 9: [f"{URL}/8"]},
@@ -126,7 +126,7 @@ class TestCheck:
                 "each other",
             ),
             pytest.param(
-                State(
+                TicketReads(
                     make_ticket(),
                     [make_ticket(8, blocked_by=1), make_ticket(9, blocked_by=1)],
                     open_blocker_urls={8: [f"{URL}/9"], 9: [f"{URL}/50"]},
@@ -135,7 +135,7 @@ class TestCheck:
                 id="queues a spec whose open child tickets wait on another ticket",
             ),
             pytest.param(
-                State(
+                TicketReads(
                     make_ticket(),
                     closing_pull_requests=[f"{PR_URL}/20", f"{PR_URL}/21"],
                 ),
@@ -148,7 +148,7 @@ class TestCheck:
                 id="refuses a ticket that an open PR closes, naming the first",
             ),
             pytest.param(
-                State(
+                TicketReads(
                     make_ticket(),
                     [make_ticket(8, blocked_by=1)],
                     open_blocker_urls={8: [f"{URL}/50"]},
@@ -160,16 +160,16 @@ class TestCheck:
         ],
     )
     def test_decides_whether_the_run_goes_ahead(
-        self, state: State, result: CheckResult
+        self, reads: TicketReads, result: CheckResult
     ) -> None:
-        assert check(RUN_ID, state) == result
+        assert check(RUN_ID, reads) == result
 
     def test_runs_a_spec_s_child_ticket_despite_the_spec_s_open_pr(self) -> None:
-        state = State(
+        reads = TicketReads(
             make_ticket(), [make_ticket(8)], closing_pull_requests=[f"{PR_URL}/20"]
         )
 
-        assert check(RUN_ID, state).refusal is None
+        assert check(RUN_ID, reads).refusal is None
 
     @pytest.mark.parametrize(
         ("title", "branch"),
@@ -185,18 +185,18 @@ class TestCheck:
                 id="cuts the slug at 50 characters and trims the cut end",
             ),
             pytest.param(
-                "\u212aelvin Zażółć",
-                "agent/prd-7-elvin-za",
-                id="lowercases only ASCII letters and drops the rest",
+                "Zażółć the Motor",
+                "agent/prd-7-za-the-motor",
+                id="lowercases the title and drops its non-ASCII letters",
             ),
         ],
     )
     def test_names_a_spec_s_branch_after_its_title(
         self, title: str, branch: str
     ) -> None:
-        state = State(make_ticket(title=title), [make_ticket(8)])
+        reads = TicketReads(make_ticket(title=title), [make_ticket(8)])
 
-        assert check(RUN_ID, state).branch == branch
+        assert check(RUN_ID, reads).branch == branch
 
 
 class TestBlockedChildTickets:

@@ -25,7 +25,7 @@ from afk.effects import (
     PushBranch,
 )
 from afk.pr_check import Refusal
-from afk.ticket_check import State, Ticket
+from afk.ticket_check import Ticket, TicketReads
 from tests.agent_output import PR_BODY, RENDERED_PR_BODY
 from tests.car_agent_session_context import (
     FAIL,
@@ -129,92 +129,96 @@ def make_ready_ticket(*extra_labels: str) -> Ticket:
     return replace(make_ticket(), labels=READY_LABELS | set(extra_labels))
 
 
-def make_spec(*children: Ticket, labels: Sequence[str] = ()) -> State:
-    return State(replace(make_ticket(3), labels=frozenset(labels)), children)
+def make_spec(*children: Ticket, labels: Sequence[str] = ()) -> TicketReads:
+    return TicketReads(replace(make_ticket(3), labels=frozenset(labels)), children)
 
 
-CHILD_STATE = State(replace(make_ready_ticket(), parent=3))
+CHILD_TICKET_READS = TicketReads(replace(make_ready_ticket(), parent=3))
 
 
 class TestChoose:
     @pytest.mark.parametrize(
-        ("state", "spec", "reason"),
+        ("reads", "spec", "reason"),
         [
             pytest.param(
-                State(replace(make_ready_ticket(), open=False)),
+                TicketReads(replace(make_ready_ticket(), open=False)),
                 None,
                 "this ticket is closed.",
                 id="a closed ticket",
             ),
             pytest.param(
-                State(make_ready_ticket(), [make_ticket(8)]),
+                TicketReads(make_ready_ticket(), [make_ticket(8)]),
                 None,
                 "this ticket is a spec. Name its next child ticket instead.",
                 id="a spec",
             ),
             pytest.param(
-                State(replace(make_ticket(), labels=frozenset({"ready-for-agent"}))),
+                TicketReads(
+                    replace(make_ticket(), labels=frozenset({"ready-for-agent"}))
+                ),
                 None,
                 "this ticket is not labelled `needs-car:copper`.",
                 id="a ticket without needs-car",
             ),
             pytest.param(
-                State(replace(make_ticket(), labels=frozenset({NEEDS_CAR}))),
+                TicketReads(replace(make_ticket(), labels=frozenset({NEEDS_CAR}))),
                 None,
                 "this ticket is not labelled `ready-for-agent`.",
                 id="a ticket without ready-for-agent",
             ),
             pytest.param(
-                State(make_ready_ticket("afk:blocked")),
+                TicketReads(make_ready_ticket("afk:blocked")),
                 None,
                 "this ticket is labelled `afk:blocked`.",
                 id="a blocked ticket",
             ),
             pytest.param(
-                State(make_ready_ticket("afk:in-progress")),
+                TicketReads(make_ready_ticket("afk:in-progress")),
                 None,
                 "this ticket is labelled `afk:in-progress`.",
                 id="a ticket in progress",
             ),
             pytest.param(
-                State(make_ready_ticket("afk:queued")),
+                TicketReads(make_ready_ticket("afk:queued")),
                 None,
                 "this ticket is labelled `afk:queued`.",
                 id="a queued ticket",
             ),
             pytest.param(
-                State(replace(make_ready_ticket(), open_blocking_tickets=1)),
+                TicketReads(replace(make_ready_ticket(), open_blocking_tickets=1)),
                 None,
                 "this ticket has an open blocking ticket.",
                 id="a ticket with an open blocking ticket",
             ),
             pytest.param(
-                State(make_ready_ticket(), closing_pull_requests=[f"{PR_URL}/20"]),
+                TicketReads(
+                    make_ready_ticket(), closing_pull_requests=[f"{PR_URL}/20"]
+                ),
                 None,
                 f"PR {PR_URL}/20 already targets this ticket.",
                 id="a ticket that an open PR closes",
             ),
             pytest.param(
-                CHILD_STATE,
+                CHILD_TICKET_READS,
                 make_spec(make_ticket(7), labels=["afk:in-progress"]),
                 "its spec #3 is labelled `afk:in-progress`.",
                 id="a child ticket of a spec in progress",
             ),
             pytest.param(
-                CHILD_STATE,
+                CHILD_TICKET_READS,
                 make_spec(make_ticket(7), labels=["afk:queued"]),
                 "its spec #3 is labelled `afk:queued`.",
                 id="a child ticket of a queued spec",
             ),
             pytest.param(
-                CHILD_STATE,
+                CHILD_TICKET_READS,
                 make_spec(make_ticket(6), make_ticket(7)),
                 "#6 is the next child ticket of its spec #3.",
                 id="a child ticket that is not next",
             ),
             pytest.param(
-                CHILD_STATE,
-                State(make_ticket(3, blocked_by=1), [make_ticket(7)]),
+                CHILD_TICKET_READS,
+                TicketReads(make_ticket(3, blocked_by=1), [make_ticket(7)]),
                 "an AFK run on its spec #3 would be refused.\n\n"
                 "Refused to run: this ticket has an open blocking ticket.\n\n"
                 "Comment `/afk implement` to queue it until its last blocking "
@@ -223,20 +227,22 @@ class TestChoose:
             ),
         ],
     )
-    def test_refuses(self, state: State, spec: State | None, reason: str) -> None:
-        assert choose(REPOSITORY, state, spec, NOW) == Refusal(reason)
+    def test_refuses(
+        self, reads: TicketReads, spec: TicketReads | None, reason: str
+    ) -> None:
+        assert choose(REPOSITORY, reads, spec, NOW) == Refusal(reason)
 
     @pytest.mark.parametrize(
-        ("state", "spec", "ticket"),
+        ("reads", "spec", "ticket"),
         [
             pytest.param(
-                State(make_ready_ticket()),
+                TicketReads(make_ready_ticket()),
                 None,
                 STANDALONE,
                 id="a standalone ticket on a new branch named after the time",
             ),
             pytest.param(
-                CHILD_STATE,
+                CHILD_TICKET_READS,
                 make_spec(
                     make_ticket(6, is_open=False), make_ticket(7), make_ticket(8)
                 ),
@@ -244,7 +250,7 @@ class TestChoose:
                 id="a spec's next child ticket on the spec's branch",
             ),
             pytest.param(
-                CHILD_STATE,
+                CHILD_TICKET_READS,
                 make_spec(make_ticket(7), labels=["afk:blocked"]),
                 LAST_CHILD,
                 id="the last child ticket of a spec that stopped for the car",
@@ -252,9 +258,9 @@ class TestChoose:
         ],
     )
     def test_takes(
-        self, state: State, spec: State | None, ticket: WorkedTicket
+        self, reads: TicketReads, spec: TicketReads | None, ticket: WorkedTicket
     ) -> None:
-        assert choose(REPOSITORY, state, spec, NOW) == ticket
+        assert choose(REPOSITORY, reads, spec, NOW) == ticket
 
 
 FOLLOW_UP = CreateIssue(
