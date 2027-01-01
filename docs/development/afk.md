@@ -95,6 +95,7 @@ The session mints a token with Contents, Pull requests, Issues and Checks write 
 An App installation token lasts an hour, and the agent may run 180 minutes, so no token is minted before the agent and used after it.
 The session starts one fresh agent in a full clone, with the target's prompt and output schema in the `car_agent_session` package; the prompt holds the target's title, body, comments and reviews, and those of a child ticket's spec.
 The agent runs on the same model and effort as an AFK run.
+Claude Code passes no `OTEL_*` variable on to the commands that it runs, so the session writes those variables, and no others, to the clone's `.env`, where Docker Compose reads them for the headless stack.
 The `mattpocock-skills` plugin is installed per project, so it does not load in a clone by itself; the session passes its installed folder to a ticket's agent with `--plugin-dir`.
 
 | | Pull request | Ticket |
