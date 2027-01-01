@@ -19,13 +19,12 @@ from afk.car_agent import (
     Checkout,
     launch_on_host,
     mint_gh_token,
-    mint_read_token,
     read_plugin_folder,
     start_agent,
 )
 from afk.runner import Runner
 from tests.car_key import CarKey
-from tests.test_doubles import GhSpy, GitCall, GitSpy, make_gh_hosts
+from tests.test_doubles import GhSpy, GitCall, GitSpy
 
 MINTED = "ghs_minted"
 HOST_ENV = {"HOME": "/home/maintainer", "PATH": "/usr/bin"}
@@ -156,21 +155,6 @@ class TestMintGhToken:
         )
 
 
-class TestMintReadToken:
-    def test_asks_for_read_permissions_alone(self, car_key: CarKey) -> None:
-        gh = GhSpy(GH_ANSWERS)
-
-        mint_read_token(gh, {**ENV, "AFK_APP_KEY_FILE": str(car_key.file)})
-
-        permissions = [arg for arg in gh.calls[-1].args if "permissions[" in arg]
-        assert permissions == [
-            "permissions[contents]=read",
-            "permissions[issues]=read",
-            "permissions[pull_requests]=read",
-            "permissions[metadata]=read",
-        ]
-
-
 class TestStartAgent:
     def test_launches_the_agent_in_its_workspace_with_its_prompt(
         self, tmp_path: Path
@@ -237,12 +221,8 @@ def make_agent(tmp_path: Path, plugin: Path | None = PLUGIN) -> AgentInputs:
     return AgentInputs(workspace, tmp_path / "drop", AgentTask("Run.", plugin))
 
 
-def mint_stub(_: Mapping[str, str]) -> str:
-    return MINTED
-
-
 def launch(tmp_path: Path, host_env: Mapping[str, str], claude: ClaudeSpy) -> int:
-    return launch_on_host(claude, mint_stub, host_env, make_agent(tmp_path))
+    return launch_on_host(claude, host_env, make_agent(tmp_path))
 
 
 class TestLaunchOnHost:
@@ -256,6 +236,7 @@ class TestLaunchOnHost:
         agent_env = {
             **HOST_ENV,
             "GH_CONFIG_DIR": str(tmp_path / "gh-config"),
+            "GH_TOKEN": "none",
             "AFK_AGENT_WORK_PATH": str(tmp_path / "drop"),
         }
         assert claude.calls == [
@@ -282,7 +263,7 @@ class TestLaunchOnHost:
     def test_loads_no_plugin_for_a_prompt_without_skills(self, tmp_path: Path) -> None:
         claude = ClaudeSpy()
 
-        launch_on_host(claude, mint_stub, HOST_ENV, make_agent(tmp_path, plugin=None))
+        launch_on_host(claude, HOST_ENV, make_agent(tmp_path, plugin=None))
 
         [call] = claude.calls
         assert call.args == [
@@ -298,7 +279,7 @@ class TestLaunchOnHost:
             "medium",
         ]
 
-    def test_gives_the_agent_only_the_read_token_in_its_gh_config(
+    def test_gives_the_agent_no_token_and_an_empty_gh_config(
         self, tmp_path: Path
     ) -> None:
         claude = ClaudeSpy()
@@ -308,14 +289,8 @@ class TestLaunchOnHost:
 
         [call] = claude.calls
         tokens = {key: value for key, value in call.env.items() if "TOKEN" in key}
-        gh_config = {
-            path.name: path.read_text()
-            for path in Path(call.env["GH_CONFIG_DIR"]).iterdir()
-        }
-        assert (tokens, gh_config) == (
-            {},
-            {"hosts.yml": make_gh_hosts(MINTED)},
-        )
+        gh_config = list(Path(call.env["GH_CONFIG_DIR"]).iterdir())
+        assert (tokens, gh_config) == ({"GH_TOKEN": "none"}, [])
 
     def test_writes_only_the_telemetry_settings_to_the_workspace_s_env_file(
         self, tmp_path: Path
@@ -373,17 +348,6 @@ class TestLaunchOnHost:
             "afk-update-branch.yml": {value},
         }
 
-    def test_starts_no_agent_without_a_read_token(self, tmp_path: Path) -> None:
-        def refused_stub(_: Mapping[str, str]) -> str:
-            raise subprocess.CalledProcessError(EXIT_STATUS, ["gh"])
-
-        claude = ClaudeSpy()
-
-        with pytest.raises(subprocess.CalledProcessError):
-            launch_on_host(claude, refused_stub, HOST_ENV, make_agent(tmp_path))
-
-        assert claude.calls == []
-
     def test_returns_the_agent_s_exit_status(self, tmp_path: Path) -> None:
         claude = ClaudeSpy(exit_status=EXIT_STATUS)
 
@@ -400,9 +364,7 @@ class TestLaunchOnHost:
 
             return run
 
-        status = launch_on_host(
-            out_of_time_stub, mint_stub, HOST_ENV, make_agent(tmp_path)
-        )
+        status = launch_on_host(out_of_time_stub, HOST_ENV, make_agent(tmp_path))
 
         assert status == TIMED_OUT
 

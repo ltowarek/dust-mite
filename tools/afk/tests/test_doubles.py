@@ -112,11 +112,6 @@ class AgentLauncherSpy:
         return self.exit_status
 
 
-def make_gh_hosts(token: str) -> str:
-    """Return the `hosts.yml` of a `gh` config that holds `token`."""
-    return f"github.com:\n    oauth_token: {token}\n"
-
-
 _OUTPUT = re.compile(
     r"(?P<name>[^\n<]+)<<(?P<delimiter>\S+)\n(?P<value>.*?)\n(?P=delimiter)\n",
     re.DOTALL,
