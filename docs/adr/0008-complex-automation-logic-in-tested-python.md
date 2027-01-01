@@ -21,7 +21,7 @@ Their library half is identical in every wizard and must not be hand-edited, and
 A workflow keeps only what only GitHub can do: triggers, `needs`, permissions, timeouts, checkout, token minting, and steps that call one tool.
 Its complex logic moves into a Python project under `tools/`, run by composite actions in `.github/actions/` that are loaded with the `$/` self-repository syntax and import the project from the same commit.
 `$/` loads the code at the workflow's own commit and needs no checkout ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)).
-A host script that needs the same logic, such as a car agent session's desk script, imports the same package.
+A host script that needs the same logic, such as a car agent session's, imports the same package.
 
 Only an entry workflow reads the triggering event.
 An entry workflow has one job, which passes the event's fields as inputs to one action or one reusable workflow.

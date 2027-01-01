@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from afk.effects import CreateIssue
 from afk.git import read_changed_files, read_merged_files
 from afk.runner import Runner
 
@@ -34,6 +35,23 @@ def already_covered(output: Mapping[str, Any]) -> tuple[str, ...]:
         f"- {_LINE_BREAK.sub(' ', item['problem'])} Covered by #{item['covered_by']}."
         for item in output.get("already_covered") or []
     )
+
+
+def follow_up_issues(output: Mapping[str, Any], header: str) -> list[CreateIssue]:
+    """Return a ticket for each follow-up that `output` reports, under `header`."""
+    return [
+        CreateIssue(
+            title=follow_up["title"],
+            body=f"{header}\n\n{follow_up['body']}\n",
+            labels=(
+                "needs-triage",
+                "source:follow-up",
+                follow_up["type"],
+                *follow_up["components"],
+            ),
+        )
+        for follow_up in output.get("follow_ups") or []
+    ]
 
 
 def read_agent_error(env: Mapping[str, str]) -> str:

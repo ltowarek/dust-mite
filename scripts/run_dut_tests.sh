@@ -15,7 +15,7 @@ trap ./scripts/stop_headless.sh EXIT
 # Runs before the observability suite, which needs recent traffic from the Web app.
 docker compose -f docker-compose.yml -f docker-compose.headless.yml exec test-runner npm ci
 docker compose -f docker-compose.yml -f docker-compose.headless.yml \
-    exec test-runner ./scripts/run_tests.sh tests/e2e/full_stack
+    exec test-runner ./scripts/run_full_stack_tests.sh
 
 docker compose -p dust-mite-dut -f .devcontainer/observability/docker-compose.yml \
     run --rm --build -w /workspaces/dust-mite/observability observability ./scripts/run_tests.sh -- tests/e2e --dut
