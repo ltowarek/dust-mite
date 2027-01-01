@@ -17,14 +17,14 @@ CONTENT_TYPE = f"multipart/x-mixed-replace;boundary={BOUNDARY}"
 
 @dataclasses.dataclass(frozen=True)
 class CameraStreamPart:
-    """One JPEG of an MJPEG stream and its part headers, keyed by lowercase name."""
+    """One JPEG of an MJPEG stream and all of its part headers."""
 
     headers: dict[str, str]
     jpeg: bytes
 
 
 async def read_part(stream: aiohttp.StreamReader) -> CameraStreamPart:
-    """Read the next part of `stream`, raising `EOFError` if the stream ends first."""
+    """Read the next part of `stream`, by lowercase header name, or raise `EOFError`."""
     await _read_through(stream, f"--{BOUNDARY}\r\n".encode())
     head = await _read_through(stream, b"\r\n\r\n")
     message = http.client.parse_headers(io.BytesIO(head))
@@ -43,12 +43,7 @@ async def _read_through(stream: aiohttp.StreamReader, separator: bytes) -> bytes
 
 def format_part(part: CameraStreamPart) -> bytes:
     """Return `part` as it goes on the wire, its boundary first."""
-    headers = {
-        "Content-Type": "image/jpeg",
-        "Content-Length": str(len(part.jpeg)),
-        **part.headers,
-    }
-    head = "".join(f"{name}: {value}\r\n" for name, value in headers.items())
+    head = "".join(f"{name}: {value}\r\n" for name, value in part.headers.items())
     return f"\r\n--{BOUNDARY}\r\n{head}\r\n".encode("latin-1") + part.jpeg
 
 

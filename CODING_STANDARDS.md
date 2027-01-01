@@ -111,6 +111,7 @@ Profiles have no global provider, so a test that starts the profiler stops the `
 ## Tracing
 
 - A domain function may open spans with its module's `tracer` and set attributes on the current span, but takes and returns no OpenTelemetry object, such as a span, a context or a carrier.
+- A message that holds trace context among its own fields or headers is not a carrier; inject the trace context where the message is published or sent.
 - Only the tracing adapters expose OpenTelemetry objects: the controller's [tracing module](controller/src/controller/tracing.py), the car's [tracing component](car/components/tracing/), and the web's propagation setup in [web/src/index.js](web/src/index.js).
 - Extract trace context at the site that opens the span; never pass a parent context down a call chain.
 
