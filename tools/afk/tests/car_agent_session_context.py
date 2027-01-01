@@ -12,6 +12,13 @@ from afk.car_agent_session import SessionTools, run
 from afk.effects import CreateCheckRun, Effect
 from afk.runner import Runner
 from afk.writer import Writer
+from tests.app_token import (
+    ACCESS_TOKENS,
+    INSTALLATION,
+    REPOSITORY,
+    TOKEN_ANSWERS,
+    make_app_env,
+)
 from tests.car_key import CarKey
 from tests.test_doubles import AgentLauncherSpy, GhSpy, GitSpy, read_outputs
 
@@ -21,10 +28,7 @@ HEAD = "1" * 40
 TIP = "2" * 40
 FIX = "3" * 40
 REWRITTEN = "4" * 40
-REPOSITORY = "ltowarek/dust-mite"
 NOW = datetime(2027, 1, 2, 3, 4, 5, tzinfo=UTC)
-INSTALLATION = ("api", f"repos/{REPOSITORY}/installation")
-ACCESS_TOKENS = ("api", "--method", "POST", "app/installations/42/access_tokens")
 ISSUE = ("api", f"repos/{REPOSITORY}/issues/7")
 VIEW = ("pr", "view", "7")
 NEEDS_CAR = "needs-car:copper"
@@ -89,8 +93,7 @@ def run_session(tmp_path: Path, car_key: CarKey, car: Car) -> Session:
     """Run a session on `car`; return its writes and how it ended."""
     gh = GhSpy(
         {
-            INSTALLATION: '{"id": 42}',
-            ACCESS_TOKENS: '{"token": "ghs_minted"}',
+            **TOKEN_ANSWERS,
             **car.gh_reads,
         },
         car.gh_failing,
@@ -102,10 +105,8 @@ def run_session(tmp_path: Path, car_key: CarKey, car: Car) -> Session:
     }
     git = GitSpy({**reads, **car.git_reads}, car.git_failing)
     env = {
-        "GH_REPO": REPOSITORY,
+        **make_app_env(car_key),
         "AFK_NUMBER": "7",
-        "AFK_APP_CLIENT_ID": "Iv23client",
-        "AFK_APP_KEY_FILE": str(car_key.file),
         "AFK_DRY_RUN": "true" if car.dry_run else "false",
     }
     output = tmp_path / "output"
