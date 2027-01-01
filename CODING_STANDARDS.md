@@ -33,7 +33,10 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
 - Classical TDD follows from that split: prefer real collaborators in tests.
   Where a real collaborator is impractical, use a hand-written stub, spy, or fake as described in [Test doubles](#test-doubles).
   Never use mocks or monkeypatching.
-- A test checks one thing, so that a failing test names one broken behavior.
+- A test checks one behavior, so that a failing test names what broke.
+  It makes as many assertions as that behavior needs, such as the exception and the state left behind.
+  An assertion that only guards the next one doesn't count as a second behavior.
+  It has one act, unless the sequence is the behavior.
 - A test checks what the unit leaves behind, which is its result, its writes, or the state of a real collaborator, not the calls that the unit makes.
   Check a spy's calls only when the call is the behavior: the token that a read uses, a write that a dry run cannot show, or an order that the unit must keep.
 - Prefer one parametrized test for tests that share their steps and differ only in their data, and give each case an id that reads like a test name.
@@ -50,6 +53,7 @@ Contributor workflow is in [CONTRIBUTING.md](CONTRIBUTING.md).
   Name a builder, a function that returns test data, `make_<what it returns>`, for example `make_ticket()`.
 - A test asserts on the whole result, never only that one element is present or absent, so that an unexpected extra element fails it.
   For example, a test of a function that plans AFK effects compares the whole list it returns with `==`, not with `not any(isinstance(effect, React) for effect in effects)`.
+  When the result holds irrelevant or unstable fields, such as a timestamp, assert on each relevant field instead.
 
 ## Test doubles
 
