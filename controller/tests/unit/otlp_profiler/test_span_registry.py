@@ -74,7 +74,22 @@ class TestActiveSpanRegistry:
 
 
 class TestSpanLinkingProcessor:
-    def test_stamps_profile_id_and_registers_span(self) -> None:
+    def test_stamps_profile_id_on_span(self) -> None:
+        registry = ActiveSpanRegistry()
+        provider = TracerProvider()
+        provider.add_span_processor(SpanLinkingProcessor(registry))
+        tracer = provider.get_tracer(__name__)
+
+        with tracer.start_as_current_span("op") as span:
+            assert isinstance(span, Span)
+            span_context = span.get_span_context()
+
+        assert span.attributes is not None
+        assert span.attributes["pyroscope.profile.id"] == format(
+            span_context.span_id, "016x"
+        )
+
+    def test_registers_span_while_open_and_not_after_it_ends(self) -> None:
         registry = ActiveSpanRegistry()
         provider = TracerProvider()
         provider.add_span_processor(SpanLinkingProcessor(registry))
@@ -82,15 +97,10 @@ class TestSpanLinkingProcessor:
         thread_id = threading.get_ident()
 
         with tracer.start_as_current_span("op") as span:
-            assert isinstance(span, Span)
             span_context = span.get_span_context()
             assert registry.current_span_context(thread_id) == (
                 span_context.trace_id,
                 span_context.span_id,
-            )
-            assert span.attributes is not None
-            assert span.attributes["pyroscope.profile.id"] == format(
-                span_context.span_id, "016x"
             )
 
         assert registry.current_span_context(thread_id) is None

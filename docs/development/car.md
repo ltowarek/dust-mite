@@ -3,6 +3,7 @@
 [car/](../../car/) is an ESP-IDF project.
 In the C++ devcontainer, the ESP-IDF environment is already configured.
 The C++ devcontainer opens at `/workspaces/dust-mite/car`.
+Every container started from its Compose file, such as the one-off container of a [DUT run](../../CONTRIBUTING.md#dut-run), shares one ccache in the `dust-mite-cpp-ccache` volume, so a new container or clone does not compile unchanged files again.
 
 The firmware depends on vendored submodules (for example the OpenTelemetry C++ SDK under [car/components/esp-opentelemetry-cpp/third_party/](../../car/components/esp-opentelemetry-cpp/third_party/)).
 After cloning the repository, initialize submodules recursively:
