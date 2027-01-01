@@ -10,7 +10,6 @@ TMP_PATH="/tmp/$(basename "$IMAGE_PATH")"
 
 rm -f "$TMP_PATH"
 
-# Fill the target frame and crop from the centre, so every photo has the same final size.
 convert "$IMAGE_PATH" \
     -auto-orient \
     -strip \
