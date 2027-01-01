@@ -27,7 +27,14 @@ class TestLogPipeline:
     @pytest.mark.dut
     @pytest.mark.parametrize(("service_name", "log_body"), CASES)
     def test_service_has_recent_log(self, service_name: str, log_body: str) -> None:
-        assert has_logs(query(LOKI_UID, "loki", logql_query(service_name, log_body)))
+        assert has_logs(
+            query(
+                LOKI_UID,
+                "loki",
+                logql_query(service_name, log_body),
+                time_range="now-1h",
+            )
+        )
 
     @pytest.mark.dut
     def test_car_log_has_correct_severity(self) -> None:
