@@ -55,6 +55,17 @@ class AgentInputs:
 AgentLauncher = Callable[[Mapping[str, str], AgentInputs], int]
 
 
+def _write_telemetry_settings(env: Mapping[str, str], workspace: Path) -> None:
+    """Write the `OTEL_*` variables to the workspace's `.env`, which Compose reads.
+
+    Claude Code passes no `OTEL_*` variable on to the commands that it runs, so the
+    headless stack of the agent's DUT run would export no telemetry.
+    """
+    settings = {key: value for key, value in env.items() if key.startswith("OTEL_")}
+    lines = [f"{key}={value}\n" for key, value in settings.items()]
+    (workspace / ".env").write_text("".join(lines))
+
+
 def launch_on_host(
     claude: Callable[[Path], Runner], env: Mapping[str, str], agent: AgentInputs
 ) -> int:
@@ -73,6 +84,7 @@ def launch_on_host(
         "GH_TOKEN": "none",
         "AFK_AGENT_WORK_PATH": str(agent.drop),
     }
+    _write_telemetry_settings(env, agent.workspace)
     try:
         output = claude(agent.workspace)(args, agent_env)
     except subprocess.TimeoutExpired:
