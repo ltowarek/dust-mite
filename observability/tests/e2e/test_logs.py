@@ -44,6 +44,7 @@ class TestLogPipeline:
             LOKI_UID,
             "loki",
             logql_severity_query("dust-mite-car", "Camera started", "INFO"),
+            time_range="now-1h",
         )
         assert has_logs(result)
 
@@ -58,6 +59,7 @@ class TestLogPipeline:
                 "vcs_repository_url_full",
                 "https://github.com/ltowarek/dust-mite",
             ),
+            time_range="now-1h",
         )
         assert has_logs(result)
 
