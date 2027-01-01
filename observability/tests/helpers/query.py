@@ -93,6 +93,18 @@ def traceql_query(service_name: str, span_name: str) -> dict[str, Any]:
     }
 
 
+def traceql_attribute_query(
+    service_name: str, span_name: str, attribute_key: str, attribute_value: str
+) -> dict[str, Any]:
+    """Build a TraceQL lookup like `traceql_query`, matching only spans whose
+    `attribute_key` span attribute equals `attribute_value`."""
+    selector = (
+        f'resource.service.name="{service_name}" && name="{span_name}"'
+        f' && span.{attribute_key}="{attribute_value}"'
+    )
+    return {**traceql_query(service_name, span_name), "query": f"{{{selector}}}"}
+
+
 def traceql_spans_query(service_name: str, span_name: str) -> dict[str, Any]:
     """Build a TraceQL lookup like `traceql_query`, returning one row per span."""
     return {**traceql_query(service_name, span_name), "tableType": "spans"}

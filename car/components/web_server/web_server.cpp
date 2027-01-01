@@ -9,6 +9,7 @@
 #include "freertos/semphr.h"
 #include "freertos/event_groups.h"
 #include <stdio.h>
+#include <sys/types.h>
 #include <unistd.h>
 #include "esp_err.h"
 #include "esp_check.h"
@@ -33,6 +34,9 @@
 #include "opentelemetry/semconv/server_attributes.h"
 #include "opentelemetry/semconv/url_attributes.h"
 #include <cJSON.h>
+#include <map>
+#include <string>
+#include "opentelemetry/trace/tracer.h"
 #include "opentelemetry/trace/context.h"
 
 static const char* TAG = "web_server";
@@ -156,18 +160,19 @@ static void ws_close_session(httpd_handle_t hd, int sockfd) {
   close(sockfd);
 }
 
-static void ws_set_connection_attributes(opentelemetry::trace::Span& span,
-                                         const ws_endpoint_t& endpoint,
+// Sets the attributes on the current span.
+static void ws_set_connection_attributes(const ws_endpoint_t& endpoint,
                                          const ws_connection_t& connection) {
-  span.SetAttribute(semconv::server::kServerAddress, connection.server.host);
-  span.SetAttribute(semconv::server::kServerPort, static_cast<int64_t>(connection.server.port));
-  span.SetAttribute(semconv::client::kClientAddress, connection.client.host);
-  span.SetAttribute(semconv::client::kClientPort, static_cast<int64_t>(connection.client.port));
-  span.SetAttribute(semconv::url::kUrlScheme, "ws");
-  span.SetAttribute(semconv::url::kUrlPath, endpoint.http.path);
-  span.SetAttribute(semconv::network::kNetworkTransport,
-                    semconv::network::NetworkTransportValues::kTcp);
-  span.SetAttribute(semconv::network::kNetworkProtocolName, "websocket");
+  auto span = opentelemetry::trace::Tracer::GetCurrentSpan();
+  span->SetAttribute(semconv::server::kServerAddress, connection.server.host);
+  span->SetAttribute(semconv::server::kServerPort, static_cast<int64_t>(connection.server.port));
+  span->SetAttribute(semconv::client::kClientAddress, connection.client.host);
+  span->SetAttribute(semconv::client::kClientPort, static_cast<int64_t>(connection.client.port));
+  span->SetAttribute(semconv::url::kUrlScheme, "ws");
+  span->SetAttribute(semconv::url::kUrlPath, endpoint.http.path);
+  span->SetAttribute(semconv::network::kNetworkTransport,
+                     semconv::network::NetworkTransportValues::kTcp);
+  span->SetAttribute(semconv::network::kNetworkProtocolName, "websocket");
 }
 
 static bool ws_wait_for_item(const ws_endpoint_t& endpoint, const ws_connection_t& connection,
@@ -302,8 +307,8 @@ static esp_err_t drive_handler(httpd_req_t* req) {
          {"command.name", static_cast<int64_t>(drive_command.command)},
          {"command.value", static_cast<int64_t>(drive_command.value)}},
         start_opts);
-    ws_set_connection_attributes(*span, *endpoint, connection);
     auto scope = opentelemetry::trace::Scope(span);
+    ws_set_connection_attributes(*endpoint, connection);
 
     // The command queue is a depth-1 mailbox: the latest command wins and this
     // handler never blocks on a full queue.
@@ -318,10 +323,11 @@ static esp_err_t drive_handler(httpd_req_t* req) {
   } else {
     ESP_LOGW(TAG, "Failed to parse JSON: %s", ws_pkt.payload);
     auto span = esp_opentelemetry_tracer()->StartSpan("ws.command.receive");
+    auto scope = opentelemetry::trace::Scope(span);
     span->SetStatus(opentelemetry::trace::StatusCode::kError, "json parse failed");
     span->SetAttribute(semconv::messaging::kMessagingMessageBodySize,
                        static_cast<int64_t>(ws_pkt.len));
-    ws_set_connection_attributes(*span, *endpoint, connection);
+    ws_set_connection_attributes(*endpoint, connection);
     span->End();
   }
 
@@ -377,10 +383,6 @@ static ws_endpoint_t g_telemetry{.http = {.path = "/telemetry",
 
 // The Camera endpoint is plain HTTP: one multipart/x-mixed-replace response per client and one
 // part per Camera frame (docs/adr/0002-mjpeg-over-http-for-camera-frames.md).
-// W3C Trace Context caps tracestate at 512 characters.
-constexpr size_t STREAM_TRACESTATE_MAX = 512;
-// The longest tracestate plus the part's other headers.
-constexpr size_t STREAM_PART_HEAD_SIZE = STREAM_TRACESTATE_MAX + 256;
 
 static QueueHandle_t g_frame_queue = NULL;
 static QueueHandle_t g_stream_requests = NULL;
@@ -447,57 +449,38 @@ static http_endpoint_t g_camera{.path = "/stream",
                                         .ws_post_handshake_cb = nullptr},
                                 .stop_fn = stream_stop};
 
-static void stream_set_request_attributes(opentelemetry::trace::Span& span, int fd) {
+// Sets the attributes on the current span.
+static void stream_set_request_attributes(int fd) {
+  auto span = opentelemetry::trace::Tracer::GetCurrentSpan();
   socket_address_t server = {};
   socket_address_t client = {};
   ws_read_address(getsockname, fd, &server);
   ws_read_address(getpeername, fd, &client);
-  span.SetAttribute(semconv::http::kHttpRequestMethod,
-                    semconv::http::HttpRequestMethodValues::kGet);
-  span.SetAttribute(semconv::http::kHttpRoute, g_camera.path);
-  span.SetAttribute(semconv::url::kUrlPath, g_camera.path);
-  span.SetAttribute(semconv::url::kUrlScheme, "http");
-  span.SetAttribute(semconv::server::kServerAddress, server.host);
-  span.SetAttribute(semconv::server::kServerPort, static_cast<int64_t>(server.port));
-  span.SetAttribute(semconv::client::kClientAddress, client.host);
-  span.SetAttribute(semconv::client::kClientPort, static_cast<int64_t>(client.port));
-  span.SetAttribute(semconv::network::kNetworkTransport,
-                    semconv::network::NetworkTransportValues::kTcp);
-  span.SetAttribute(semconv::network::kNetworkProtocolName, "http");
-  span.SetAttribute(semconv::network::kNetworkProtocolVersion, "1.1");
+  span->SetAttribute(semconv::http::kHttpRequestMethod,
+                     semconv::http::HttpRequestMethodValues::kGet);
+  span->SetAttribute(semconv::http::kHttpRoute, g_camera.path);
+  span->SetAttribute(semconv::url::kUrlPath, g_camera.path);
+  span->SetAttribute(semconv::url::kUrlScheme, "http");
+  span->SetAttribute(semconv::server::kServerAddress, server.host);
+  span->SetAttribute(semconv::server::kServerPort, static_cast<int64_t>(server.port));
+  span->SetAttribute(semconv::client::kClientAddress, client.host);
+  span->SetAttribute(semconv::client::kClientPort, static_cast<int64_t>(client.port));
+  span->SetAttribute(semconv::network::kNetworkTransport,
+                     semconv::network::NetworkTransportValues::kTcp);
+  span->SetAttribute(semconv::network::kNetworkProtocolName, "http");
+  span->SetAttribute(semconv::network::kNetworkProtocolVersion, "1.1");
 }
 
-// Returns the head's length, or 0 when it does not fit, as the esp32-camera stream example checks.
-static size_t stream_format_part_head(char* head, size_t frame_len,
-                                      const trace_headers_t& trace_headers) {
-  size_t len = 0;
-  auto fits = [&](int written) {
-    if (written < 0 || static_cast<size_t>(written) >= STREAM_PART_HEAD_SIZE - len) {
-      return false;
-    }
-    len += written;
-    return true;
-  };
-  if (!fits(snprintf(head, STREAM_PART_HEAD_SIZE,
-                     "\r\n--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %zu\r\n",
-                     frame_len))) {
-    return 0;
+static std::string stream_format_part_head(const std::map<std::string, std::string>& headers) {
+  std::string head = "\r\n--frame\r\n";
+  for (const auto& [name, value] : headers) {
+    head += name;
+    head += ": ";
+    head += value;
+    head += "\r\n";
   }
-  if (!trace_headers.traceparent.empty() &&
-      !fits(snprintf(head + len, STREAM_PART_HEAD_SIZE - len, "traceparent: %s\r\n",
-                     trace_headers.traceparent.c_str()))) {
-    return 0;
-  }
-  if (!trace_headers.tracestate.empty() &&
-      trace_headers.tracestate.size() <= STREAM_TRACESTATE_MAX &&
-      !fits(snprintf(head + len, STREAM_PART_HEAD_SIZE - len, "tracestate: %s\r\n",
-                     trace_headers.tracestate.c_str()))) {
-    return 0;
-  }
-  if (!fits(snprintf(head + len, STREAM_PART_HEAD_SIZE - len, "\r\n"))) {
-    return 0;
-  }
-  return len;
+  head += "\r\n";
+  return head;
 }
 
 // Sends the frame straight from its frame buffer; false once the client has gone.
@@ -510,11 +493,13 @@ static bool stream_send_part(httpd_req_t* req, const camera_fb_t& frame) {
       send_opts);
   auto scope = opentelemetry::trace::Scope(span);
 
-  char head[STREAM_PART_HEAD_SIZE];
-  size_t head_len = stream_format_part_head(head, frame.len, tracing_headers());
+  std::map<std::string, std::string> headers{{"Content-Type", "image/jpeg"},
+                                             {"Content-Length", std::to_string(frame.len)}};
+  tracing_inject(headers);
+  const std::string head = stream_format_part_head(headers);
   span->SetAttribute(semconv::messaging::kMessagingMessageEnvelopeSize,
-                     static_cast<int64_t>(head_len + frame.len));
-  esp_err_t err = head_len == 0 ? ESP_FAIL : httpd_resp_send_chunk(req, head, head_len);
+                     static_cast<int64_t>(head.size() + frame.len));
+  esp_err_t err = httpd_resp_send_chunk(req, head.data(), static_cast<ssize_t>(head.size()));
   if (err == ESP_OK) {
     err = httpd_resp_send_chunk(req, reinterpret_cast<const char*>(frame.buf), frame.len);
   }
@@ -530,7 +515,7 @@ static void stream_serve(httpd_req_t* req) {
   request_opts.kind = opentelemetry::trace::SpanKind::kServer;
   auto request_span = esp_opentelemetry_tracer()->StartSpan("GET /stream", request_opts);
   auto request_scope = opentelemetry::trace::Scope(request_span);
-  stream_set_request_attributes(*request_span, httpd_req_to_sockfd(req));
+  stream_set_request_attributes(httpd_req_to_sockfd(req));
   request_span->SetAttribute(semconv::http::kHttpResponseStatusCode, static_cast<int64_t>(200));
   httpd_resp_set_type(req, "multipart/x-mixed-replace;boundary=frame");
 
@@ -606,7 +591,12 @@ void ws_telemetry_task(void* p) {
       telemetry_opts.kind = opentelemetry::trace::SpanKind::kServer;
       connection_span =
           esp_opentelemetry_tracer()->StartSpan("ws.telemetry.connection", telemetry_opts);
-      ws_set_connection_attributes(*connection_span, g_telemetry, connection);
+      {
+        // Current only while its attributes are set, so the connection's logs carry no trace
+        // context.
+        auto connection_scope = opentelemetry::trace::Scope(connection_span);
+        ws_set_connection_attributes(g_telemetry, connection);
+      }
       telemetry_start();
       active = true;
       ESP_LOGI(TAG, "Telemetry started");
@@ -629,8 +619,8 @@ void ws_telemetry_task(void* p) {
     send_opts.parent = connection_span->GetContext();
     auto send_span = esp_opentelemetry_tracer()->StartSpan(
         "ws.telemetry.send", {{"ws.message.type", "telemetry"}}, send_opts);
-    ws_set_connection_attributes(*send_span, g_telemetry, connection);
     auto send_scope = opentelemetry::trace::Scope(send_span);
+    ws_set_connection_attributes(g_telemetry, connection);
     tracing_inject(message_json);
 
     char* message_json_str = cJSON_PrintUnformatted(message_json);

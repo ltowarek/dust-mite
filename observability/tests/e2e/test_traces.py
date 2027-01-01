@@ -1,6 +1,12 @@
 import pytest
 
-from tests.helpers.query import TEMPO_UID, has_traces, query, traceql_query
+from tests.helpers.query import (
+    TEMPO_UID,
+    has_traces,
+    query,
+    traceql_attribute_query,
+    traceql_query,
+)
 
 # Excludes GET /stream / GET /camera / ws.telemetry.connection /
 # streamer.server_handler / ws.connection: these are long-lived, connection-scoped
@@ -17,6 +23,14 @@ CASES = [
     ("dust-mite-streamer", "streamer.send_camera_frame"),
 ]
 
+# The car's spans that carry their connection's attributes, with the path each
+# one's endpoint serves. GET /stream and ws.telemetry.connection are left out
+# for the reason CASES gives.
+CONNECTION_CASES = [
+    ("ws.command.receive", "/"),
+    ("ws.telemetry.send", "/telemetry"),
+]
+
 
 class TestTracePipeline:
     @pytest.mark.dut
@@ -24,4 +38,19 @@ class TestTracePipeline:
     def test_service_has_recent_trace(self, service_name: str, span_name: str) -> None:
         assert has_traces(
             query(TEMPO_UID, "tempo", traceql_query(service_name, span_name))
+        )
+
+    @pytest.mark.dut
+    @pytest.mark.parametrize(("span_name", "url_path"), CONNECTION_CASES)
+    def test_car_span_has_connection_attributes(
+        self, span_name: str, url_path: str
+    ) -> None:
+        assert has_traces(
+            query(
+                TEMPO_UID,
+                "tempo",
+                traceql_attribute_query(
+                    "dust-mite-car", span_name, "url.path", url_path
+                ),
+            )
         )
