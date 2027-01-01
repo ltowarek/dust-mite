@@ -345,7 +345,7 @@ Two test tiers:
 Run from the Observability devcontainer with `--dut`:
 
 ```bash
-./scripts/run_tests.sh -- tests/e2e --dut
+./scripts/run_tests.sh tests/e2e --dut
 ```
 
 `tests/e2e/test_camera_stream.py` watches the Camera stream through the streamer (`STREAMER_CAMERA_URI`) for a minute, then checks the viewer's frame rate, the car's send latency, and the stream task's stack headroom.

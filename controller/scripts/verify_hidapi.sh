@@ -2,7 +2,5 @@
 
 set -e
 
-DEVICE="$("$(dirname "$0")/find_dualsense.sh")"
-
 hidapitester --list
-hidapitester --open-path "$DEVICE" --read-input
+hidapitester --vidpid 054C:0CE6 --open --read-input
