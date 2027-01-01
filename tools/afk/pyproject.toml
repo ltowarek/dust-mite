@@ -24,7 +24,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-"afk.car_agent_session" = ["prompt.md", "output.schema.json"]
+"afk.car_agent_session" = ["*.md", "*.schema.json"]
 
 [tool.ty.environment]
 python-version = "3.11"

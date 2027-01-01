@@ -2,12 +2,14 @@
 
 import json
 from collections.abc import Mapping, Sequence
+from functools import partial
 from pathlib import Path
 
 import pytest
 
 from afk import sandbox_receive
 from afk.runner import Runner
+from afk.sandbox_receive import block
 from afk.writer import Writer
 from tests.git_repository import GIT, hand_over_from, make_origin
 from tests.test_doubles import GhSpy, GitSpy, read_outputs
@@ -59,7 +61,9 @@ def receive(
         "AFK_AGENT_WORK_PATH": str(work),
     }
     writer = Writer(GhSpy(), git, env, out)
-    received = sandbox_receive.receive_hand_over(git, env, writer, base, 7)
+    received = sandbox_receive.receive_hand_over(
+        git, env, writer, base, partial(block, 7)
+    )
     writer.report()
     outputs = read_outputs(out)
     return received, outputs, json.loads(outputs["effects"])

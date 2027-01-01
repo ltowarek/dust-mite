@@ -133,7 +133,7 @@ _Avoid_: Job, agent run, PR run
 **AFK App**: The GitHub identity every AFK run acts as; it is never allowed to merge a PR.
 _Avoid_: Bot, AFK bot, agent account
 
-**AFK spec implementation**: The AFK runs that implement one spec, each on the first child ticket of its frontier and each building on the commits of the runs before it.
+**AFK spec implementation**: The AFK runs, and any car agent sessions, that implement one spec, each on the first child ticket of its frontier and each building on the commits of those before it.
 _Avoid_: Chain, spec chain, spec run
 
 **Car agent session**: An AFK agent session, started at the maintainer's desk with the car connected, that works one ticket or pull request waiting on the car, for its fix or for a DUT run of its PR, while the maintainer stays by it.
@@ -145,7 +145,7 @@ _Avoid_: Agent user, jail, container, sandbox mode
 **Hand-over**: An AFK agent session's commits and structured output, passed from where the agent ran to a publisher that the agent never ran in.
 _Avoid_: Hand-off
 
-**Outcome**: How an AFK agent session reports that its work ended: done, spec gap or needs car for an AFK run on a ticket; passed, blocked or spec gap for a car agent session on a PR.
+**Outcome**: How an AFK agent session reports that its work ended: done, spec gap or needs car for an AFK run on a ticket; done, blocked or spec gap for a car agent session on a ticket; passed, blocked or spec gap for one on a PR.
 An AFK run on a PR reports no outcome, only commits and comments.
 _Avoid_: Result, status, verdict
 

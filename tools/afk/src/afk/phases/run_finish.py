@@ -7,7 +7,6 @@ from typing import Any
 from afk import finish
 from afk.comment import CommentBody
 from afk.effects import (
-    CloseIssue,
     Comment,
     CommentPullRequest,
     DispatchWorkflow,
@@ -81,8 +80,7 @@ class RunFinish:
         if body and self.pr_url:
             effects.append(CommentPullRequest(branch=self.branch, body=body))
         if self.spec and self.sha:
-            text = CommentBody(summary=f"Implemented in {self.sha}").render()
-            effects.append(CloseIssue(number=self.worked(run), comment=text))
+            effects.append(finish.close_child_ticket(self.worked(run), self.sha))
         return effects
 
     def ended(self, run: AfkRun) -> list[Effect]:
@@ -102,12 +100,8 @@ class RunFinish:
             reason = f"Finding the fix needs the car: {self.needs_car_reason}"
         else:
             reason = "It has a spec gap, whose questions are on it."
-        return finish.stop(
-            run.number,
-            f"AFK spec implementation stopped at child ticket #{self.worked(run)}",
-            reason,
-            f"Comment `{self.command}` to resume it.",
-        )
+        then = f"Comment `{self.command}` to resume it."
+        return finish.stop_spec(run.number, self.worked(run), reason, then)
 
     @staticmethod
     def _queue(run: AfkRun) -> list[Effect]:

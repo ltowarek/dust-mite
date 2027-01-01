@@ -27,7 +27,7 @@ A prototype with `sbx` v0.55.0 on the maintainer's host ([#467](https://github.c
 
 Docker Sandboxes therefore cannot serve the car yet, and the agent runs on the host, as the maintainer, for now.
 Everything that does not depend on where the agent runs is built as it would be for an agent sandbox.
-The car agent session gives the agent no GitHub token and an empty `gh` config folder, never `gh auth token`, puts the pull request's text in the agent's prompt, and makes a full clone of the pull request's branch as the agent's workspace.
+The car agent session gives the agent no GitHub token and an empty `gh` config folder, never `gh auth token`, puts the text of the ticket or pull request in the agent's prompt, and makes a full clone as the agent's workspace.
 An App installation token lasts an hour and the agent may run 180 minutes, so the session mints its own write tokens right before its writes ([#322](https://github.com/ltowarek/dust-mite/issues/322)).
 It receives the agent's commits only as a git bundle with the agent's structured output, checks their base and protected paths in its own clone, and does every write as the AFK App.
 One launcher in the `afk` package starts the agent; its host implementation runs `claude -p`, and an `sbx` implementation replaces it without other changes.

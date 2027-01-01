@@ -1,4 +1,4 @@
-"""Guards how a car agent session starts its agent for one item."""
+"""Guards how a car agent session starts its agent for one target."""
 
 import json
 import re
@@ -9,16 +9,19 @@ from pathlib import Path
 from typing import Any
 
 import jwt
+import pytest
 
 from afk.car_agent import (
     AgentInputs,
     AgentRun,
+    AgentTask,
     AgentTools,
+    Checkout,
     launch_on_host,
     mint_gh_token,
+    read_plugin_folder,
     start_agent,
 )
-from afk.github import PullRequest
 from afk.runner import Runner
 from tests.car_key import CarKey
 from tests.test_doubles import GhSpy, GitCall, GitSpy
@@ -38,6 +41,8 @@ GH_ANSWERS: dict[tuple[str, ...], str] = {
 }
 EXIT_STATUS = 3
 TIMED_OUT = 124
+PLUGIN = Path("/plugins/mattpocock-skills/1.3.1")
+CHECKOUT = Checkout("afk/issue-7", "head111", "afk/issue-7")
 
 
 @dataclass(frozen=True)
@@ -89,15 +94,17 @@ class Started:
     launcher: LauncherSpy
 
 
-def start(tmp_path: Path, exit_status: int = 0) -> Started:
+def start(
+    tmp_path: Path, exit_status: int = 0, checkout: Checkout = CHECKOUT
+) -> Started:
     git = GitSpy()
     launcher = LauncherSpy(git, exit_status)
     run = start_agent(
         AgentTools(git, launcher),
         ENV,
-        PullRequest(7, "afk/issue-7", "head111"),
+        checkout,
         tmp_path,
-        "Run the DUT run.",
+        AgentTask("Run the DUT run.", PLUGIN),
     )
     return Started(run, launcher)
 
@@ -156,7 +163,7 @@ class TestStartAgent:
 
         workspace, drop = tmp_path / "workspace", tmp_path / "drop"
         assert started.launcher.launches == [
-            AgentInputs(workspace, drop, "Run the DUT run.")
+            AgentInputs(workspace, drop, AgentTask("Run the DUT run.", PLUGIN))
         ]
 
     def test_reports_the_agent_s_exit_status_and_its_drop_folder(
@@ -188,6 +195,18 @@ class TestStartAgent:
             GitCall(reset, {}),
         ]
 
+    def test_starts_a_branch_that_github_lacks_from_the_cloned_one(
+        self, tmp_path: Path
+    ) -> None:
+        started = start(
+            tmp_path, checkout=Checkout("main", "head111", "car-agent/issue-7")
+        )
+
+        workspace = str(tmp_path / "workspace")
+        assert started.launcher.git_calls_before[-1] == GitCall(
+            ["-C", workspace, "switch", "--quiet", "--create", "car-agent/issue-7"], {}
+        )
+
     def test_makes_the_drop_folder_before_the_agent_starts(
         self, tmp_path: Path
     ) -> None:
@@ -197,7 +216,9 @@ class TestStartAgent:
 
 
 def launch(tmp_path: Path, host_env: Mapping[str, str], claude: ClaudeSpy) -> int:
-    agent = AgentInputs(tmp_path / "workspace", tmp_path / "drop", "Run.")
+    agent = AgentInputs(
+        tmp_path / "workspace", tmp_path / "drop", AgentTask("Run.", PLUGIN)
+    )
     return launch_on_host(claude, host_env, agent)
 
 
@@ -217,10 +238,44 @@ class TestLaunchOnHost:
         }
         assert claude.calls == [
             ClaudeCall(
-                ["-p", "Run.", "--permission-mode", "auto", "--max-turns", "200"],
+                [
+                    "-p",
+                    "Run.",
+                    "--permission-mode",
+                    "auto",
+                    "--max-turns",
+                    "200",
+                    "--model",
+                    "opus",
+                    "--effort",
+                    "medium",
+                    "--plugin-dir",
+                    str(PLUGIN),
+                ],
                 tmp_path / "workspace",
                 agent_env,
             )
+        ]
+
+    def test_loads_no_plugin_for_a_prompt_without_skills(self, tmp_path: Path) -> None:
+        claude = ClaudeSpy()
+        task = AgentTask("Run.", None)
+        agent = AgentInputs(tmp_path / "workspace", tmp_path / "drop", task)
+
+        launch_on_host(claude, HOST_ENV, agent)
+
+        [call] = claude.calls
+        assert call.args == [
+            "-p",
+            "Run.",
+            "--permission-mode",
+            "auto",
+            "--max-turns",
+            "200",
+            "--model",
+            "opus",
+            "--effort",
+            "medium",
         ]
 
     def test_gives_the_agent_no_token_and_an_empty_gh_config(
@@ -250,6 +305,30 @@ class TestLaunchOnHost:
             "afk-update-branch.yml": ["200"],
         }
 
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [
+            pytest.param("model", "opus", id="the model"),
+            pytest.param("effort", "medium", id="the effort"),
+        ],
+    )
+    def test_shares_with_the_afk_run_workflows(self, name: str, value: str) -> None:
+        workflows = Path(__file__).parents[3] / ".github/workflows"
+        default = re.compile(
+            rf"^      {name}:\n(?: {{8}}.*\n)*? {{8}}default: (.+)$", re.MULTILINE
+        )
+        defaults = {
+            path.name: set(default.findall(path.read_text()))
+            for path in workflows.glob("afk-*.yml")
+            if "claude_args" in path.read_text()
+        }
+
+        assert defaults == {
+            "afk-run.yml": {value},
+            "afk-run-pr.yml": {value},
+            "afk-update-branch.yml": {value},
+        }
+
     def test_returns_the_agent_s_exit_status(self, tmp_path: Path) -> None:
         claude = ClaudeSpy(exit_status=EXIT_STATUS)
 
@@ -266,6 +345,39 @@ class TestLaunchOnHost:
 
             return run
 
-        agent = AgentInputs(tmp_path / "workspace", tmp_path / "drop", "Run.")
+        agent = AgentInputs(
+            tmp_path / "workspace", tmp_path / "drop", AgentTask("Run.", PLUGIN)
+        )
 
         assert launch_on_host(out_of_time_stub, HOST_ENV, agent) == TIMED_OUT
+
+
+def make_claude_stub(plugins: list[dict[str, str]]) -> Runner:
+    def claude_stub(_: Sequence[str], __: Mapping[str, str]) -> str:
+        return json.dumps(plugins)
+
+    return claude_stub
+
+
+class TestReadPluginFolder:
+    def test_returns_the_folder_of_the_installed_skills(self) -> None:
+        claude = make_claude_stub(
+            [
+                {"id": "other@claude-plugins-official", "installPath": "/plugins/o"},
+                {
+                    "id": "mattpocock-skills@claude-plugins-official",
+                    "installPath": str(PLUGIN),
+                },
+            ]
+        )
+
+        assert read_plugin_folder(claude, HOST_ENV) == PLUGIN
+
+    def test_refuses_to_run_without_the_skills(self) -> None:
+        with pytest.raises(SystemExit) as refusal:
+            read_plugin_folder(make_claude_stub([]), HOST_ENV)
+
+        assert refusal.value.code == (
+            "Refused to run: the plugin mattpocock-skills@claude-plugins-official is "
+            "not installed. Install it as CONTRIBUTING.md says."
+        )

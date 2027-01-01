@@ -3,7 +3,7 @@ You work on pull request #$number of $repository.
 The current folder is a full clone of its branch, `$branch`, at $head.
 The car, a `copper`, is connected to this host, and nothing else uses it while you run.
 
-Read CLAUDE.md and follow it, except where this prompt says otherwise.
+Read AGENTS.md and follow it, except where this prompt says otherwise.
 
 ## Goal
 
@@ -34,21 +34,4 @@ Its title, body, comments and reviews, as GitHub held them when the session star
 
 $pull_request
 
-## Hand-over
-
-Write your structured output as JSON that matches the schema below to a file outside this folder.
-Keep the file under 100,000 bytes, because the command below fails on a longer one; shorten the suites' `output` first.
-Then, from this folder, run:
-
-```bash
-AFK_AGENT_OUTCOME=success AFK_AGENT_OUTPUT="$$(cat <your output file>)" GITHUB_OUTPUT=/dev/null $python -m afk hand-over
-```
-
-The command bundles your commits and copies your output to `$$AFK_AGENT_WORK_PATH`.
-Run it last, after your last commit, and exit.
-
-## Output schema
-
-```json
-$schema
-```
+$hand_over

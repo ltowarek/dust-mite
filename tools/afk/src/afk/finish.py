@@ -10,6 +10,7 @@ from typing import Any, Protocol
 from afk.agent import already_covered, follow_up_issues
 from afk.comment import CommentBody
 from afk.effects import (
+    CloseIssue,
     Comment,
     EditLabels,
     Effect,
@@ -153,6 +154,19 @@ def stop(number: int, text: str, reason: str, then: str) -> list[Effect]:
         EditLabels(number=number, add=(Label.BLOCKED,)),
         Comment(number=number, body=body),
     ]
+
+
+def stop_spec(spec: int, child_ticket: int, reason: str, then: str) -> list[Effect]:
+    """Return the writes that block a spec whose work stopped at a child ticket."""
+    text = f"AFK spec implementation stopped at child ticket #{child_ticket}"
+    return stop(spec, text, reason, then)
+
+
+def close_child_ticket(number: int, sha: str) -> CloseIssue:
+    """Return the write that closes a child ticket, implemented in `sha`."""
+    return CloseIssue(
+        number=number, comment=CommentBody(summary=f"Implemented in {sha}").render()
+    )
 
 
 def release(run: AfkRun) -> list[Effect]:

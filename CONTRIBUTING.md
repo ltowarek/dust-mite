@@ -49,7 +49,7 @@ A DUT run does not work from a git worktree.
 A worktree's `.git` file points to a host path that the containers do not mount, so the controller's version, the streamer's image and the car's firmware version cannot read the git metadata.
 Only one car is connected, so only one DUT run happens at a time; check out the branch under test in the main checkout instead.
 
-A [car agent session](docs/development/afk.md#running-a-car-agent-session) gives one `needs-car:copper` pull request its DUT run with `./scripts/run_car_agent_session.sh <number>`.
+A [car agent session](docs/development/afk.md#running-a-car-agent-session) gives one `needs-car:copper` pull request its DUT run, or finds and fixes one `needs-car:copper` ticket on the car, with `./scripts/run_car_agent_session.sh <number>`.
 
 ## Prerequisites
 

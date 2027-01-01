@@ -54,7 +54,7 @@ The agent can reach everything that the maintainer's user can reach on the host,
 - the car's serial port, `CAR_SERIAL_PORT`, and every address that the host can reach on the LAN
 
 The agent holds no GitHub token: its `gh` reads an empty config folder through `GH_CONFIG_DIR`, and its `GH_TOKEN` is the placeholder `none`, without which `gh` takes the maintainer's token from the keyring.
-The session puts the pull request's text in the prompt instead, so the agent needs no `gh`.
+The session puts the text of the ticket or pull request in the prompt instead, so the agent needs no `gh`.
 The missing token, the empty config, the bundle hand-over and the protected-path check stop only an agent that follows its instructions.
 A prompt-injected agent can still read the credentials above and merge a pull request without review.
 The `DUT run` check run reports the agent's structured output, so its result is the agent's word.
@@ -62,33 +62,53 @@ The car shares the maintainer's Wi-Fi network, so the Wi-Fi password that the ag
 
 ### Running a car agent session
 
-With the car connected, the maintainer starts a car agent session on one pull request from the main checkout, on the host:
+With the car connected, the maintainer starts a car agent session on one ticket or pull request from the main checkout, on the host:
 
 ```bash
 ./scripts/run_car_agent_session.sh <number>
 ```
 
-A car agent session works one pull request, as an AFK run does; to work several, start one session after another.
+The session reads from GitHub whether the number, its target, is a ticket or a pull request.
+It works that one target, as an AFK run does; to work several, start one session after another.
 The script needs uv on the host, and runs the session as an AFK action runs its phase.
 It syncs the `afk` package and its locked runtime dependencies into a venv outside the repository, as the [setup-afk](../../.github/actions/setup-afk/action.yml) action does, rebuilding `afk` each time so that the session runs the checkout's own code, loads `.env`, sets `GH_REPO`, points `GITHUB_OUTPUT` at the terminal, and runs `python -m afk car-agent-session` with its own arguments.
-The session's decisions live in the `car_agent_session` module of the `afk` package.
+The session's decisions live in the `car_agent_session` package of the `afk` package: `pull_request` and `ticket` hold each kind of target's refusals and writes, and the package itself runs the steps that they share.
+A ticket's branch, pull request and comments come from the same `ticket_check` and `ticket_publish` modules as an AFK run's.
 The session takes no variant: `copper` is the only variant whose firmware is in the repository, so the package holds it as `CAR_VARIANT`.
 With `--dry-run`, every token that the session mints has read permissions only, and the session prints its planned writes as an `effects` output instead of making them; the agent and the car still run.
 
-The session refuses a pull request that is not open, has auto-merge on, comes from a fork, lacks `needs-car:copper`, or carries `afk:blocked` or `afk:in-progress`: it prints the reason, exits with an error, and writes nothing.
-Otherwise it adds `afk:in-progress` first, so that no AFK run takes the pull request meanwhile, and removes it as its last write, whatever the outcome.
+The session refuses its target by printing the reason and exiting with an error, and writes nothing.
+It refuses:
 
-The session mints a token with Contents, Pull requests, Issues and Checks write right before each batch of writes, as each AFK job mints its own at its start: one at the start, for its read of the pull request and `afk:in-progress`, and one after the agent ends.
+- a pull request that is not open, has auto-merge on, comes from a fork, lacks `needs-car:copper`, or carries `afk:blocked` or `afk:in-progress`
+- a ticket that is closed, is a spec, lacks `needs-car:copper` or `ready-for-agent`, carries `afk:blocked`, `afk:in-progress` or `afk:queued`, has an open blocking ticket, or already has an open pull request that closes it
+- a child ticket whose spec carries `afk:in-progress` or `afk:queued`, or that is not the one that the spec's next AFK run would take; the refusal names that one
+- any ticket, when the `mattpocock-skills` plugin is not installed
+
+A spec's `afk:blocked` refuses nothing, because an AFK run that stops for the car sets it.
+
+Otherwise the session adds `afk:in-progress` first, so that no AFK run takes the target meanwhile, and removes it as its last write, whatever the outcome.
+As in an AFK run, a child ticket's spec carries `afk:in-progress` and `afk:blocked`, not the child ticket.
+
+The session mints a token with Contents, Pull requests, Issues and Checks write right before each batch of writes, as each AFK job mints its own at its start: one at the start, for its reads of the target and `afk:in-progress`, and one after the agent ends.
 An App installation token lasts an hour, and the agent may run 180 minutes, so no token is minted before the agent and used after it.
-The session starts one fresh agent in a full clone of the pull request's branch, with the prompt and the output schema in the `car_agent_session` package; the prompt holds the pull request's title, body, comments and reviews.
-The agent runs the DUT run on the pull request's head; when a suite fails, it fixes the failure and runs the whole DUT run again, until no suite fails or it gives up.
+The session starts one fresh agent in a full clone, with the target's prompt and output schema in the `car_agent_session` package; the prompt holds the target's title, body, comments and reviews, and those of a child ticket's spec.
+The agent runs on the same model and effort as an AFK run.
+The `mattpocock-skills` plugin is installed per project, so it does not load in a clone by itself; the session passes its installed folder to a ticket's agent with `--plugin-dir`.
+
+| | Pull request | Ticket |
+|---|---|---|
+| Branch | The pull request's | `car-agent/issue-<number>-<timestamp>` from `main`, or for a child ticket its spec's `agent/prd-<spec>-<slug>`, which starts from `main` when it does not exist yet |
+| Agent's work | Runs the DUT run on the head; when a suite fails, fixes the failure and runs the whole DUT run again, until no suite fails or it gives up | Follows the `implement` skill, as an AFK run's agent does, finds the cause on the car, fixes it, and ends with a passing DUT run on its last commit, or gives up |
+| Skills | None, as in an AFK run on a pull request | `implement` and every skill that it names, and `pr`, as in an AFK run on a ticket |
+
 The agent stops after 200 turns or 180 minutes; at the time cap, the session sends SIGTERM to the agent and waits for it to exit.
 The agent's own commands run in process groups of their own, so after the time cap or Ctrl-C a DUT run may keep running and leave the headless stack up; the maintainer stops it with `./scripts/stop_headless.sh`.
-The session takes in the agent's hand-over with `receive_hand_over`, with the pull request's head as the base.
+The session takes in the agent's hand-over with `receive_hand_over`, with the commit that the agent's clone started at as the base.
 
 The agent's structured output lists every DUT run that it made, each with the commit that it tested and each suite as `pass`, `fail` or `not_run`.
-The session counts a pull request as passing only when its last DUT run is on the commit that the agent handed over and no suite of it failed.
-The session writes, by outcome:
+The session counts its target as passing only when its last DUT run is on the commit that the agent handed over and no suite of it failed; a ticket also needs at least one commit.
+For a pull request, the session writes, by outcome:
 
 | Outcome | Writes |
 |---|---|
@@ -98,7 +118,21 @@ The session writes, by outcome:
 | Agent failure | Adds `afk:blocked` with a comment that names the exit status, the time cap, or the output that is missing, is not JSON, or does not match its schema |
 | Push failed | Adds `afk:blocked` with a comment that names the head that moved during the DUT run, or says that the head did not move |
 
+For a ticket, it writes:
+
+| Outcome | Writes |
+|---|---|
+| Passing, standalone ticket | Pushes the new branch; reports a `DUT run` check run for each DUT run on one of the agent's commits; opens a pull request that closes the ticket and marks it ready; files follow-up tickets |
+| Passing, child ticket | Pushes the spec's branch and reports the check runs; opens the spec's draft pull request if it has none; files follow-up tickets; closes the child ticket with the commit; removes the spec's `afk:blocked`; comments on the spec that `/afk implement` continues it |
+| Passing, last open child ticket | As for a child ticket, but gives the spec's pull request its final title and body, removes any `needs-car:copper` from it and marks it ready, and posts no comment to continue |
+| Not passing | Pushes nothing and reports no check run, because the only commit on GitHub that the agent tested is the base; files follow-up tickets; adds `afk:blocked` with a comment that gives the reason and the suites that failed in the last DUT run |
+| Spec gap | Pushes nothing; files follow-up tickets; posts the spec-gap comment on the ticket and swaps `ready-for-agent` for `needs-triage`, as [docs/agents/spec-gaps.md](../agents/spec-gaps.md) says; stops the spec of a child ticket with `afk:blocked` and a comment |
+| Agent failure, push failed | As for a pull request |
+
+An AFK run starts a spec's next run itself; the AFK App has no Actions permission, so after a car agent session the maintainer comments `/afk implement`.
+
 A pull request keeps `needs-car:copper` unless it passes, so after `afk:blocked` is removed a car agent session can take it again.
+A standalone ticket works the same way; a child ticket needs no label removed, because its spec carries `afk:blocked`.
 The `DUT run` check run succeeds when no suite failed, even when a suite that needs the maintainer's hands was not run.
 Its summary lists each suite's result, and its text holds the last 50 lines of each failing suite's output.
 The check run is not required by either ruleset ([Rulesets and auto-merge](../../CONTRIBUTING.md#rulesets-and-auto-merge)).
