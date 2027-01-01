@@ -30,21 +30,14 @@ TEST_CASE("extract valid traceparent", "[tracing]") {
   opentelemetry::context::Context ctx = tracing_extract(obj);
   cJSON_Delete(obj);
 
-  opentelemetry::nostd::shared_ptr<opentelemetry::trace::Span> span =
-      opentelemetry::trace::GetSpan(ctx);
-  opentelemetry::trace::SpanContext sc = span->GetContext();
+  const uint8_t trace_bytes[16] = {0x4b, 0xf9, 0x2f, 0x35, 0x77, 0xb3, 0x4d, 0xa6,
+                                   0xa3, 0xce, 0x92, 0x9d, 0x0e, 0x0e, 0x47, 0x36};
+  const uint8_t span_bytes[8] = {0x00, 0xf0, 0x67, 0xaa, 0x0b, 0xa9, 0x02, 0xb7};
+  opentelemetry::trace::SpanContext expected(
+      opentelemetry::trace::TraceId(trace_bytes), opentelemetry::trace::SpanId(span_bytes),
+      opentelemetry::trace::TraceFlags(opentelemetry::trace::TraceFlags::kIsSampled), true);
 
-  TEST_ASSERT_TRUE(sc.IsValid());
-
-  char trace_buf[33] = {};
-  sc.trace_id().ToLowerBase16({trace_buf, 32});
-  TEST_ASSERT_EQUAL_STRING("4bf92f3577b34da6a3ce929d0e0e4736", trace_buf);
-
-  char span_buf[17] = {};
-  sc.span_id().ToLowerBase16({span_buf, 16});
-  TEST_ASSERT_EQUAL_STRING("00f067aa0ba902b7", span_buf);
-
-  TEST_ASSERT_TRUE(sc.trace_flags().IsSampled());
+  TEST_ASSERT_TRUE(opentelemetry::trace::GetSpan(ctx)->GetContext() == expected);
 }
 
 TEST_CASE("extract missing traceparent key", "[tracing]") {
