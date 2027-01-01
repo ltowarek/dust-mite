@@ -223,12 +223,17 @@ class TestStartAgent:
 
 
 def launch(
-    tmp_path: Path, claude: Callable[[Path], Runner], task: AgentTask = TASK
+    tmp_path: Path,
+    claude: Callable[[Path], Runner],
+    task: AgentTask = TASK,
+    host_env: Mapping[str, str] = HOST_ENV,
 ) -> AgentExit:
     """Launch the agent in an empty workspace, with the maintainer's tokens set."""
     tokens = {"GH_TOKEN": "gho_me", "AFK_APP_TOKEN": "ghs_rw"}
-    agent = AgentInputs(tmp_path / "workspace", tmp_path / "drop", task)
-    return launch_on_host(claude, git_stub, {**HOST_ENV, **tokens}, agent)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    agent = AgentInputs(workspace, tmp_path / "drop", task)
+    return launch_on_host(claude, git_stub, {**host_env, **tokens}, agent)
 
 
 def git_stub(_: Path) -> Runner:
@@ -357,6 +362,24 @@ class TestLaunchOnHost:
         assert (ended, (tmp_path / "drop").exists()) == (
             AgentExit(EXIT_STATUS, error),
             False,
+        )
+
+    def test_writes_only_the_telemetry_settings_to_the_workspace_s_env_file(
+        self, tmp_path: Path
+    ) -> None:
+        host_env = {
+            **HOST_ENV,
+            "WIFI_PASSWORD": "secret",
+            "CAR_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://192.168.0.2:4318/v1/traces",
+            "OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel-collector:4318",
+            "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://mimir:8080/otlp/v1/metrics",
+        }
+
+        launch(tmp_path, ClaudeSpy(), host_env=host_env)
+
+        assert (tmp_path / "workspace" / ".env").read_text() == (
+            "OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318\n"
+            "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=http://mimir:8080/otlp/v1/metrics\n"
         )
 
     def test_caps_turns_as_the_afk_run_workflows_do(self) -> None:

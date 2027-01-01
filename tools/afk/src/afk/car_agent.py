@@ -77,6 +77,17 @@ def _read_messages(stdout: str | None) -> list[dict[str, Any]]:
     return printed if isinstance(printed, list) else [printed]
 
 
+def _write_telemetry_settings(env: Mapping[str, str], workspace: Path) -> None:
+    """Write the `OTEL_*` variables to the workspace's `.env`, which Compose reads.
+
+    Claude Code passes no `OTEL_*` variable on to the commands that it runs, so the
+    headless stack of the agent's DUT run would export no telemetry.
+    """
+    settings = {key: value for key, value in env.items() if key.startswith("OTEL_")}
+    lines = [f"{key}={value}\n" for key, value in settings.items()]
+    (workspace / ".env").write_text("".join(lines))
+
+
 def launch_on_host(
     claude: Callable[[Path], Runner],
     git: Callable[[Path], Runner],
@@ -94,6 +105,7 @@ def launch_on_host(
     gh_config.mkdir(exist_ok=True)
     clean = {key: value for key, value in env.items() if not key.endswith("_TOKEN")}
     agent_env = {**clean, "GH_CONFIG_DIR": str(gh_config), "GH_TOKEN": "none"}
+    _write_telemetry_settings(env, agent.workspace)
     try:
         stdout = claude(agent.workspace)(args, agent_env)
     except subprocess.TimeoutExpired:
