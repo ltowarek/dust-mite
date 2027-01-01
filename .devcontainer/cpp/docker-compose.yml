@@ -2,6 +2,11 @@ networks:
   dust-mite-observability:
     name: dust-mite-observability
 
+# A fixed name, so that containers of every Compose project share one cache.
+volumes:
+  ccache:
+    name: dust-mite-cpp-ccache
+
 services:
   cpp:
     build:
@@ -12,6 +17,7 @@ services:
         USER_GID: "${USER_GID:-1050}"
     volumes:
       - ../..:/workspaces/dust-mite:cached
+      - ccache:/home/vscode/.ccache
     environment:
       - CAR_OTEL_EXPORTER_OTLP_LOGS_ENDPOINT
       - CAR_OTEL_EXPORTER_OTLP_METRICS_ENDPOINT
