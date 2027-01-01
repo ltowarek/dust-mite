@@ -11,7 +11,7 @@ dev = [
     "opentelemetry-exporter-otlp-proto-http",
     "opentelemetry-proto",
     "pytest",
-    "ruff==0.15.2",
+    "ruff",
     "ty",
     "types-requests",
 ]

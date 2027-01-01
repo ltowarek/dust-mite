@@ -1,5 +1,7 @@
 # The Python areas type-check with ty, with every stable rule as an error
 
+Amended by [ADR 0017](0017-lock-python-areas-in-one-uv-workspace.md): the areas now lock ty in one shared `uv.lock`, not one lock each.
+
 The controller, observability and `afk` type-checked with mypy in strict mode with `explicit-override`, locked at 1.12.0 in two areas and 2.4.1 in the third ([#445](https://github.com/ltowarek/dust-mite/issues/445)).
 An evaluation of Astral's ty 1.3.0 on the three areas ([#466](https://github.com/ltowarek/dust-mite/issues/466)) found that it checks each area in a fraction of a second where mypy takes seconds, covers `explicit-override` through `missing-override-decorator` and `assert_never` exhaustiveness through `type-assertion-failure`, and finds a bug that mypy misses ([#510](https://github.com/ltowarek/dust-mite/issues/510)).
 

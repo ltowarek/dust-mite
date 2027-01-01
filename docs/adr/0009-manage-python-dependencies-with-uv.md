@@ -1,5 +1,8 @@
 # Python projects declare their dependencies in pyproject.toml and lock them with uv
 
+Partly reversed by [ADR 0017](0017-lock-python-areas-in-one-uv-workspace.md): the controller, observability and `afk` now share one lock in a uv workspace.
+The car and the infrastructure tools keep their own locks, and the rest of this decision still holds.
+
 The Python projects declared their dependencies in pip-compile-multi `.in` files, so the packages carried no dependency metadata, and each `.txt` lock was resolved only for the platform and Python that compiled it.
 `controller/requirements/rpi.txt` was compiled on x86 with Python 3.12 and installed on a Raspberry Pi with Python 3.11 ([#374](https://github.com/ltowarek/dust-mite/issues/374)).
 

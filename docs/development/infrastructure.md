@@ -26,9 +26,9 @@ Open the repository root in the `Infrastructure` devcontainer and run the checks
 ```
 
 The infrastructure check also checks the [tools/afk/](../../tools/afk/) package, which holds the AFK loop's logic ([ADR 0008](../adr/0008-complex-automation-logic-in-tested-python.md)).
-It runs ruff with every rule, ruff format, ty with every stable rule as an error, `uv lock --check` and pytest, through uv on the devcontainer's Python 3.11, from the package's own `./scripts/run_checks.sh`.
-The package's runtime dependencies are declared under `[project] dependencies` in [tools/afk/pyproject.toml](../../tools/afk/pyproject.toml), its development tools in its `dev` group, and both are locked in [tools/afk/uv.lock](../../tools/afk/uv.lock), as [Python dependencies](../../CONTRIBUTING.md#python-dependencies) describes.
-The devcontainer syncs that lock into `/opt/afk-venv`, which `UV_PROJECT_ENVIRONMENT` names for the whole image.
+It runs ruff with every rule, ruff format, ty with every stable rule as an error, `uv lock --check` and pytest, through uv on the devcontainer's Python 3.12, from the package's own `./scripts/run_checks.sh`.
+The package's runtime dependencies are declared under `[project] dependencies` in [tools/afk/pyproject.toml](../../tools/afk/pyproject.toml), its development tools in its `dev` group, and both are locked in the workspace's [uv.lock](../../uv.lock), as [Python dependencies](../../CONTRIBUTING.md#python-dependencies) describes.
+The devcontainer syncs `afk`'s part of that lock into `/opt/afk-venv`, which `UV_PROJECT_ENVIRONMENT` names for the whole image.
 The infrastructure tools have their own venv, because `uv sync` and `uv run` remove every package that their project does not lock.
 To change the dependencies, edit `pyproject.toml`, run `./scripts/update_requirements.sh` from [tools/afk/](../../tools/afk/), and rebuild the devcontainer.
 
@@ -54,7 +54,7 @@ The tool versions are pinned by build arguments in [.devcontainer/infrastructure
 Dependabot does not update them.
 To update a tool, set its build argument to the new release from the tool's GitHub releases page, rebuild the devcontainer, and run the checks.
 
-yamllint and zizmor are installed from PyPI: they are pinned in the `dev` group of [.devcontainer/infrastructure/pyproject.toml](../../.devcontainer/infrastructure/pyproject.toml), a project without a package on the image's Python 3.11, and locked in its `uv.lock`.
+yamllint and zizmor are installed from PyPI: they are pinned in the `dev` group of [.devcontainer/infrastructure/pyproject.toml](../../.devcontainer/infrastructure/pyproject.toml), a project without a package on the image's Python 3.12, and locked in its `uv.lock`.
 The image syncs that lock into `/opt/venv`, which is on `PATH`.
 To update them, edit the pins, run `uv lock` from [.devcontainer/infrastructure/](../../.devcontainer/infrastructure/), and rebuild the devcontainer.
 
@@ -71,6 +71,7 @@ Each image that installs a Python project ([Python dependencies](../../CONTRIBUT
 | [controller/Dockerfile](../../controller/Dockerfile) | controller | `/home/dustmite/venv`, runtime dependencies only |
 
 Every image uses its base image's Python and sets `UV_PYTHON_DOWNLOADS=never`.
+An image that installs a member of the uv workspace copies or mounts the root `pyproject.toml` and `uv.lock` and the member's own `pyproject.toml` and `.python-version`, in the repository's layout; uv installs a member from the frozen lock without the other members' files.
 
 uv itself is pinned to one version in several places, which must stay equal:
 
@@ -87,7 +88,7 @@ Production Dockerfiles are located at the root of each component directory and a
 
 - [car/Dockerfile](../../car/Dockerfile) — ESP-IDF image with a serial monitor script.
   Build and flash are performed in the C++ devcontainer; this image runs `idf_monitor.py` directly against the connected ESP32.
-- [controller/Dockerfile](../../controller/Dockerfile) — Python streamer image with the controller package and its runtime dependencies installed from its lock with `uv sync --frozen --no-dev`, so the image carries no development tools.
+- [controller/Dockerfile](../../controller/Dockerfile) — Python streamer image with the controller package and its runtime dependencies installed from the workspace's lock with `uv sync --frozen --no-dev`, so the image carries no development tools.
 - [web/Dockerfile](../../web/Dockerfile) — Node.js image with the frontend dependencies installed.
 
 All production images run as user `dustmite` (uid=1040).

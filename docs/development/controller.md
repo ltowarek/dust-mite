@@ -42,7 +42,7 @@ For Raspberry Pi provisioning, runtime requirements, and camera service executio
 
 ## Dependency management
 
-The controller's dependencies are declared in [pyproject.toml](../../controller/pyproject.toml) and locked in [uv.lock](../../controller/uv.lock), as [Python dependencies](../../CONTRIBUTING.md#python-dependencies) describes:
+The controller's dependencies are declared in [pyproject.toml](../../controller/pyproject.toml) and locked in the workspace's [uv.lock](../../uv.lock), as [Python dependencies](../../CONTRIBUTING.md#python-dependencies) describes:
 
 - `[project] dependencies`: the controller's runtime dependencies, which the production image installs without any group.
 - `dev` group: development tooling and test dependencies, which uv installs by default.

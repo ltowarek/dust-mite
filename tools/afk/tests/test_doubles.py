@@ -6,17 +6,14 @@ import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Generic, TypeVar
+from typing import Any
 
 from afk.car_agent import AgentInputs
 
 __test__ = False
 
 
-Call = TypeVar("Call")
-
-
-class _Spy(Generic[Call]):
+class _Spy[Call]:
     """Record a program's calls, answer its reads from canned output, and fail."""
 
     def __init__(
