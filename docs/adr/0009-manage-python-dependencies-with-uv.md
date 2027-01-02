@@ -22,6 +22,7 @@ A devcontainer keeps its environment in the image, outside the bind-mounted work
   Rejected: it fixes the metadata but still resolves for one platform and one Python per compiled file.
 - **One uv workspace for all projects.**
   Rejected: a workspace has one lock and one `requires-python`, which clashes with `afk`'s Python 3.11, the controller's 3.12 and observability's pinned `ruff` and `mypy`.
+  [#445](https://github.com/ltowarek/dust-mite/issues/445) has since removed those clashes, but a workspace stays rejected: its members share the highest minimum Python version, and uv ignores their own `.python-version` files, while each project must stay free to choose its Python.
 - **A separate uv project for the Pi, with its own `requires-python = ">=3.11"`.**
   Rejected: the [Iron](../variants/iron.md) variant runs the controller itself on the Pi, and [#188](https://github.com/ltowarek/dust-mite/issues/188) has the Pi's camera service reuse controller code.
   The Pi's Python is the controller's concern.
@@ -42,4 +43,6 @@ A devcontainer keeps its environment in the image, outside the bind-mounted work
   The car's `pyproject.toml` copies ESP-IDF's constraints on the packages that its venv shares with the test group into `constraint-dependencies`, so the lock resolves inside them and `idf.py`'s dependency check still passes.
 - The production controller image installs with `uv sync --no-dev`, so its runtime carries no development tools.
 - The checks that [ADR 0008](0008-complex-automation-logic-in-tested-python.md) lists for Python projects become `pytest` through `uv run` and `uv lock --check`.
-- Dependabot updates the locks through its `uv` ecosystem ([#373](https://github.com/ltowarek/dust-mite/issues/373)), but not `UV_VERSION` ([#386](https://github.com/ltowarek/dust-mite/issues/386)).
+- Dependabot updates the locks of the controller, observability and `afk` through its `uv` ecosystem, and groups the version updates of a dependency that their `pyproject.toml` files declare ([#445](https://github.com/ltowarek/dust-mite/issues/445)).
+  Nothing else keeps the three locks equal, so indirect dependencies can differ, and so can declared ones after a manual relock, until the next bump.
+- The locks of the car and the infrastructure tools have no `uv` entry yet ([#373](https://github.com/ltowarek/dust-mite/issues/373)), and Dependabot does not update `UV_VERSION` ([#386](https://github.com/ltowarek/dust-mite/issues/386)).

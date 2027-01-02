@@ -432,14 +432,16 @@ The warning does not fail verification and must not be suppressed; [ADR 0005](do
 |---|---|---|
 | `docker` | Base images of the C++ and infrastructure devcontainers and the car production image; an `espressif/idf` bump updates the C++ devcontainer and the car production image in one pull request | `build(deps)` |
 | `npm` | The root [package.json](package.json) | `build(deps)` or `build(deps-dev)` |
-| `pip` | Its entry for [.devcontainer/infrastructure/](.devcontainer/infrastructure/) has no `requirements.txt` left to update, because yamllint and zizmor moved to a uv lock; [#373](https://github.com/ltowarek/dust-mite/issues/373) replaces it with `uv` entries | `build(deps)` |
+| `pip` | Its entry for [.devcontainer/infrastructure/](.devcontainer/infrastructure/) has no `requirements.txt` left to update, because yamllint and zizmor moved to a uv lock; [#373](https://github.com/ltowarek/dust-mite/issues/373) replaces it with `uv` entries for the infrastructure tools and the car | `build(deps)` |
+| `uv` | The locks of the controller, observability and `afk`; Dependabot groups a dependency's version updates into one pull request for every area that declares it, except security updates and areas with incompatible constraints, which get separate ones | `build(deps)` or `build(deps-dev)` |
 | `github-actions` | Every action in [.github/workflows/](.github/workflows/), one pull request per action | `ci(deps)` |
 
 Every ecosystem has a cooldown of 7 days: Dependabot proposes a release only after it has been public for 7 days, so that a compromised release can be detected first.
+A `docker` pull request that moves a base image to another Python minor version fails until a person updates the matching `.python-version` files on it, because Dependabot does not edit them.
 A pull request that updates an action also regenerates the action's entry in the [actions lockfile](#actions-lockfile).
 
-[dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) enables auto-merge on Dependabot pull requests of all four ecosystems, for every update type including major versions, and approves them as `github-actions[bot]`.
-Both steps run only when `dependabot/fetch-metadata` reports one of the four ecosystems.
+[dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) enables auto-merge on Dependabot pull requests of all five ecosystems, for every update type including major versions, and approves them as `github-actions[bot]`.
+Both steps run only when `dependabot/fetch-metadata` reports one of the five ecosystems.
 The **Require review** ruleset requires one approval of the most recent push, which the bot's approval satisfies, and the `ci-status` and `ci-status-pr-metadata` checks that **Protect main** requires gate the merge, so a pull request with a failing check stays open.
 The approval requires the repository setting "Allow GitHub Actions to create and approve pull requests".
 

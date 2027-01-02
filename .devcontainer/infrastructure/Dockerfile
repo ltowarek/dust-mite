@@ -1,16 +1,10 @@
-FROM debian:bookworm
+FROM python:3.12-bookworm
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
     && apt-get -y install --no-install-recommends \
-    ca-certificates \
-    curl \
-    git \
-    gnupg \
     locales \
-    python3 \
-    xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
 # WA for VSCode issue https://github.com/microsoft/vscode/issues/189924
