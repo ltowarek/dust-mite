@@ -4,7 +4,7 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib import resources
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Self
 
 import jsonschema
 
@@ -41,6 +41,17 @@ class ReportedFollowUps:
     follow_ups: tuple[FollowUp, ...] = ()
     already_covered: tuple[Covered, ...] = ()
 
+    @classmethod
+    def parse(cls, output: Mapping[str, Any]) -> Self:
+        """Read both lists, either of which the agent may leave out."""
+        return cls(
+            tuple(
+                FollowUp(f["title"], f["type"], tuple(f["components"]), f["body"])
+                for f in output.get("follow_ups", ())
+            ),
+            tuple(Covered(**covered) for covered in output.get("already_covered", ())),
+        )
+
 
 @dataclass(frozen=True)
 class PrBody:
@@ -61,6 +72,15 @@ class PrText:
 
     title: str
     body: PrBody
+
+    @classmethod
+    def parse(cls, fields: Mapping[str, Any]) -> Self:
+        """Read the `pr_title` and `pr_body` of an outcome."""
+        body = fields["pr_body"]
+        return cls(
+            fields["pr_title"],
+            PrBody(summary=body["summary"], **body["evidence"], **body["merge_danger"]),
+        )
 
 
 @dataclass(frozen=True)
@@ -88,6 +108,11 @@ class Done:
     dut_run: str | None
     name: ClassVar[str] = "done"
 
+    @classmethod
+    def parse(cls, fields: Mapping[str, Any]) -> Self:
+        """Read the fields of the outcome."""
+        return cls(PrText.parse(fields), _dut_run(fields["dut_run"]))
+
 
 @dataclass(frozen=True)
 class NeedsCar:
@@ -97,6 +122,11 @@ class NeedsCar:
     reason: str
     name: ClassVar[str] = "needs_car"
 
+    @classmethod
+    def parse(cls, fields: Mapping[str, Any]) -> Self:
+        """Read the fields of the outcome."""
+        return cls(**fields)
+
 
 @dataclass(frozen=True)
 class SpecGap:
@@ -105,12 +135,22 @@ class SpecGap:
     spec_gaps: str
     name: ClassVar[str] = "spec_gap"
 
+    @classmethod
+    def parse(cls, fields: Mapping[str, Any]) -> Self:
+        """Read the fields of the outcome."""
+        return cls(**fields)
+
 
 @dataclass(frozen=True)
 class Passed:
     """A PR passed its DUT run, the last of `dut_runs`, which holds at least one."""
 
     dut_runs: tuple[DutRun, ...]
+
+    @classmethod
+    def parse(cls, fields: Mapping[str, Any]) -> Self:
+        """Read the fields of the outcome."""
+        return cls(_dut_runs(fields))
 
 
 @dataclass(frozen=True)
@@ -120,6 +160,11 @@ class CarDone:
     pr: PrText
     dut_runs: tuple[DutRun, ...]
 
+    @classmethod
+    def parse(cls, fields: Mapping[str, Any]) -> Self:
+        """Read the fields of the outcome."""
+        return cls(PrText.parse(fields), _dut_runs(fields))
+
 
 @dataclass(frozen=True)
 class Blocked:
@@ -127,6 +172,11 @@ class Blocked:
 
     reason: str
     dut_runs: tuple[DutRun, ...]
+
+    @classmethod
+    def parse(cls, fields: Mapping[str, Any]) -> Self:
+        """Read the fields of the outcome."""
+        return cls(fields["reason"], _dut_runs(fields))
 
 
 @dataclass(frozen=True)
@@ -159,6 +209,14 @@ class TicketRunOutput(AgentOutput):
 
     outcome: Done | NeedsCar | SpecGap
 
+    @classmethod
+    def parse(cls, output: Mapping[str, Any]) -> Self:
+        """Read the whole output."""
+        outcome = _outcome(
+            output, done=Done.parse, needs_car=NeedsCar.parse, spec_gap=SpecGap.parse
+        )
+        return cls(ReportedFollowUps.parse(output), outcome)
+
 
 @dataclass(frozen=True)
 class PrRunOutput(AgentOutput):
@@ -169,6 +227,17 @@ class PrRunOutput(AgentOutput):
     top_level_comments: tuple[str, ...]
     dut_run: str | None
 
+    @classmethod
+    def parse(cls, output: Mapping[str, Any]) -> Self:
+        """Read the whole output."""
+        return cls(
+            ReportedFollowUps.parse(output),
+            tuple(ThreadReply(**reply) for reply in output["thread_replies"]),
+            tuple(InlineComment(**comment) for comment in output["inline_comments"]),
+            tuple(output["top_level_comments"]),
+            _dut_run(output["dut_run"]),
+        )
+
 
 @dataclass(frozen=True)
 class UpdateBranchOutput(AgentOutput):
@@ -177,6 +246,12 @@ class UpdateBranchOutput(AgentOutput):
     conflict_summary: str
     dut_run: str | None
 
+    @classmethod
+    def parse(cls, output: Mapping[str, Any]) -> Self:
+        """Read the whole output."""
+        dut_run = _dut_run(output["dut_run"])
+        return cls(ReportedFollowUps.parse(output), output["conflict_summary"], dut_run)
+
 
 @dataclass(frozen=True)
 class CarPullRequestOutput(AgentOutput):
@@ -184,12 +259,28 @@ class CarPullRequestOutput(AgentOutput):
 
     outcome: Passed | Blocked | SpecGap
 
+    @classmethod
+    def parse(cls, output: Mapping[str, Any]) -> Self:
+        """Read the whole output."""
+        outcome = _outcome(
+            output, passed=Passed.parse, blocked=Blocked.parse, spec_gap=SpecGap.parse
+        )
+        return cls(ReportedFollowUps.parse(output), outcome)
+
 
 @dataclass(frozen=True)
 class CarTicketOutput(AgentOutput):
     """The output of a car agent session on a ticket."""
 
     outcome: CarDone | Blocked | SpecGap
+
+    @classmethod
+    def parse(cls, output: Mapping[str, Any]) -> Self:
+        """Read the whole output."""
+        outcome = _outcome(
+            output, done=CarDone.parse, blocked=Blocked.parse, spec_gap=SpecGap.parse
+        )
+        return cls(ReportedFollowUps.parse(output), outcome)
 
 
 @dataclass(frozen=True)
@@ -239,24 +330,6 @@ def _problem(error: jsonschema.ValidationError) -> str:
     return f"{names} {'is' if len(fields) == 1 else 'are'} {state}"
 
 
-def _reported_follow_ups(output: Mapping[str, Any]) -> ReportedFollowUps:
-    return ReportedFollowUps(
-        tuple(
-            FollowUp(f["title"], f["type"], tuple(f["components"]), f["body"])
-            for f in output.get("follow_ups", ())
-        ),
-        tuple(Covered(**covered) for covered in output.get("already_covered", ())),
-    )
-
-
-def _pr_text(fields: Mapping[str, Any]) -> PrText:
-    body = fields["pr_body"]
-    return PrText(
-        fields["pr_title"],
-        PrBody(summary=body["summary"], **body["evidence"], **body["merge_danger"]),
-    )
-
-
 def _dut_run(variant: str) -> str | None:
     return None if variant == "none" else variant
 
@@ -276,64 +349,10 @@ def _outcome[Outcome](
     return builders[name](fields)
 
 
-def _done(fields: Mapping[str, Any]) -> Done:
-    return Done(_pr_text(fields), _dut_run(fields["dut_run"]))
-
-
-def _needs_car(fields: Mapping[str, Any]) -> NeedsCar:
-    return NeedsCar(**fields)
-
-
-def _spec_gap(fields: Mapping[str, Any]) -> SpecGap:
-    return SpecGap(**fields)
-
-
-def _passed(fields: Mapping[str, Any]) -> Passed:
-    return Passed(_dut_runs(fields))
-
-
-def _car_done(fields: Mapping[str, Any]) -> CarDone:
-    return CarDone(_pr_text(fields), _dut_runs(fields))
-
-
-def _blocked(fields: Mapping[str, Any]) -> Blocked:
-    return Blocked(fields["reason"], _dut_runs(fields))
-
-
-def _ticket_run(output: Mapping[str, Any]) -> TicketRunOutput:
-    outcome = _outcome(output, done=_done, needs_car=_needs_car, spec_gap=_spec_gap)
-    return TicketRunOutput(_reported_follow_ups(output), outcome)
-
-
-def _pr_run(output: Mapping[str, Any]) -> PrRunOutput:
-    return PrRunOutput(
-        _reported_follow_ups(output),
-        tuple(ThreadReply(**reply) for reply in output["thread_replies"]),
-        tuple(InlineComment(**comment) for comment in output["inline_comments"]),
-        tuple(output["top_level_comments"]),
-        _dut_run(output["dut_run"]),
-    )
-
-
-def _update_branch(output: Mapping[str, Any]) -> UpdateBranchOutput:
-    dut_run = _dut_run(output["dut_run"])
-    return UpdateBranchOutput(
-        _reported_follow_ups(output), output["conflict_summary"], dut_run
-    )
-
-
-def _car_pull_request(output: Mapping[str, Any]) -> CarPullRequestOutput:
-    outcome = _outcome(output, passed=_passed, blocked=_blocked, spec_gap=_spec_gap)
-    return CarPullRequestOutput(_reported_follow_ups(output), outcome)
-
-
-def _car_ticket(output: Mapping[str, Any]) -> CarTicketOutput:
-    outcome = _outcome(output, done=_car_done, blocked=_blocked, spec_gap=_spec_gap)
-    return CarTicketOutput(_reported_follow_ups(output), outcome)
-
-
-TICKET_RUN = OutputKind("run.schema.json", _ticket_run)
-PR_RUN = OutputKind("run_pr.schema.json", _pr_run)
-UPDATE_BRANCH = OutputKind("update_branch.schema.json", _update_branch)
-CAR_PULL_REQUEST = OutputKind("car_pull_request.schema.json", _car_pull_request)
-CAR_TICKET = OutputKind("car_ticket.schema.json", _car_ticket)
+TICKET_RUN = OutputKind("run.schema.json", TicketRunOutput.parse)
+PR_RUN = OutputKind("run_pr.schema.json", PrRunOutput.parse)
+UPDATE_BRANCH = OutputKind("update_branch.schema.json", UpdateBranchOutput.parse)
+CAR_PULL_REQUEST = OutputKind(
+    "car_pull_request.schema.json", CarPullRequestOutput.parse
+)
+CAR_TICKET = OutputKind("car_ticket.schema.json", CarTicketOutput.parse)
