@@ -1,3 +1,5 @@
 #!/bin/bash
 
-git ls-files -z '*.sh' | xargs -0 shfmt "$@"
+set -o pipefail
+
+git ls-files -z '*.sh' | xargs -0 --no-run-if-empty shfmt "$@"

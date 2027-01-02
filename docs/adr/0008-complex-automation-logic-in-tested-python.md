@@ -88,7 +88,7 @@ The write calls themselves are covered only by the effect-to-command test and by
   Each workflow that calls an action with `$/` carries a per-file `ignore:` pattern in `.github/actionlint.yaml`, as the reusable workflow calls already do, and actionlint does not check inputs, outputs or permissions across those calls.
 - Each workflow that has a workflow test also triggers on `workflow_call`, with its `dry-run` input and the outputs its test asserts on.
 - The AFK workflows are the first to move ([#331](https://github.com/ltowarek/dust-mite/issues/331)).
-  Their logic goes in `tools/afk/`, which the `infrastructure` area owns: its checks run in the infrastructure devcontainer, on that image's Python 3.11, and its GitHub tests run in `infrastructure.yml`.
+  Their logic goes in `tools/afk/`, which the `infrastructure` area owns: its checks run in the infrastructure devcontainer, on that image's Python, and its GitHub tests run in `infrastructure.yml`.
   No other workflow has a `run:` block that decides anything.
   Of the 72 shell scripts, only the two `/wizard` scripts and `car/scripts/run_tests.sh` hold more than a sequence of commands; the wizards are exempt, and `run_tests.sh` loops over a fixed list.
 - `afk-dispatch.yml` and `afk-promote-queued.yml` become entry workflows.
