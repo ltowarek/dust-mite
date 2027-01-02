@@ -51,6 +51,7 @@ ENV_MAP[VITE_OTLP_ENDPOINT]=${VITE_OTLP_ENDPOINT:-http://localhost:4318}
 
 ENV_MAP[USER_UID]=$(id -u)
 ENV_MAP[USER_GID]=$(id -g)
+ENV_MAP[MAIN_GIT_DIR]=$(git rev-parse --path-format=absolute --git-common-dir)
 
 # Iterate all env entries by sorted key so .env output is deterministic.
 while IFS= read -r key; do
