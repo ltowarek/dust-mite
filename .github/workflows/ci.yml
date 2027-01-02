@@ -17,6 +17,7 @@ jobs:
 
     outputs:
       cpp-car: ${{ steps.filter.outputs.cpp-car }}
+      docs: ${{ steps.filter.outputs.docs }}
       infrastructure: ${{ steps.filter.outputs.infrastructure }}
       js-web: ${{ steps.filter.outputs.js-web }}
       observability: ${{ steps.filter.outputs.observability }}
@@ -44,6 +45,10 @@ jobs:
               - '.devcontainer/cpp/**'
               - '.github/workflows/cpp-car-checks.yml'
               - '.github/workflows/cpp-car-tests.yml'
+            docs:
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/devcontainer-image.yml'
+              - '.devcontainer/docs/**'
             infrastructure:
               - '.github/**'
               - '.devcontainer/infrastructure/**'
@@ -70,7 +75,9 @@ jobs:
               - '.github/workflows/js-web-tests.yml'
             observability:
               - '.github/workflows/ci.yml'
+              - '.github/workflows/devcontainer-image.yml'
               - 'observability/**'
+              - '.devcontainer/observability/**'
               - '.github/workflows/observability-checks.yml'
               - '.github/workflows/observability-tests.yml'
             python-controller:
@@ -93,6 +100,21 @@ jobs:
     with:
       file: ./.devcontainer/cpp/Dockerfile
       image: ghcr.io/ltowarek/dust-mite-cpp-devcontainer
+      push: true
+      write-cache: false
+
+  docs-image:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    permissions:
+      contents: read
+      packages: write
+
+    uses: $/.github/workflows/devcontainer-image.yml
+    with:
+      file: ./.devcontainer/docs/Dockerfile
+      image: ghcr.io/ltowarek/dust-mite-docs-devcontainer
+      push: false
       write-cache: false
 
   infrastructure-image:
@@ -106,6 +128,7 @@ jobs:
     with:
       file: ./.devcontainer/infrastructure/Dockerfile
       image: ghcr.io/ltowarek/dust-mite-infrastructure-devcontainer
+      push: true
       write-cache: false
 
   js-web-image:
@@ -119,6 +142,21 @@ jobs:
     with:
       file: ./.devcontainer/js/Dockerfile
       image: ghcr.io/ltowarek/dust-mite-js-devcontainer
+      push: true
+      write-cache: false
+
+  observability-image:
+    needs: changes
+    if: needs.changes.outputs.observability == 'true'
+    permissions:
+      contents: read
+      packages: write
+
+    uses: $/.github/workflows/devcontainer-image.yml
+    with:
+      file: ./.devcontainer/observability/Dockerfile
+      image: ghcr.io/ltowarek/dust-mite-observability-devcontainer
+      push: false
       write-cache: false
 
   python-controller-image:
@@ -132,6 +170,7 @@ jobs:
     with:
       file: ./.devcontainer/python/Dockerfile
       image: ghcr.io/ltowarek/dust-mite-python-devcontainer
+      push: true
       write-cache: false
 
   cpp-car-production-image:
@@ -317,6 +356,7 @@ jobs:
       - cpp-car-checks
       - cpp-car-tests
       - cpp-car-production-image
+      - docs-image
       - infrastructure-image
       - infrastructure-checks
       - infrastructure-tests
@@ -324,6 +364,7 @@ jobs:
       - js-web-checks
       - js-web-tests
       - js-web-production-image
+      - observability-image
       - observability-checks
       - observability-tests
       - python-controller-image

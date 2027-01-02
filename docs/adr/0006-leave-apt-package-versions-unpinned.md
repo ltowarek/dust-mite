@@ -6,7 +6,7 @@ A security update replaces the pinned version on the mirror, so a pinned `apt-ge
 No Dependabot ecosystem updates apt pins, so every such failure would need a manual update ([#237](https://github.com/ltowarek/dust-mite/issues/237)).
 
 The Dockerfiles therefore install apt packages without versions.
-Each build takes the current version from the base image's release, and the base image's tag or digest fixes that release.
+Each build takes the current version from the base image's release, and the base image's digest fixes that release.
 The hadolint configuration in [.hadolint.yaml](../../.hadolint.yaml) ignores DL3008, and nothing else.
 It is the only rule ignored for the whole repository that [CODING_STANDARDS.md](../../CODING_STANDARDS.md#findings-and-suppressions) permits.
 
@@ -21,5 +21,5 @@ It is the only rule ignored for the whole repository that [CODING_STANDARDS.md](
 ## Consequences
 
 - Two builds of the same Dockerfile can install different patch versions of a package.
-- The base image tag or digest remains the only pin on the apt packages of an image.
+- The base image's digest remains the only pin on the apt packages of an image.
 - A new Dockerfile needs no apt version pins, and hadolint does not ask for them.

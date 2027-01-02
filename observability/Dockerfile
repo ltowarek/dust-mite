@@ -1,8 +1,8 @@
 # busybox gives the health checks a wget, which the official images lack.
 # The musl build is static-pie linked, so it needs no libc from these near-scratch images.
-FROM busybox:1.38.0-musl AS busybox
+FROM busybox:1.38.0-musl@sha256:d08c8fa1bd2ff48a2e28bab531d5076edf66eed42730a526557206210ebe529c AS busybox
 
-FROM grafana/loki:3.7.7 AS loki
+FROM grafana/loki:3.7.7@sha256:d70e4659623f3e109af669cae76fe2a5dd5be54e2298fe8aed380d982fbc2500 AS loki
 COPY --from=busybox /bin/busybox /bin/busybox
 
 # /ready reports 503 until the ingester finishes joining the ring and 200
@@ -12,7 +12,7 @@ COPY --from=busybox /bin/busybox /bin/busybox
 HEALTHCHECK --interval=5s --timeout=3s --retries=10 --start-period=30s \
     CMD ["/bin/busybox", "wget", "-q", "-O", "/dev/null", "http://localhost:3100/ready"]
 
-FROM grafana/mimir:3.2.0 AS mimir
+FROM grafana/mimir:3.2.0@sha256:736f7459913d262444e70813565e3ca24b64dce24343da20af554ae6ee5268e8 AS mimir
 COPY --from=busybox /bin/busybox /bin/busybox
 
 # /ready reports 503 until the ingester/store-gateway/compactor rings settle;
@@ -20,7 +20,7 @@ COPY --from=busybox /bin/busybox /bin/busybox
 HEALTHCHECK --interval=5s --timeout=3s --retries=10 --start-period=15s \
     CMD ["/bin/busybox", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/ready"]
 
-FROM grafana/pyroscope:2.1.1 AS pyroscope
+FROM grafana/pyroscope:2.1.1@sha256:c8ad9891fc8562c794c946883c8324b7e48f4eda58d243387c7b6254f9f061fb AS pyroscope
 COPY --from=busybox /bin/busybox /bin/busybox
 
 # /ready gates on the metastore, then the ingester, then the segment writer
@@ -29,7 +29,7 @@ COPY --from=busybox /bin/busybox /bin/busybox
 HEALTHCHECK --interval=5s --timeout=3s --retries=10 --start-period=45s \
     CMD ["/bin/busybox", "wget", "-q", "-O", "/dev/null", "http://localhost:4040/ready"]
 
-FROM grafana/tempo:3.0.0 AS tempo
+FROM grafana/tempo:3.0.0@sha256:78439f7f7cf3c97122846c13a832e060c6c7ef67dcc814dccf0a5f3f78393a93 AS tempo
 COPY --from=busybox /bin/busybox /bin/busybox
 
 # A single instance reports ready almost immediately, no ring to join;

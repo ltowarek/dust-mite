@@ -3,8 +3,15 @@ updates:
   - package-ecosystem: docker
     directories:
       - /.devcontainer/cpp
+      - /.devcontainer/docs
       - /.devcontainer/infrastructure
+      - /.devcontainer/js
+      - /.devcontainer/observability
+      - /.devcontainer/python
       - /car
+      - /controller
+      - /observability
+      - /web
     schedule:
       interval: weekly
     cooldown:
@@ -17,6 +24,23 @@ updates:
         patterns:
           - espressif/idf
         group-by: dependency-name
+      node:
+        patterns:
+          - node
+        group-by: dependency-name
+      python:
+        patterns:
+          - python
+        group-by: dependency-name
+  - package-ecosystem: docker-compose
+    directory: /observability
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
   - package-ecosystem: npm
     directory: /
     schedule:

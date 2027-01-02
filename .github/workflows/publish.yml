@@ -20,6 +20,7 @@ jobs:
     with:
       file: ./.devcontainer/cpp/Dockerfile
       image: ghcr.io/ltowarek/dust-mite-cpp-devcontainer
+      push: true
       write-cache: true
 
   infrastructure-image:
@@ -31,6 +32,7 @@ jobs:
     with:
       file: ./.devcontainer/infrastructure/Dockerfile
       image: ghcr.io/ltowarek/dust-mite-infrastructure-devcontainer
+      push: true
       write-cache: true
 
   js-web-image:
@@ -42,6 +44,7 @@ jobs:
     with:
       file: ./.devcontainer/js/Dockerfile
       image: ghcr.io/ltowarek/dust-mite-js-devcontainer
+      push: true
       write-cache: true
 
   python-controller-image:
@@ -53,6 +56,7 @@ jobs:
     with:
       file: ./.devcontainer/python/Dockerfile
       image: ghcr.io/ltowarek/dust-mite-python-devcontainer
+      push: true
       write-cache: true
 
   cpp-car-production-image:

@@ -8,7 +8,7 @@ Every `Publish` run after the merge of [#495](https://github.com/ltowarek/dust-m
 `afk-update-branch-workflow` passed only because its canary PR merges `main` without a conflict and so starts no agent.
 
 `Publish` therefore calls no checks workflow, as [ADR 0010](0010-main-runs-no-checks-after-a-merge.md) decided.
-A push to `main` runs every devcontainer image build, every production image publish and every tests workflow, whose Codecov uploads are the reference that pull request comparisons use as their base.
+A push to `main` runs the build of every devcontainer image that CI jobs run in, every production image publish and every tests workflow, whose Codecov uploads are the reference that pull request comparisons use as their base.
 `main` relies on the **Protect main** ruleset, which requires `ci-status` on a branch that is up to date with `main`, so the squash commit that lands has the same tree as the test merge commit that the pull request's CI areas ran on.
 
 A check runs whole or not at all on a trigger: no `if:` skips part of a checks workflow on one event and runs it on another.
