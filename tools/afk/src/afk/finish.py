@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from afk.agent import already_covered, follow_up_issues
-from afk.agent_output import AgentOutput, InvalidOutput, OutputKind, Reported
+from afk.agent_output import AgentOutput, InvalidOutput, OutputKind, ReportedFollowUps
 from afk.comment import CommentBody
 from afk.effects import (
     CloseIssue,
@@ -40,13 +40,13 @@ class AfkRun:
     eyes_reaction_id: int | None = None
 
 
-def _reported(kind: OutputKind[AgentOutput], text: str) -> Reported:
+def _reported_follow_ups(kind: OutputKind[AgentOutput], text: str) -> ReportedFollowUps:
     """Return the follow-ups in an agent's output, or none when it is invalid."""
     match kind.parse(text):
         case InvalidOutput():
-            return Reported()
+            return ReportedFollowUps()
         case output:
-            return output.reported
+            return output.reported_follow_ups
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,7 @@ class Needs:
     refusal: str
     agent_result: str
     publish_result: str
-    reported: Reported
+    reported_follow_ups: ReportedFollowUps
     agent_error: str
 
     @classmethod
@@ -72,7 +72,9 @@ class Needs:
             refusal=check.get("refusal", ""),
             agent_result=needs[agent_job]["result"],
             publish_result=needs["publish"]["result"],
-            reported=_reported(kind, agent.get("agent-output") or ""),
+            reported_follow_ups=_reported_follow_ups(
+                kind, agent.get("agent-output") or ""
+            ),
             agent_error=agent.get("agent-error", ""),
         )
 
@@ -211,12 +213,12 @@ def _follow_ups(run: AfkRun, workflow: WorkflowFinish) -> list[Effect]:
         "> *Follow-up ticket filed by an AFK agent session while working "
         f"#{workflow.worked(run)}.* ([run]({run.url}))"
     )
-    return [*follow_up_issues(workflow.needs.reported, header)]
+    return [*follow_up_issues(workflow.needs.reported_follow_ups, header)]
 
 
 def covered_follow_ups(needs: Needs) -> str:
     """Return the comment that lists the follow-ups already covered, if any."""
-    covered = already_covered(needs.reported)
+    covered = already_covered(needs.reported_follow_ups)
     if not covered:
         return ""
     return CommentBody(

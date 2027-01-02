@@ -43,7 +43,7 @@ def plan(pr: PullRequest, merged: Merged, *, repository: str) -> list[Effect]:
             body = CommentBody(
                 summary=f"Conflicts with {main} resolved by an AFK agent session.",
                 details=output.conflict_summary,
-                covered=already_covered(output.reported),
+                covered=already_covered(output.reported_follow_ups),
             )
             effects = [push, Comment(number=pr.number, body=body.render())]
             if output.dut_run is not None:

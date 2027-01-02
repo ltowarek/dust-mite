@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from afk.agent_output import Reported
+from afk.agent_output import ReportedFollowUps
 from afk.effects import CreateIssue
 from afk.git import read_changed_files, read_merged_files
 from afk.runner import Runner
@@ -31,16 +31,18 @@ def agent_error(execution: list[dict[str, Any]]) -> str:
     return str(last.get("result") or "\n".join(last.get("errors") or []))
 
 
-def already_covered(reported: Reported) -> tuple[str, ...]:
+def already_covered(reported_follow_ups: ReportedFollowUps) -> tuple[str, ...]:
     """Return one list item per follow-up already covered, if any."""
     return tuple(
         f"- {_LINE_BREAK.sub(' ', item.problem)} Covered by #{item.covered_by}."
-        for item in reported.already_covered
+        for item in reported_follow_ups.already_covered
     )
 
 
-def follow_up_issues(reported: Reported, header: str) -> list[CreateIssue]:
-    """Return a ticket for each follow-up in `reported`, under `header`."""
+def follow_up_issues(
+    reported_follow_ups: ReportedFollowUps, header: str
+) -> list[CreateIssue]:
+    """Return a ticket for each follow-up in `reported_follow_ups`, under `header`."""
     return [
         CreateIssue(
             title=follow_up.title,
@@ -52,7 +54,7 @@ def follow_up_issues(reported: Reported, header: str) -> list[CreateIssue]:
                 *follow_up.components,
             ),
         )
-        for follow_up in reported.follow_ups
+        for follow_up in reported_follow_ups.follow_ups
     ]
 
 

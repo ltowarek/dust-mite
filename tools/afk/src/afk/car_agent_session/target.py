@@ -7,7 +7,7 @@ from string import Template
 from typing import Any, Protocol
 
 from afk.agent import already_covered, follow_up_issues
-from afk.agent_output import AgentOutput, OutputKind, Reported
+from afk.agent_output import AgentOutput, OutputKind, ReportedFollowUps
 from afk.car_agent import Checkout
 from afk.comment import CommentBody
 from afk.effects import CreateIssue, Effect, PushBranch
@@ -115,16 +115,18 @@ def conversation(view: Mapping[str, Any]) -> str:
     return "\n\n".join(parts)
 
 
-def follow_ups(number: int, reported: Reported) -> list[CreateIssue]:
+def follow_ups(
+    number: int, reported_follow_ups: ReportedFollowUps
+) -> list[CreateIssue]:
     """Return the follow-up tickets that the agent found while working `number`."""
     worked = f"while working #{number}"
     header = f"> *Follow-up ticket filed by an AFK agent session {worked}.*"
-    return follow_up_issues(reported, header)
+    return follow_up_issues(reported_follow_ups, header)
 
 
-def covered_follow_ups(reported: Reported) -> str:
+def covered_follow_ups(reported_follow_ups: ReportedFollowUps) -> str:
     """Return the comment that lists the follow-ups already covered, if any."""
-    covered = already_covered(reported)
+    covered = already_covered(reported_follow_ups)
     if not covered:
         return ""
     summary = "Follow-ups this car agent session found are already covered."

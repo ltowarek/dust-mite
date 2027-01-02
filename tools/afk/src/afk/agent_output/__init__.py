@@ -35,7 +35,7 @@ class Covered:
 
 
 @dataclass(frozen=True)
-class Reported:
+class ReportedFollowUps:
     """The follow-ups that an agent reports beside its work."""
 
     follow_ups: tuple[FollowUp, ...] = ()
@@ -150,7 +150,7 @@ class InlineComment:
 class AgentOutput:
     """What every kind of output holds."""
 
-    reported: Reported
+    reported_follow_ups: ReportedFollowUps
 
 
 @dataclass(frozen=True)
@@ -239,8 +239,8 @@ def _problem(error: jsonschema.ValidationError) -> str:
     return f"{names} {'is' if len(fields) == 1 else 'are'} {state}"
 
 
-def _reported(output: Mapping[str, Any]) -> Reported:
-    return Reported(
+def _reported_follow_ups(output: Mapping[str, Any]) -> ReportedFollowUps:
+    return ReportedFollowUps(
         tuple(
             FollowUp(f["title"], f["type"], tuple(f["components"]), f["body"])
             for f in output.get("follow_ups", ())
@@ -302,12 +302,12 @@ def _blocked(fields: Mapping[str, Any]) -> Blocked:
 
 def _ticket_run(output: Mapping[str, Any]) -> TicketRunOutput:
     outcome = _outcome(output, done=_done, needs_car=_needs_car, spec_gap=_spec_gap)
-    return TicketRunOutput(_reported(output), outcome)
+    return TicketRunOutput(_reported_follow_ups(output), outcome)
 
 
 def _pr_run(output: Mapping[str, Any]) -> PrRunOutput:
     return PrRunOutput(
-        _reported(output),
+        _reported_follow_ups(output),
         tuple(ThreadReply(**reply) for reply in output["thread_replies"]),
         tuple(InlineComment(**comment) for comment in output["inline_comments"]),
         tuple(output["top_level_comments"]),
@@ -317,17 +317,19 @@ def _pr_run(output: Mapping[str, Any]) -> PrRunOutput:
 
 def _update_branch(output: Mapping[str, Any]) -> UpdateBranchOutput:
     dut_run = _dut_run(output["dut_run"])
-    return UpdateBranchOutput(_reported(output), output["conflict_summary"], dut_run)
+    return UpdateBranchOutput(
+        _reported_follow_ups(output), output["conflict_summary"], dut_run
+    )
 
 
 def _car_pull_request(output: Mapping[str, Any]) -> CarPullRequestOutput:
     outcome = _outcome(output, passed=_passed, blocked=_blocked, spec_gap=_spec_gap)
-    return CarPullRequestOutput(_reported(output), outcome)
+    return CarPullRequestOutput(_reported_follow_ups(output), outcome)
 
 
 def _car_ticket(output: Mapping[str, Any]) -> CarTicketOutput:
     outcome = _outcome(output, done=_fixed, blocked=_blocked, spec_gap=_spec_gap)
-    return CarTicketOutput(_reported(output), outcome)
+    return CarTicketOutput(_reported_follow_ups(output), outcome)
 
 
 TICKET_RUN = OutputKind("run.schema.json", _ticket_run)

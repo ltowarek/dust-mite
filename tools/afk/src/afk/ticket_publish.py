@@ -11,7 +11,7 @@ from afk.agent_output import (
     NeedsCar,
     PrBody,
     PrText,
-    Reported,
+    ReportedFollowUps,
     SpecGap,
     TicketRunOutput,
 )
@@ -83,12 +83,12 @@ def pull_request(
 
 
 def _needs_car(
-    outcome: NeedsCar, reported: Reported, run: PublishedWork
+    outcome: NeedsCar, reported_follow_ups: ReportedFollowUps, run: PublishedWork
 ) -> list[Effect]:
     body = CommentBody(
         summary="Finding the fix needs the car, so this AFK run pushed nothing.",
         reason=outcome.reason,
-        covered=already_covered(reported),
+        covered=already_covered(reported_follow_ups),
     ).render()
     return [
         EditLabels(
@@ -99,12 +99,14 @@ def _needs_car(
     ]
 
 
-def spec_gap(outcome: SpecGap, reported: Reported, run: PublishedWork) -> list[Effect]:
+def spec_gap(
+    outcome: SpecGap, reported_follow_ups: ReportedFollowUps, run: PublishedWork
+) -> list[Effect]:
     """Return the writes that hand the ticket back to triage with its questions."""
     body = CommentBody(
         summary="Spec gap found by an AFK agent session while working this ticket.",
         details=outcome.spec_gaps,
-        covered=already_covered(reported),
+        covered=already_covered(reported_follow_ups),
     ).render()
     return [
         EditLabels(
@@ -122,9 +124,9 @@ def plan(
     """Return the writes that publish the agent's work, or hand its ticket on."""
     match output.outcome:
         case NeedsCar() as outcome:
-            return _needs_car(outcome, output.reported, run)
+            return _needs_car(outcome, output.reported_follow_ups, run)
         case SpecGap() as outcome:
-            return spec_gap(outcome, output.reported, run)
+            return spec_gap(outcome, output.reported_follow_ups, run)
         case Done(pr=pr, dut_run=dut_run):
             push = PushBranch(repository=run.repository, branch=run.branch)
             return [push, *pull_request(pr, dut_run, run, open_pr)]

@@ -29,7 +29,7 @@ from afk.agent_output import (
     PrBody,
     PrRunOutput,
     PrText,
-    Reported,
+    ReportedFollowUps,
     SpecGap,
     Suite,
     ThreadReply,
@@ -88,25 +88,25 @@ class TestParse:
             pytest.param(
                 TICKET_RUN,
                 make_output(),
-                TicketRunOutput(Reported(), Done(PR_TEXT, dut_run=None)),
+                TicketRunOutput(ReportedFollowUps(), Done(PR_TEXT, dut_run=None)),
                 id="a finished ticket that needs no DUT run",
             ),
             pytest.param(
                 TICKET_RUN,
                 make_output(dut_run="copper"),
-                TicketRunOutput(Reported(), Done(PR_TEXT, dut_run="copper")),
+                TicketRunOutput(ReportedFollowUps(), Done(PR_TEXT, dut_run="copper")),
                 id="a finished ticket that needs a DUT run",
             ),
             pytest.param(
                 TICKET_RUN,
                 make_outcome_output("needs_car", car_variant="copper", reason="Hot."),
-                TicketRunOutput(Reported(), NeedsCar("copper", "Hot.")),
+                TicketRunOutput(ReportedFollowUps(), NeedsCar("copper", "Hot.")),
                 id="a ticket that needs the car",
             ),
             pytest.param(
                 TICKET_RUN,
                 make_outcome_output("spec_gap", spec_gaps="Which port?"),
-                TicketRunOutput(Reported(), SpecGap("Which port?")),
+                TicketRunOutput(ReportedFollowUps(), SpecGap("Which port?")),
                 id="a ticket with a spec gap",
             ),
             pytest.param(
@@ -118,7 +118,7 @@ class TestParse:
                     dut_run="copper",
                 ),
                 PrRunOutput(
-                    Reported(),
+                    ReportedFollowUps(),
                     (ThreadReply(501, "Done."),),
                     (InlineComment("a.md", 4, "Note."),),
                     ("Summary.",),
@@ -129,43 +129,45 @@ class TestParse:
             pytest.param(
                 UPDATE_BRANCH,
                 make_update_branch_output(),
-                UpdateBranchOutput(Reported(), "Kept both lines.", None),
+                UpdateBranchOutput(ReportedFollowUps(), "Kept both lines.", None),
                 id="an update-branch run",
             ),
             pytest.param(
                 CAR_PULL_REQUEST,
                 make_outcome_output("passed", dut_runs=[DUT_RUN]),
-                CarPullRequestOutput(Reported(), Passed((PARSED_DUT_RUN,))),
+                CarPullRequestOutput(ReportedFollowUps(), Passed((PARSED_DUT_RUN,))),
                 id="a PR that passed its DUT run",
             ),
             pytest.param(
                 CAR_PULL_REQUEST,
                 make_outcome_output("blocked", reason="Stuck.", dut_runs=[]),
-                CarPullRequestOutput(Reported(), Blocked("Stuck.", ())),
+                CarPullRequestOutput(ReportedFollowUps(), Blocked("Stuck.", ())),
                 id="a blocked PR without a DUT run",
             ),
             pytest.param(
                 CAR_PULL_REQUEST,
                 make_outcome_output("spec_gap", spec_gaps="Which port?"),
-                CarPullRequestOutput(Reported(), SpecGap("Which port?")),
+                CarPullRequestOutput(ReportedFollowUps(), SpecGap("Which port?")),
                 id="a PR with a spec gap",
             ),
             pytest.param(
                 CAR_TICKET,
                 make_outcome_output("done", **PR_FIELDS, dut_runs=[DUT_RUN]),
-                CarTicketOutput(Reported(), Fixed(PR_TEXT, (PARSED_DUT_RUN,))),
+                CarTicketOutput(ReportedFollowUps(), Fixed(PR_TEXT, (PARSED_DUT_RUN,))),
                 id="a ticket fixed on the car",
             ),
             pytest.param(
                 CAR_TICKET,
                 make_outcome_output("blocked", reason="Stuck.", dut_runs=[DUT_RUN]),
-                CarTicketOutput(Reported(), Blocked("Stuck.", (PARSED_DUT_RUN,))),
+                CarTicketOutput(
+                    ReportedFollowUps(), Blocked("Stuck.", (PARSED_DUT_RUN,))
+                ),
                 id="a ticket blocked on the car",
             ),
             pytest.param(
                 CAR_TICKET,
                 make_outcome_output("spec_gap", spec_gaps="Which port?"),
-                CarTicketOutput(Reported(), SpecGap("Which port?")),
+                CarTicketOutput(ReportedFollowUps(), SpecGap("Which port?")),
                 id="a ticket with a spec gap on the car",
             ),
         ],
@@ -180,12 +182,12 @@ class TestParse:
             follow_ups=[FOLLOW_UP], already_covered=[COVERED]
         )
 
-        reported = Reported(
+        reported_follow_ups = ReportedFollowUps(
             (FollowUp("Fix the camera", "bug", ("camera", "web"), "It breaks."),),
             (Covered("The log is noisy.", 12),),
         )
         assert UPDATE_BRANCH.parse(json.dumps(output)) == UpdateBranchOutput(
-            reported, "Kept both lines.", None
+            reported_follow_ups, "Kept both lines.", None
         )
 
     def test_reads_the_optional_merge_danger_notes(self) -> None:
@@ -207,7 +209,7 @@ class TestParse:
             blast_radius_note=" ",
         )
         assert TICKET_RUN.parse(json.dumps(output)) == TicketRunOutput(
-            Reported(), Done(PrText("feat: add a thing", body), None)
+            ReportedFollowUps(), Done(PrText("feat: add a thing", body), None)
         )
 
     @pytest.mark.parametrize(

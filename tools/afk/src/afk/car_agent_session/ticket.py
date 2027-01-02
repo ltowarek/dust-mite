@@ -13,7 +13,7 @@ from afk.agent_output import (
     CarTicketOutput,
     DutRun,
     Fixed,
-    Reported,
+    ReportedFollowUps,
     SpecGap,
 )
 from afk.car_agent import Checkout
@@ -132,22 +132,28 @@ def _stopped(ticket: WorkedTicket, summary: str, reason: str) -> list[Effect]:
 
 
 def _not_fixed(
-    ticket: WorkedTicket, runs: Sequence[DutRun], reported: Reported, reason: str
+    ticket: WorkedTicket,
+    runs: Sequence[DutRun],
+    reported_follow_ups: ReportedFollowUps,
+    reason: str,
 ) -> list[Effect]:
     failing = failing_suites(runs)
     if failing:
         reason = f"{reason} Suites that failed in the last DUT run: "
         reason += f"{', '.join(failing)}."
-    covered = covered_follow_ups(reported)
+    covered = covered_follow_ups(reported_follow_ups)
     comments = [Comment(number=ticket.number, body=covered)] if covered else []
     summary = "The car agent session could not fix this ticket"
     return [*comments, *_stopped(ticket, summary, reason)]
 
 
 def _spec_gap(
-    ticket: WorkedTicket, run: PublishedWork, outcome: SpecGap, reported: Reported
+    ticket: WorkedTicket,
+    run: PublishedWork,
+    outcome: SpecGap,
+    reported_follow_ups: ReportedFollowUps,
 ) -> list[Effect]:
-    effects = ticket_publish.spec_gap(outcome, reported, run)
+    effects = ticket_publish.spec_gap(outcome, reported_follow_ups, run)
     if ticket.spec is None:
         return effects
     reason = "It has a spec gap, whose questions are on it."
@@ -191,14 +197,14 @@ def plan(
         last_run=ticket.last_run,
         url=None,
     )
-    reported = output.reported
-    issues = follow_ups(ticket.number, reported)
+    reported_follow_ups = output.reported_follow_ups
+    issues = follow_ups(ticket.number, reported_follow_ups)
     match output.outcome:
         case SpecGap() as outcome:
-            gap = _spec_gap(ticket, run, outcome, reported)
+            gap = _spec_gap(ticket, run, outcome, reported_follow_ups)
             return Plan(None, [*issues, *gap])
         case Blocked(reason=reason, dut_runs=runs):
-            blocked = _not_fixed(ticket, runs, reported, reason)
+            blocked = _not_fixed(ticket, runs, reported_follow_ups, reason)
             return Plan(None, [*issues, *blocked])
         case Fixed() as fixed:
             pass
@@ -209,9 +215,9 @@ def plan(
     else:
         refusal = "The agent reported a fix, but it committed nothing."
     if refusal is not None:
-        blocked = _not_fixed(ticket, fixed.dut_runs, reported, refusal)
+        blocked = _not_fixed(ticket, fixed.dut_runs, reported_follow_ups, refusal)
         return Plan(None, [*issues, *blocked])
-    covered = covered_follow_ups(reported)
+    covered = covered_follow_ups(reported_follow_ups)
     # An earlier last run may have left the spec's PR waiting for a DUT run.
     label = needs_car(CAR_VARIANT)
     waiting = ticket.last_run and open_pr is not None
