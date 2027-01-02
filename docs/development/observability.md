@@ -59,6 +59,8 @@ It comprises six tiers:
   A pre-built dashboard is available under **Dashboards → dust-mite**.
   Configuration: [observability/grafana/provisioning/](../../observability/grafana/provisioning/).
 
+[observability/Dockerfile](../../observability/Dockerfile) adds a health check to the official Tempo, Mimir, Pyroscope and Loki images, with one target per service.
+
 ## Instrumented services
 
 All three services export traces via OTLP/HTTP to the OTel Collector; the firmware and the streamer also export metrics directly to Mimir:
