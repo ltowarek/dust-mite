@@ -20,7 +20,7 @@ COPY --from=busybox /bin/busybox /bin/busybox
 HEALTHCHECK --interval=5s --timeout=3s --retries=10 --start-period=15s \
     CMD ["/bin/busybox", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/ready"]
 
-FROM grafana/pyroscope:2.1.1@sha256:c8ad9891fc8562c794c946883c8324b7e48f4eda58d243387c7b6254f9f061fb AS pyroscope
+FROM grafana/pyroscope:2.5.1@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd AS pyroscope
 COPY --from=busybox /bin/busybox /bin/busybox
 
 # /ready gates on the metastore, then the ingester, then the segment writer
