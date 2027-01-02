@@ -18,7 +18,7 @@ jobs:
       # The main ruleset's required ci-status check gates the merge, so a bump
       # that breaks the build or the QEMU tests stays open.
       - name: Enable auto-merge
-        if: contains(fromJSON('["docker", "github_actions", "npm_and_yarn", "pip"]'), steps.metadata.outputs.package-ecosystem)
+        if: contains(fromJSON('["docker", "github_actions", "npm_and_yarn", "pip", "uv"]'), steps.metadata.outputs.package-ecosystem)
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
@@ -26,7 +26,7 @@ jobs:
 
       # The main ruleset requires an approval of the most recent push.
       - name: Approve
-        if: contains(fromJSON('["docker", "github_actions", "npm_and_yarn", "pip"]'), steps.metadata.outputs.package-ecosystem)
+        if: contains(fromJSON('["docker", "github_actions", "npm_and_yarn", "pip", "uv"]'), steps.metadata.outputs.package-ecosystem)
         run: gh pr review --approve "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}

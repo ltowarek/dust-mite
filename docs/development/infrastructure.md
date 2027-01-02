@@ -26,7 +26,7 @@ Open the repository root in the `Infrastructure` devcontainer and run the checks
 ```
 
 The infrastructure check also checks the [tools/afk/](../../tools/afk/) package, which holds the AFK loop's logic ([ADR 0008](../adr/0008-complex-automation-logic-in-tested-python.md)).
-It runs ruff with every rule, ruff format, ty with every stable rule as an error, `uv lock --check` and pytest, through uv on the devcontainer's Python 3.11, from the package's own `./scripts/run_checks.sh`.
+It runs ruff with every rule, ruff format, ty with every stable rule as an error, `uv lock --check` and pytest, through uv on the devcontainer's Python 3.12, from the package's own `./scripts/run_checks.sh`.
 The package's runtime dependencies are declared under `[project] dependencies` in [tools/afk/pyproject.toml](../../tools/afk/pyproject.toml), its development tools in its `dev` group, and both are locked in [tools/afk/uv.lock](../../tools/afk/uv.lock), as [Python dependencies](../../CONTRIBUTING.md#python-dependencies) describes.
 The devcontainer syncs that lock into `/opt/afk-venv`, which `UV_PROJECT_ENVIRONMENT` names for the whole image.
 The infrastructure tools have their own venv, because `uv sync` and `uv run` remove every package that their project does not lock.
@@ -54,7 +54,7 @@ The tool versions are pinned by build arguments in [.devcontainer/infrastructure
 Dependabot does not update them.
 To update a tool, set its build argument to the new release from the tool's GitHub releases page, rebuild the devcontainer, and run the checks.
 
-yamllint and zizmor are installed from PyPI: they are pinned in the `dev` group of [.devcontainer/infrastructure/pyproject.toml](../../.devcontainer/infrastructure/pyproject.toml), a project without a package on the image's Python 3.11, and locked in its `uv.lock`.
+yamllint and zizmor are installed from PyPI: they are pinned in the `dev` group of [.devcontainer/infrastructure/pyproject.toml](../../.devcontainer/infrastructure/pyproject.toml), a project without a package on the image's Python 3.12, and locked in its `uv.lock`.
 The image syncs that lock into `/opt/venv`, which is on `PATH`.
 To update them, edit the pins, run `uv lock` from [.devcontainer/infrastructure/](../../.devcontainer/infrastructure/), and rebuild the devcontainer.
 
