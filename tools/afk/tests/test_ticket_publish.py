@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from afk.agent_output import TICKET_RUN, TicketRunOutput
 from afk.effects import (
     Comment,
     CreatePullRequest,
@@ -16,7 +17,13 @@ from afk.effects import (
     PushBranch,
 )
 from afk.ticket_publish import PublishedWork, open_pull_request, plan
-from tests.agent_output import PR_BODY, RENDERED_PR_BODY, make_output
+from tests.agent_output import (
+    PR_BODY,
+    RENDERED_PR_BODY,
+    make_outcome_output,
+    make_output,
+    parse_valid,
+)
 
 RUN = PublishedWork(
     repository="owner/repo",
@@ -38,12 +45,16 @@ READY = MarkPullRequestReady(branch="afk/issue-7-100")
 TRIAGE = EditLabels(number=8, add=("needs-triage",), remove=("ready-for-agent",))
 
 
+def read(output: dict[str, Any]) -> TicketRunOutput:
+    return parse_valid(TICKET_RUN, output)
+
+
 class TestPlan:
     class TestDone:
         def test_pushes_the_branch_and_opens_a_draft_pr_that_closes_the_ticket(
             self,
         ) -> None:
-            effects = plan(make_output(), RUN, open_pr=None)
+            effects = plan(read(make_output()), RUN, open_pr=None)
 
             assert effects == [PUSH, CREATE_PR, READY]
 
@@ -51,7 +62,7 @@ class TestPlan:
             self,
         ) -> None:
             effects = plan(
-                make_output(), RUN, open_pr="https://github.com/owner/repo/pull/9"
+                read(make_output()), RUN, open_pr="https://github.com/owner/repo/pull/9"
             )
 
             assert effects == [
@@ -71,7 +82,7 @@ class TestPlan:
             }
             output = make_output(pr_body={**PR_BODY, "merge_danger": merge_danger})
 
-            effects = plan(output, RUN, open_pr=None)
+            effects = plan(read(output), RUN, open_pr=None)
 
             assert effects == [
                 PUSH,
@@ -88,7 +99,7 @@ class TestPlan:
 
         def test_leaves_an_open_pr_as_it_is_before_the_last_run(self) -> None:
             effects = plan(
-                make_output(),
+                read(make_output()),
                 replace(RUN, last_run=False),
                 open_pr="https://github.com/owner/repo/pull/9",
             )
@@ -104,7 +115,7 @@ class TestPlan:
                     id="marks the PR ready when it needs no DUT run",
                 ),
                 pytest.param(
-                    make_output(needs_dut_run=True, car_variant="copper"),
+                    make_output(dut_run="copper"),
                     EditPullRequestLabels(
                         branch="afk/issue-7-100", add=("needs-car:copper",)
                     ),
@@ -115,10 +126,12 @@ class TestPlan:
         def test_hands_the_pr_on_after_the_last_run(
             self, output: dict[str, Any], last: Effect
         ) -> None:
-            assert plan(output, RUN, open_pr=None) == [PUSH, CREATE_PR, last]
+            assert plan(read(output), RUN, open_pr=None) == [PUSH, CREATE_PR, last]
 
         def test_leaves_a_new_pr_a_draft_before_the_last_run(self) -> None:
-            effects = plan(make_output(), replace(RUN, last_run=False), open_pr=None)
+            effects = plan(
+                read(make_output()), replace(RUN, last_run=False), open_pr=None
+            )
 
             assert effects == [PUSH, CREATE_PR]
 
@@ -127,14 +140,15 @@ class TestPlan:
             self,
         ) -> None:
             output = {
-                "outcome": "needs_car",
-                "needs_dut_run": False,
-                "car_variant": "copper",
-                "needs_car_reason": "The motor stalls only on the car.",
+                **make_outcome_output(
+                    "needs_car",
+                    car_variant="copper",
+                    reason="The motor stalls only on the car.",
+                ),
                 "already_covered": [{"problem": "The log is noisy.", "covered_by": 12}],
             }
 
-            assert plan(output, RUN, open_pr=None) == [
+            assert plan(read(output), RUN, open_pr=None) == [
                 EditLabels(number=8, add=("needs-car:copper",)),
                 Comment(
                     number=8,
@@ -145,58 +159,37 @@ class TestPlan:
                 ),
             ]
 
-        def test_comments_no_reason_when_the_agent_gives_none(self) -> None:
-            output = {"outcome": "needs_car", "needs_dut_run": False}
-
-            assert plan(output, RUN, open_pr=None) == [
-                EditLabels(number=8, add=("needs-car:",)),
-                Comment(
-                    number=8,
-                    body="Finding the fix needs the car, so this AFK run pushed "
-                    "nothing.",
-                ),
-            ]
-
     class TestSpecGap:
         @pytest.mark.parametrize(
-            ("output_fields", "comment_end"),
+            ("already_covered", "comment_end"),
             [
+                pytest.param([], "", id="to triage with the gaps"),
                 pytest.param(
-                    {"spec_gaps": "Which port?"},
-                    "\n\nWhich port?",
-                    id="hands the ticket back to triage with the gaps",
-                ),
-                pytest.param(
-                    {"already_covered": None},
-                    "",
-                    id="hands back without gaps or follow-ups when none are given",
-                ),
-                pytest.param(
-                    {
-                        "spec_gaps": "Which port?",
-                        "already_covered": [
-                            {"problem": "The log\n   is noisy.", "covered_by": 12},
-                            {"problem": "The test is slow.", "covered_by": 13},
-                        ],
-                    },
-                    "\n\nWhich port?\n\n## Follow-ups already covered\n\n"
+                    [
+                        {"problem": "The log\n   is noisy.", "covered_by": 12},
+                        {"problem": "The test is slow.", "covered_by": 13},
+                    ],
+                    "\n\n## Follow-ups already covered\n\n"
                     "- The log is noisy. Covered by #12.\n"
                     "- The test is slow. Covered by #13.",
-                    id="lists the follow-ups already covered on one line each",
+                    id="with the follow-ups already covered on one line each",
                 ),
             ],
         )
         def test_hands_the_worked_ticket_back(
-            self, output_fields: dict[str, Any], comment_end: str
+            self, already_covered: list[dict[str, Any]], comment_end: str
         ) -> None:
-            output = {"outcome": "spec_gap", "needs_dut_run": False, **output_fields}
+            output = {
+                **make_outcome_output("spec_gap", spec_gaps="Which port?"),
+                "already_covered": already_covered,
+            }
 
-            assert plan(output, RUN, open_pr=None) == [
+            assert plan(read(output), RUN, open_pr=None) == [
                 TRIAGE,
                 Comment(
                     number=8,
                     body="Spec gap found by an AFK agent session while working "
-                    f"this ticket.{comment_end}",
+                    f"this ticket.\n\nWhich port?{comment_end}",
                 ),
             ]
 

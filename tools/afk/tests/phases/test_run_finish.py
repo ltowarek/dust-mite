@@ -23,6 +23,7 @@ from afk.finish import AfkRun, FailedStep, plan, plan_failure
 from afk.phases import run_finish
 from afk.phases.run_finish import RunFinish
 from afk.writer import Writer
+from tests.agent_output import make_outcome_output, make_output
 from tests.finish_context import (
     BLOCK,
     RELEASE,
@@ -169,7 +170,7 @@ class TestPlan:
         self, check: dict[str, str], worked: int, then: list[Effect]
     ) -> None:
         output = {
-            "outcome": "spec_gap",
+            **make_outcome_output("spec_gap", spec_gaps="Which port?"),
             "follow_ups": [
                 {
                     "title": "Fix the camera",
@@ -215,7 +216,7 @@ class TestPlan:
         self,
     ) -> None:
         output = {
-            "outcome": "done",
+            **make_output(),
             "already_covered": [
                 {"problem": "The camera\n   breaks.", "covered_by": 30},
                 {"problem": "The drive stalls.", "covered_by": 31},
@@ -243,7 +244,7 @@ class TestPlan:
         ("implement", "publish"),
         [
             pytest.param(
-                {"agent-output": json.dumps({"outcome": "done"})},
+                {"agent-output": json.dumps(make_output())},
                 DONE,
                 id="without follow-ups already covered",
             ),
@@ -251,7 +252,7 @@ class TestPlan:
                 {
                     "agent-output": json.dumps(
                         {
-                            "outcome": "spec_gap",
+                            **make_outcome_output("spec_gap", spec_gaps="?"),
                             "already_covered": [{"problem": "X.", "covered_by": 30}],
                         }
                     ),
@@ -402,6 +403,30 @@ class TestPlan:
         self, failed: RunFinish, step: FailedStep | None, effects: list[Effect]
     ) -> None:
         assert plan(RUN, failed, step) == effects
+
+    def test_files_nothing_from_an_invalid_output_and_releases_the_ticket(self) -> None:
+        follow_up = {
+            "title": "",
+            "type": "bug",
+            "components": ["camera"],
+            "body": "It breaks.",
+        }
+        output = {**make_output(), "follow_ups": [follow_up]}
+        context = make_needs_context(
+            "implement", agent={"agent-output": json.dumps(output)}
+        )
+        context["publish"]["result"] = "failure"
+        step = FailedStep("publish", errors=("Refused to publish: No title.",))
+
+        assert plan(RUN, RunFinish.parse(context), step) == [
+            BLOCK,
+            make_failure_report(
+                "The AFK run failed",
+                "`publish` failed. Its job reported:\n\n"
+                "> Refused to publish: No title.",
+            ),
+            RELEASE,
+        ]
 
     def test_reports_a_cancelled_check_job(self) -> None:
         cancelled = make_run_finish(

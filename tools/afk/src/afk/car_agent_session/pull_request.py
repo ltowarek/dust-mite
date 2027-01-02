@@ -1,11 +1,20 @@
 """Give a needs-car PR its DUT run: its refusals, its prompt and its writes."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, assert_never
 
 from afk import pr_check
+from afk.agent_output import (
+    CAR_PULL_REQUEST,
+    Blocked,
+    CarPullRequestOutput,
+    DutRun,
+    Passed,
+    ReportedFollowUps,
+    SpecGap,
+)
 from afk.car_agent import Checkout
 from afk.car_agent_session.dut_run import check_runs, pass_refusal
 from afk.car_agent_session.target import (
@@ -14,8 +23,6 @@ from afk.car_agent_session.target import (
     conversation,
     covered_follow_ups,
     follow_ups,
-    hand_over_prompt,
-    read_package_file,
     render,
 )
 from afk.comment import CommentBody
@@ -44,11 +51,13 @@ class WorkedPullRequest:
     added: frozenset[str]
 
 
-def _reported(pr: PullRequest, output: Mapping[str, Any]) -> list[Effect]:
+def _follow_up_effects(
+    pr: PullRequest, reported_follow_ups: ReportedFollowUps
+) -> list[Effect]:
     """Return the follow-up tickets, and the comment that lists those covered."""
-    covered = covered_follow_ups(output)
+    covered = covered_follow_ups(reported_follow_ups)
     comments = [Comment(number=pr.number, body=covered)] if covered else []
-    return [*follow_ups(pr.number, output), *comments]
+    return [*follow_ups(pr.number, reported_follow_ups), *comments]
 
 
 def _blocked(pr: PullRequest, summary: str, reason: str) -> list[Effect]:
@@ -57,7 +66,7 @@ def _blocked(pr: PullRequest, summary: str, reason: str) -> list[Effect]:
 
 
 def _passed(
-    worked: WorkedPullRequest, runs: list[Mapping[str, Any]], reported: list[Effect]
+    worked: WorkedPullRequest, runs: Sequence[DutRun], follow_up_effects: list[Effect]
 ) -> Plan:
     pr = worked.pr
     push = PushBranch(repository=worked.repository, branch=pr.branch, lease=pr.head_sha)
@@ -65,7 +74,7 @@ def _passed(
         push if worked.tip != pr.head_sha else None,
         [
             *check_runs(runs, {pr.head_sha, *worked.added}),
-            *reported,
+            *follow_up_effects,
             EditLabels(number=pr.number, remove=(needs_car(CAR_VARIANT),)),
             MarkPullRequestReady(branch=pr.branch),
         ],
@@ -73,44 +82,50 @@ def _passed(
 
 
 def _not_passed(
-    pr: PullRequest, runs: list[Mapping[str, Any]], reported: list[Effect], reason: str
+    pr: PullRequest,
+    runs: Sequence[DutRun],
+    follow_up_effects: list[Effect],
+    reason: str,
 ) -> Plan:
     summary = "The car agent session could not make this PR pass its DUT run"
     return Plan(
         None,
         [
             *check_runs(runs, {pr.head_sha}),
-            *reported,
+            *follow_up_effects,
             *_blocked(pr, summary, reason),
         ],
     )
 
 
-def _spec_gap(pr: PullRequest, reported: list[Effect], spec_gaps: str) -> Plan:
+def _spec_gap(pr: PullRequest, follow_up_effects: list[Effect], spec_gaps: str) -> Plan:
     summary = "Spec gap found by an AFK agent session while working this PR."
     body = CommentBody(summary=summary, details=spec_gaps).render()
     return Plan(
         None,
         [
-            *reported,
+            *follow_up_effects,
             EditLabels(number=pr.number, add=(Label.BLOCKED,)),
             Comment(number=pr.number, body=body),
         ],
     )
 
 
-def plan(worked: WorkedPullRequest, output: Mapping[str, Any]) -> Plan:
+def plan(worked: WorkedPullRequest, output: CarPullRequestOutput) -> Plan:
     """Return the writes that end the PR's work, from the agent's structured output."""
-    reported = _reported(worked.pr, output)
-    if output["outcome"] == "spec_gap":
-        return _spec_gap(worked.pr, reported, output["spec_gaps"])
-    runs = output["dut_runs"]
-    if output["outcome"] == "blocked":
-        return _not_passed(worked.pr, runs, reported, output["reason"])
-    refusal = pass_refusal(worked.tip, runs)
-    if refusal is not None:
-        return _not_passed(worked.pr, runs, reported, refusal)
-    return _passed(worked, runs, reported)
+    follow_up_effects = _follow_up_effects(worked.pr, output.reported_follow_ups)
+    match output.outcome:
+        case SpecGap(spec_gaps=spec_gaps):
+            return _spec_gap(worked.pr, follow_up_effects, spec_gaps)
+        case Blocked(reason=reason, dut_runs=runs):
+            return _not_passed(worked.pr, runs, follow_up_effects, reason)
+        case Passed(dut_runs=runs):
+            refusal = pass_refusal(worked.tip, runs)
+            if refusal is not None:
+                return _not_passed(worked.pr, runs, follow_up_effects, refusal)
+            return _passed(worked, runs, follow_up_effects)
+        case outcome:
+            assert_never(outcome)
 
 
 def _target(view: Mapping[str, Any]) -> PullRequest:
@@ -142,6 +157,7 @@ class PullRequestTarget:
     conversation: str
     head_owner = "PR"
     runs_skills = False
+    output_kind = CAR_PULL_REQUEST
 
     @property
     def checkout(self) -> Checkout:
@@ -154,12 +170,8 @@ class PullRequestTarget:
         return self.pr.number
 
     @property
-    def schema(self) -> str:
-        """The JSON schema of the agent's structured output."""
-        return read_package_file("pull_request_output.schema.json")
-
-    def prompt(self, python: str) -> str:
-        """Return the agent's prompt, whose hand-over runs `python`."""
+    def prompt(self) -> str:
+        """The agent's prompt."""
         return render(
             "pull_request_prompt.md",
             number=self.pr.number,
@@ -167,7 +179,6 @@ class PullRequestTarget:
             branch=self.pr.branch,
             head=self.pr.head_sha,
             pull_request=self.conversation,
-            hand_over=hand_over_prompt(self.schema, python),
         )
 
     def failed(self, summary: str, reason: str, /) -> list[Effect]:
@@ -183,7 +194,7 @@ class PullRequestTarget:
         _gh: Runner,
         _env: Mapping[str, str],
         received: Received,
-        output: Mapping[str, Any],
+        output: CarPullRequestOutput,
         /,
     ) -> Plan:
         """Return the writes that the agent's structured output leads to."""

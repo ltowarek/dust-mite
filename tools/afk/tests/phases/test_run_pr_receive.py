@@ -1,11 +1,15 @@
 """Guards that the publish job of an AFK run on a PR takes only commits on its head."""
 
+import json
 from pathlib import Path
 
 import pytest
 
 from afk.phases import run_pr_receive
-from tests.git_repository import make_origin, receive_in
+from tests.agent_output import make_pr_run_output
+from tests.git_repository import HandOver, make_origin, receive_in
+
+OUTPUT = json.dumps(make_pr_run_output())
 
 
 class TestRun:
@@ -18,7 +22,13 @@ class TestRun:
         publish, agent = origin.clone("publish"), origin.clone("agent")
         agent.commit("docs/c.md")
 
-        receive_in(run_pr_receive.run, publish, agent, tmp_path, AFK_HEAD_SHA=head)
+        receive_in(
+            run_pr_receive.run,
+            publish,
+            HandOver(agent, OUTPUT),
+            tmp_path,
+            AFK_HEAD_SHA=head,
+        )
 
         assert publish.head() == agent.head()
 
@@ -33,4 +43,32 @@ class TestRun:
         agent.commit("docs/c.md")
 
         with pytest.raises(SystemExit, match=f"do not sit on {head}"):
-            receive_in(run_pr_receive.run, publish, agent, tmp_path, AFK_HEAD_SHA=head)
+            receive_in(
+                run_pr_receive.run,
+                publish,
+                HandOver(agent, OUTPUT),
+                tmp_path,
+                AFK_HEAD_SHA=head,
+            )
+
+    def test_refuses_invalid_output(self, tmp_path: Path) -> None:
+        origin = make_origin(tmp_path)
+        publish, agent = origin.clone("publish"), origin.clone("agent")
+        agent.commit("docs/b.md")
+        output = make_pr_run_output()
+        del output["thread_replies"]
+
+        with pytest.raises(SystemExit) as refusal:
+            receive_in(
+                run_pr_receive.run,
+                publish,
+                HandOver(agent, json.dumps(output)),
+                tmp_path,
+                AFK_HEAD_SHA=origin.head(),
+            )
+
+        assert (str(refusal.value), publish.head()) == (
+            "Refused to publish: The agent's structured output does not match its "
+            "schema at `$`: `thread_replies` is missing.",
+            origin.head(),
+        )

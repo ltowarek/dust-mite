@@ -1,6 +1,10 @@
-"""An agent's structured output for finished work, that several test modules share."""
+"""Structured outputs that agents hand over, that several test modules share."""
 
+import json
+from collections.abc import Mapping
 from typing import Any
+
+from afk.agent_output import AgentOutput, InvalidOutput, OutputKind
 
 __test__ = False
 
@@ -17,11 +21,43 @@ RENDERED_PR_BODY = (
 )
 
 
+def make_outcome_output(name: str, **fields: object) -> dict[str, Any]:
+    """Return an output whose outcome `name` holds `fields`, without follow-ups."""
+    return {"outcome": {name: fields}}
+
+
 def make_output(**fields: object) -> dict[str, Any]:
+    """Return an AFK run's output for finished work, with `fields` of its outcome."""
+    done = {"pr_title": "feat: add a thing", "pr_body": PR_BODY, "dut_run": "none"}
+    return make_outcome_output("done", **{**done, **fields})
+
+
+def make_pr_run_output(**fields: object) -> dict[str, Any]:
+    """Return the output of an AFK run on a PR that did nothing, with `fields`."""
     return {
-        "outcome": "done",
-        "pr_title": "feat: add a thing",
-        "pr_body": PR_BODY,
-        "needs_dut_run": False,
+        "thread_replies": [],
+        "inline_comments": [],
+        "top_level_comments": [],
+        "dut_run": "none",
         **fields,
     }
+
+
+def make_update_branch_output(**fields: object) -> dict[str, Any]:
+    """Return an update-branch run's output after a conflict, with `fields`."""
+    return {
+        "conflict_summary": "Kept both lines.",
+        "dut_run": "none",
+        **fields,
+    }
+
+
+def parse_valid[Output: AgentOutput](
+    kind: OutputKind[Output], output: Mapping[str, Any]
+) -> Output:
+    """Return `output` as `kind` parses it, failing when it is invalid."""
+    match kind.parse(json.dumps(output)):
+        case InvalidOutput(reason=reason):
+            raise AssertionError(reason)
+        case parsed:
+            return parsed

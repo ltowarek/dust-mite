@@ -32,7 +32,7 @@ def receive_hand_over(
     """Take in the agent's commits, or write `refused` and move HEAD back."""
     head = read_head(git, env)
     try:
-        receive(git, env, writer, base)
+        receive(git, env, base)
     except SystemExit as refusal:
         run_git(git, env, ["update-ref", "--no-deref", "HEAD", head])
         for effect in refused(str(refusal)):

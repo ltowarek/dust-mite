@@ -9,6 +9,7 @@ from afk.finish import AfkRun, FailedStep, plan
 from afk.phases import update_branch_finish
 from afk.phases.update_branch_finish import UpdateBranchFinish
 from afk.writer import Writer
+from tests.agent_output import make_update_branch_output
 from tests.finish_context import (
     BLOCK,
     RELEASE,
@@ -51,6 +52,31 @@ class TestPlan:
             React(comment_id=555, content="confused"),
         ]
 
+    def test_files_nothing_from_an_invalid_output_and_releases_the_pr(self) -> None:
+        follow_up = {
+            "title": "Fix the camera",
+            "type": "bug",
+            "components": ["camera"],
+            "body": "It breaks.",
+        }
+        output = make_update_branch_output(follow_ups=[follow_up])
+        del output["conflict_summary"]
+        context = make_needs_context(
+            "update-branch", agent={"agent-output": json.dumps(output)}
+        )
+        context["publish"]["result"] = "failure"
+
+        assert plan(RUN, UpdateBranchFinish.parse(context), FailedStep("publish")) == [
+            BLOCK,
+            make_failure_report(
+                "The AFK run that updates this PR's branch failed",
+                "`publish` failed.",
+                "/afk update-branch",
+            ),
+            RELEASE,
+            React(comment_id=555, content="confused"),
+        ]
+
     def test_clears_afk_blocked_then_reacts_rocket_after_its_work(self) -> None:
         assert plan(
             RUN, UpdateBranchFinish.parse(make_update_branch_context()), None
@@ -63,7 +89,9 @@ class TestPlan:
     def test_leaves_the_follow_ups_already_covered_to_its_merge_comment(
         self,
     ) -> None:
-        output = {"already_covered": [{"problem": "X.", "covered_by": 30}]}
+        output = make_update_branch_output(
+            already_covered=[{"problem": "X.", "covered_by": 30}]
+        )
         finished = UpdateBranchFinish.parse(
             make_update_branch_context(
                 update_branch={"agent-output": json.dumps(output)}

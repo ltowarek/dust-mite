@@ -9,10 +9,13 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import jwt
 
+from afk.agent import agent_error
 from afk.git import run_git
+from afk.hand_over import write_work
 from afk.runner import Runner
 
 logger = logging.getLogger(__name__)
@@ -38,9 +41,10 @@ class Checkout:
 
 @dataclass(frozen=True)
 class AgentTask:
-    """The agent's prompt, and the folder of the skills plugin if it names a skill."""
+    """The agent's prompt and output schema, and any skills plugin's folder."""
 
     prompt: str
+    schema: str
     plugin: Path | None
 
 
@@ -53,8 +57,25 @@ class AgentInputs:
     task: AgentTask
 
 
-# Starts the agent with the session's environment and returns its exit status.
-AgentLauncher = Callable[[Mapping[str, str], AgentInputs], int]
+@dataclass(frozen=True)
+class AgentExit:
+    """The agent's exit status, and the error that it reports, if any."""
+
+    status: int
+    error: str = ""
+
+
+AgentLauncher = Callable[[Mapping[str, str], AgentInputs], AgentExit]
+
+
+def _read_messages(stdout: str | None) -> list[dict[str, Any]]:
+    """Return the messages that `claude` printed, of which the result is the last."""
+    try:
+        printed = json.loads(stdout or "")
+    except ValueError:
+        return []
+    # A maintainer whose Claude Code is verbose gets every message, not the result.
+    return printed if isinstance(printed, list) else [printed]
 
 
 def _write_telemetry_settings(env: Mapping[str, str], workspace: Path) -> None:
@@ -84,12 +105,16 @@ def _write_gh_wrapper(folder: Path, host_path: str) -> None:
 
 
 def launch_on_host(
-    claude: Callable[[Path], Runner], env: Mapping[str, str], agent: AgentInputs
-) -> int:
-    """Run `claude -p` in the agent's workspace on this host, as the maintainer."""
+    claude: Callable[[Path], Runner],
+    git: Callable[[Path], Runner],
+    env: Mapping[str, str],
+    agent: AgentInputs,
+) -> AgentExit:
+    """Run `claude -p` in the workspace as the maintainer, and hand over its work."""
     args = ["-p", agent.task.prompt, "--permission-mode", "auto"]
     args += ["--max-turns", str(MAX_TURNS)]
     args += ["--model", "opus", "--effort", "medium"]
+    args += ["--output-format", "json", "--json-schema", agent.task.schema]
     if agent.task.plugin is not None:
         args += ["--plugin-dir", str(agent.task.plugin)]
     gh_config = agent.workspace.parent / "gh-config"
@@ -102,19 +127,22 @@ def launch_on_host(
         "PATH": f"{wrapper_folder}:{env['PATH']}",
         "GH_CONFIG_DIR": str(gh_config),
         "GH_TOKEN": "none",
-        "AFK_AGENT_WORK_PATH": str(agent.drop),
     }
     _write_telemetry_settings(env, agent.workspace)
     try:
-        output = claude(agent.workspace)(args, agent_env)
+        stdout = claude(agent.workspace)(args, agent_env)
     except subprocess.TimeoutExpired:
         logger.info("The agent ran out of its %d minutes.", AGENT_TIMEOUT_MINUTES)
-        return TIMED_OUT
+        return AgentExit(TIMED_OUT)
     except subprocess.CalledProcessError as error:
         logger.info("The agent exited with %d: %s", error.returncode, error.stdout)
-        return error.returncode
-    logger.info("The agent exited with 0: %s", output)
-    return 0
+        return AgentExit(error.returncode, agent_error(_read_messages(error.stdout)))
+    logger.info("The agent exited with 0: %s", stdout)
+    messages = _read_messages(stdout)
+    output = messages[-1].get("structured_output") if messages else None
+    text = "" if output is None else json.dumps(output)
+    write_work(git(agent.workspace), agent_env, agent.drop, text)
+    return AgentExit(0)
 
 
 def read_plugin_folder(claude: Runner, env: Mapping[str, str]) -> Path:
@@ -142,7 +170,7 @@ class AgentTools:
 class AgentRun:
     """How the agent's run ended, and the folder that holds its hand-over."""
 
-    exit_status: int
+    exit: AgentExit
     drop: Path
 
 
@@ -222,5 +250,4 @@ def start_agent(
     # A full clone, not a worktree, so the DUT run's rule against worktrees holds.
     clone_at_head(tools.git, env, checkout, workspace)
     drop.mkdir(parents=True)
-    exit_status = tools.launcher(env, AgentInputs(workspace, drop, task))
-    return AgentRun(exit_status, drop)
+    return AgentRun(tools.launcher(env, AgentInputs(workspace, drop, task)), drop)

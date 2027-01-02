@@ -3,9 +3,18 @@
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, assert_never
 
 from afk.agent import already_covered
+from afk.agent_output import (
+    Done,
+    NeedsCar,
+    PrBody,
+    PrText,
+    ReportedFollowUps,
+    SpecGap,
+    TicketRunOutput,
+)
 from afk.comment import CommentBody
 from afk.effects import (
     Comment,
@@ -34,69 +43,70 @@ class PublishedWork:
     url: str | None
 
 
-def _render_pr_body(pr_body: Mapping[str, Any]) -> str:
-    """Render the agent's `pr_body` fields as the pr skill's template."""
-    evidence = pr_body["evidence"]
-    merge_danger = pr_body["merge_danger"]
+def _render_pr_body(body: PrBody) -> str:
+    """Render the sections' content as the pr skill's template."""
     parts = [
         "## Summary",
-        pr_body["summary"],
+        body.summary,
         "## Evidence",
-        f"**Before:** {evidence['before']}",
-        f"**After:** {evidence['after']}",
+        f"**Before:** {body.before}",
+        f"**After:** {body.after}",
         "## Merge Danger",
-        f"**Door:** {merge_danger['door']}",
-        merge_danger.get("door_note", ""),
-        f"**Blast Radius:** {merge_danger['blast_radius']}",
-        merge_danger.get("blast_radius_note", ""),
+        f"**Door:** {body.door}",
+        body.door_note,
+        f"**Blast Radius:** {body.blast_radius}",
+        body.blast_radius_note,
     ]
     return "\n\n".join(part for part in parts if part)
 
 
 def pull_request(
-    output: Mapping[str, Any], run: PublishedWork, open_pr: str | None
+    pr: PrText, dut_run: str | None, run: PublishedWork, open_pr: str | None
 ) -> list[Effect]:
     """Return the writes, after the push, that open the PR or hand it on."""
-    pr_body = _render_pr_body(output["pr_body"])
     link = f"\n[AFK run]({run.url})\n" if run.url is not None else ""
-    body = f"Closes #{run.ticket}\n\n{pr_body}\n{link}"
-    title = output.get("pr_title", "")
+    body = f"Closes #{run.ticket}\n\n{_render_pr_body(pr.body)}\n{link}"
     effects: list[Effect] = []
     if open_pr is None:
-        effects.append(CreatePullRequest(branch=run.branch, title=title, body=body))
+        effects.append(CreatePullRequest(branch=run.branch, title=pr.title, body=body))
     elif run.last_run:
-        effects.append(EditPullRequest(branch=run.branch, title=title, body=body))
+        effects.append(EditPullRequest(branch=run.branch, title=pr.title, body=body))
     # Only the last run hands the PR on, so an incomplete spec stays a draft.
     if not run.last_run:
         return effects
-    if output["needs_dut_run"]:
-        label = needs_car(output.get("car_variant", ""))
+    if dut_run is not None:
+        label = needs_car(dut_run)
         effects.append(EditPullRequestLabels(branch=run.branch, add=(label,)))
     else:
         effects.append(MarkPullRequestReady(branch=run.branch))
     return effects
 
 
-def _needs_car(output: Mapping[str, Any], run: PublishedWork) -> list[Effect]:
+def _needs_car(
+    outcome: NeedsCar, reported_follow_ups: ReportedFollowUps, run: PublishedWork
+) -> list[Effect]:
     body = CommentBody(
         summary="Finding the fix needs the car, so this AFK run pushed nothing.",
-        reason=output.get("needs_car_reason", ""),
-        covered=already_covered(output),
+        reason=outcome.reason,
+        covered=already_covered(reported_follow_ups),
     ).render()
     return [
         EditLabels(
             number=run.worked_ticket,
-            add=(needs_car(output.get("car_variant", "")),),
+            add=(needs_car(outcome.car_variant),),
         ),
         Comment(number=run.worked_ticket, body=body),
     ]
 
 
-def _spec_gap(output: Mapping[str, Any], run: PublishedWork) -> list[Effect]:
+def spec_gap(
+    outcome: SpecGap, reported_follow_ups: ReportedFollowUps, run: PublishedWork
+) -> list[Effect]:
+    """Return the writes that hand the ticket back to triage with its questions."""
     body = CommentBody(
         summary="Spec gap found by an AFK agent session while working this ticket.",
-        details=output.get("spec_gaps", ""),
-        covered=already_covered(output),
+        details=outcome.spec_gaps,
+        covered=already_covered(reported_follow_ups),
     ).render()
     return [
         EditLabels(
@@ -109,20 +119,19 @@ def _spec_gap(output: Mapping[str, Any], run: PublishedWork) -> list[Effect]:
 
 
 def plan(
-    output: Mapping[str, Any], run: PublishedWork, open_pr: str | None
+    output: TicketRunOutput, run: PublishedWork, open_pr: str | None
 ) -> list[Effect]:
     """Return the writes that publish the agent's work, or hand its ticket on."""
-    match output["outcome"]:
-        case "needs_car":
-            return _needs_car(output, run)
-        case "spec_gap":
-            return _spec_gap(output, run)
-        case "done":
+    match output.outcome:
+        case NeedsCar() as outcome:
+            return _needs_car(outcome, output.reported_follow_ups, run)
+        case SpecGap() as outcome:
+            return spec_gap(outcome, output.reported_follow_ups, run)
+        case Done(pr=pr, dut_run=dut_run):
             push = PushBranch(repository=run.repository, branch=run.branch)
-            return [push, *pull_request(output, run, open_pr)]
+            return [push, *pull_request(pr, dut_run, run, open_pr)]
         case outcome:
-            msg = f"Unknown outcome: {outcome}"
-            raise ValueError(msg)
+            assert_never(outcome)
 
 
 def open_pull_request(response: list[dict[str, Any]]) -> str | None:

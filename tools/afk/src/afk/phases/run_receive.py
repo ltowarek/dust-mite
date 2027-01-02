@@ -3,8 +3,9 @@
 import subprocess
 from collections.abc import Mapping
 
+from afk.agent_output import TICKET_RUN
 from afk.git import read_head, run_git
-from afk.receive import receive
+from afk.receive import receive, take_in_output
 from afk.runner import Runner
 from afk.writer import Writer
 
@@ -19,5 +20,6 @@ def _base(git: Runner, env: Mapping[str, str]) -> str:
 
 
 def run(git: Runner, env: Mapping[str, str], writer: Writer) -> None:
-    """Take in the agent's commits on the run's branch, or on the checkout."""
-    receive(git, env, writer, _base(git, env))
+    """Take in the agent's output, and its commits on the run's base."""
+    take_in_output(env, writer, TICKET_RUN)
+    receive(git, env, _base(git, env))

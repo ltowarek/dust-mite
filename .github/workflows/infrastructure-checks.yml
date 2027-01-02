@@ -549,13 +549,19 @@ jobs:
         include:
           - case: takes in a run's commit on the checkout
             changed-file: docs/afk-canary.md
+            agent-output: '{"outcome": {"spec_gap": {"spec_gaps": "Which line?"}}, "follow_ups": [], "already_covered": []}'
             assertion: '.receive == "success" and .head == .agent and .agent_output == .output'
           - case: refuses a run's commit that changes .github/
             changed-file: .github/afk-canary.md
+            agent-output: '{"outcome": {"spec_gap": {"spec_gaps": "Which line?"}}, "follow_ups": [], "already_covered": []}'
+            assertion: '.receive == "failure"'
+          - case: refuses a run's output that lacks a field of its outcome
+            changed-file: docs/afk-canary.md
+            agent-output: '{"outcome": {"done": {}}, "follow_ups": [], "already_covered": []}'
             assertion: '.receive == "failure"'
 
     env:
-      AGENT_OUTPUT: '{"outcome": "done"}'
+      AGENT_OUTPUT: ${{ matrix.agent-output }}
 
     steps:
       - name: Checkout
@@ -627,10 +633,15 @@ jobs:
         include:
           - case: refuses a commit of an AFK run on a PR that changes tools/
             changed-file: tools/afk-canary.md
+            agent-output: '{"thread_replies": [], "inline_comments": [], "top_level_comments": [], "dut_run": "none", "follow_ups": [], "already_covered": []}'
+            assertion: '.receive == "failure"'
+          - case: refuses the output of an AFK run on a PR that lacks a field
+            changed-file: docs/afk-canary.md
+            agent-output: '{"follow_ups": [], "already_covered": []}'
             assertion: '.receive == "failure"'
 
     env:
-      AGENT_OUTPUT: '{"outcome": "done"}'
+      AGENT_OUTPUT: ${{ matrix.agent-output }}
 
     steps:
       - name: Checkout
@@ -703,20 +714,29 @@ jobs:
             main-change: docs/afk-canary.md tools/afk-canary.md
             branch-change: docs/afk-canary.md
             resolve: true
+            agent-output: '{"conflict_summary": "Kept both lines.", "dut_run": "none", "follow_ups": [], "already_covered": []}'
             assertion: '.receive == "success" and .head == .agent'
           - case: refuses an agent resolution that changes tools/
             main-change: docs/afk-canary.md
             branch-change: docs/afk-canary.md
             resolve: true
             agent-change: tools/afk-canary.md
+            agent-output: '{"conflict_summary": "Kept both lines.", "dut_run": "none", "follow_ups": [], "already_covered": []}'
             assertion: '.receive == "failure"'
           - case: refuses a merge that the agent left uncommitted
             main-change: docs/afk-canary.md
             branch-change: docs/afk-canary.md
+            agent-output: '{"conflict_summary": "Kept both lines.", "dut_run": "none", "follow_ups": [], "already_covered": []}'
+            assertion: '.receive == "failure"'
+          - case: refuses the output of a resolution that lacks a field
+            main-change: docs/afk-canary.md
+            branch-change: docs/afk-canary.md
+            resolve: true
+            agent-output: '{"follow_ups": [], "already_covered": []}'
             assertion: '.receive == "failure"'
 
     env:
-      AGENT_OUTPUT: '{"outcome": "done"}'
+      AGENT_OUTPUT: ${{ matrix.agent-output }}
 
     steps:
       - name: Checkout
@@ -791,6 +811,7 @@ jobs:
           work-path: ${{ steps.hand-over.outputs.work-path }}
           head-sha: ${{ steps.commits.outputs.head }}
           main-sha: ${{ steps.merge.outputs.main-sha }}
+          merge: ${{ steps.merge.outputs.merge }}
 
       - name: Assert on the outcomes and HEAD
         shell: bash
@@ -830,8 +851,9 @@ jobs:
             resolve: true
             output:
               conflict_summary: Kept both lines.
-              needs_dut_run: true
-              car_variant: copper
+              dut_run: copper
+              follow_ups: []
+              already_covered: []
             assertion: '(.effects | map(.type)) == ["PushBranch","Comment","EditLabels"] and .effects[1].body == ("Conflicts with `main` (\($main)) resolved by an AFK agent session.\n\nKept both lines.\n\n" + $run) and .effects[2].add == ["needs-car:copper"]'
 
     steps:
@@ -929,30 +951,37 @@ jobs:
           - case: pushes and opens a draft PR that closes the ticket
             changed-file: docs/afk-canary.md
             output:
-              outcome: done
-              pr_title: "docs: append canary"
-              pr_body:
-                summary: Appends the line.
-                evidence:
-                  before: The canary file has no line.
-                  after: The canary file has the line.
-                merge_danger:
-                  door: two-way
-                  blast_radius: none
-              needs_dut_run: false
+              outcome:
+                done:
+                  pr_title: "docs: append canary"
+                  pr_body:
+                    summary: Appends the line.
+                    evidence:
+                      before: The canary file has no line.
+                      after: The canary file has the line.
+                    merge_danger:
+                      door: two-way
+                      blast_radius: none
+                  dut_run: none
+              follow_ups: []
+              already_covered: []
             assertion: '(.effects | map(.type)) == ["PushBranch","CreatePullRequest","MarkPullRequestReady"] and (.effects[1].body | startswith("Closes #315\n"))'
           - case: hands a spec gap back to triage
             output:
-              outcome: spec_gap
-              spec_gaps: Which line?
-              needs_dut_run: false
+              outcome:
+                spec_gap:
+                  spec_gaps: Which line?
+              follow_ups: []
+              already_covered: []
             assertion: '.effects[0] == {"type":"EditLabels","number":315,"add":["needs-triage"],"remove":["ready-for-agent"]}'
           - case: hands a needs-car stop to a car agent session
             output:
-              outcome: needs_car
-              needs_car_reason: Only the car shows it.
-              car_variant: copper
-              needs_dut_run: false
+              outcome:
+                needs_car:
+                  car_variant: copper
+                  reason: Only the car shows it.
+              follow_ups: []
+              already_covered: []
             assertion: '.effects[0] == {"type":"EditLabels","number":315,"add":["needs-car:copper"],"remove":[]}'
 
     steps:
@@ -1026,7 +1055,9 @@ jobs:
               thread_replies: [{comment_id: 501, body: Added it.}]
               inline_comments: [{path: docs/afk-canary.md, line: 2, body: The new line.}]
               top_level_comments: [Appended the line.]
-              needs_dut_run: false
+              dut_run: none
+              follow_ups: []
+              already_covered: []
             assertion: '(.effects | map(.type)) == ["PushBranch","ReplyToReviewComment","CreateReviewComment","Comment"] and .effects[0].lease == .base'
           - case: labels the PR for the car when its commits need a DUT run
             changed-file: docs/afk-canary.md
@@ -1034,22 +1065,27 @@ jobs:
               thread_replies: []
               inline_comments: []
               top_level_comments: []
-              needs_dut_run: true
-              car_variant: copper
+              dut_run: copper
+              follow_ups: []
+              already_covered: []
             assertion: '.effects[-1] == {"type":"EditLabels","number":391,"add":["needs-car:copper"],"remove":[]}'
           - case: posts only the comments when the agent made no commits
             output:
               thread_replies: []
               inline_comments: []
               top_level_comments: [Nothing to change.]
-              needs_dut_run: false
+              dut_run: none
+              follow_ups: []
+              already_covered: []
             assertion: '.effects == [{"type":"Comment","number":391,"body":("Nothing to change.\n\n" + $run)}]'
           - case: fails when the agent neither committed nor commented
             output:
               thread_replies: []
               inline_comments: []
               top_level_comments: []
-              needs_dut_run: false
+              dut_run: none
+              follow_ups: []
+              already_covered: []
             assertion: '.outcome == "failure" and .effects == null'
 
     steps:
@@ -1196,7 +1232,7 @@ jobs:
               implement:
                 result: success
                 outputs:
-                  agent-output: '{"outcome": "spec_gap", "needs_dut_run": false, "follow_ups": [{"title": "Fix the camera", "type": "bug", "components": ["camera"], "body": "It breaks."}]}'
+                  agent-output: '{"outcome": {"spec_gap": {"spec_gaps": "Which line?"}}, "already_covered": [], "follow_ups": [{"title": "Fix the camera", "type": "bug", "components": ["camera"], "body": "It breaks."}]}'
             assertion: >-
               [.[] | select(.type == "CreateIssue")] | length == 1
                 and .[0].title == "Fix the camera"
@@ -1276,7 +1312,7 @@ jobs:
               implement:
                 result: success
                 outputs:
-                  agent-output: '{"thread_replies": [], "inline_comments": [], "top_level_comments": [], "needs_dut_run": false, "already_covered": [{"problem": "The camera breaks.", "covered_by": 363}]}'
+                  agent-output: '{"thread_replies": [], "inline_comments": [], "top_level_comments": [], "dut_run": "none", "follow_ups": [], "already_covered": [{"problem": "The camera breaks.", "covered_by": 363}]}'
             assertion: >-
               .[0] == {"type": "Comment", "number": 391, "body": ("Follow-ups this AFK run found are already covered.\n\n## Follow-ups already covered\n\n- The camera breaks. Covered by #363.\n\n" + $run)}
           # #375's second AFK command, of a finished run, holds the App's 👀.
@@ -1372,7 +1408,7 @@ jobs:
               update-branch:
                 result: success
                 outputs:
-                  agent-output: '{"conflict_summary": "Kept both lines.", "needs_dut_run": false, "already_covered": [{"problem": "The camera breaks.", "covered_by": 363}]}'
+                  agent-output: '{"conflict_summary": "Kept both lines.", "dut_run": "none", "follow_ups": [], "already_covered": [{"problem": "The camera breaks.", "covered_by": 363}]}'
             assertion: >-
               . == [{"type": "EditLabels", "number": 391, "add": [], "remove": ["afk:blocked"]}, {"type": "EditLabels", "number": 391, "add": [], "remove": ["afk:in-progress"]}]
 

@@ -7,12 +7,12 @@ from subprocess import CalledProcessError
 
 import pytest
 
-from afk.car_agent import AgentInputs, AgentTask, launch_on_host
+from afk.car_agent import AgentExit, AgentInputs, AgentTask, launch_on_host
 from afk.read_token import main
 from afk.runner import Runner, runner
 from tests.app_token import MINTED, TOKEN_ANSWERS, make_app_env
 from tests.car_key import CarKey
-from tests.test_doubles import GhSpy
+from tests.test_doubles import GhSpy, git_stub
 
 # Answers the two calls that mint a token, and prints the token and arguments of others.
 GH_STUB = """#!/bin/sh
@@ -30,7 +30,7 @@ exit 1
 
 def run_agent_gh(
     tmp_path: Path, car_key: CarKey, gh_stub: str, args: Sequence[str]
-) -> int:
+) -> AgentExit:
     """Run `gh` as a launched agent does, with `gh_stub` as the host's own `gh`."""
     host_bin, workspace = tmp_path / "host bin", tmp_path / "workspace"
     host_bin.mkdir()
@@ -48,8 +48,8 @@ def run_agent_gh(
         **make_app_env(car_key),
         "PATH": f"{host_bin}:/usr/bin:/bin",
     }
-    agent = AgentInputs(workspace, tmp_path / "drop", AgentTask("Run.", None))
-    return launch_on_host(claude_stub, host_env, agent)
+    agent = AgentInputs(workspace, tmp_path / "drop", AgentTask("Run.", "{}", None))
+    return launch_on_host(claude_stub, git_stub, host_env, agent)
 
 
 def refusing_gh_stub(args: Sequence[str], _: Mapping[str, str]) -> str:
@@ -92,16 +92,16 @@ class TestGhWrapper:
         workspace.mkdir()
         (workspace / "logging.py").write_text("raise ImportError\n")
 
-        status = run_agent_gh(tmp_path, car_key, GH_STUB, ["issue", "list"])
+        ended = run_agent_gh(tmp_path, car_key, GH_STUB, ["issue", "list"])
 
-        assert status == 0
+        assert ended == AgentExit(0)
 
     def test_fails_without_showing_the_app_s_jwt_when_github_refuses(
         self, tmp_path: Path, car_key: CarKey, capfd: pytest.CaptureFixture[str]
     ) -> None:
-        status = run_agent_gh(tmp_path, car_key, REFUSING_GH_STUB, ["issue", "list"])
+        ended = run_agent_gh(tmp_path, car_key, REFUSING_GH_STUB, ["issue", "list"])
 
-        assert (status, capfd.readouterr().err) == (
-            1,
+        assert (ended, capfd.readouterr().err) == (
+            AgentExit(1),
             "HTTP 401\nCould not get a read-only GitHub token.\n",
         )

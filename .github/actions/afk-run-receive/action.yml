@@ -1,5 +1,5 @@
 name: AFK run receive
-description: Take an AFK run's agent work in from a folder, move HEAD to the agent's commits without writing their files, and refuse commits that do not sit on the run's branch, or on the checkout when the branch does not exist, or that change .github/ or tools/
+description: Take an AFK run's agent work in from a folder, move HEAD to the agent's commits without writing their files, and refuse output that does not match its schema, and commits that do not sit on the run's branch, or on the checkout when the branch does not exist, or that change .github/ or tools/
 
 inputs:
   work-path:

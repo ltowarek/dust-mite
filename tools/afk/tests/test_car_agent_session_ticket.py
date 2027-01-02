@@ -1,7 +1,6 @@
 """Guards how a car agent session finds and fixes a needs-car ticket on the car."""
 
 import json
-import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -9,6 +8,8 @@ from typing import Any
 
 import pytest
 
+from afk.agent_output import CAR_TICKET, CarTicketOutput
+from afk.car_agent import AgentTask
 from afk.car_agent_session.target import Plan, Received
 from afk.car_agent_session.ticket import WorkedTicket, choose, plan
 from afk.effects import (
@@ -26,7 +27,12 @@ from afk.effects import (
 )
 from afk.pr_check import Refusal
 from afk.ticket_check import Ticket, TicketReads
-from tests.agent_output import PR_BODY, RENDERED_PR_BODY
+from tests.agent_output import (
+    PR_BODY,
+    RENDERED_PR_BODY,
+    make_outcome_output,
+    parse_valid,
+)
 from tests.car_agent_session_context import (
     FAIL,
     FIX,
@@ -78,24 +84,23 @@ TRIAGE: list[Effect] = [
 ]
 
 
-def make_output(
-    outcome: str, *runs: Mapping[str, Any], **fields: object
-) -> dict[str, Any]:
-    return {
-        "outcome": outcome,
-        "dut_runs": list(runs),
-        "follow_ups": [],
-        "already_covered": [],
-        **fields,
-    }
-
-
 def make_done_output(*runs: Mapping[str, Any]) -> dict[str, Any]:
-    return make_output("done", *runs, pr_title=TITLE, pr_body=PR_BODY)
+    return make_outcome_output(
+        "done", pr_title=TITLE, pr_body=PR_BODY, dut_runs=list(runs)
+    )
+
+
+def make_blocked_output(*runs: Mapping[str, Any]) -> dict[str, Any]:
+    reason = "The motor never spins."
+    return make_outcome_output("blocked", reason=reason, dut_runs=list(runs))
+
+
+def read(output: Mapping[str, Any]) -> CarTicketOutput:
+    return parse_valid(CAR_TICKET, output)
 
 
 DONE = make_done_output(make_dut_run(TIP, PASS))
-BLOCKED = make_output("blocked", reason="The motor never spins.")
+BLOCKED = make_blocked_output()
 
 
 def make_pr_body(number: int) -> str:
@@ -281,7 +286,7 @@ class TestPlan:
             make_dut_run(HEAD, FAIL), make_dut_run(FIX, FAIL), make_dut_run(TIP, PASS)
         )
 
-        assert plan(STANDALONE, FIXED, output, None) == Plan(
+        assert plan(STANDALONE, FIXED, read(output), None) == Plan(
             PushBranch(repository=REPOSITORY, branch=NEW_BRANCH),
             [
                 make_failed_check_run(FIX),
@@ -309,7 +314,7 @@ class TestPlan:
     def test_ends_a_child_ticket_and_asks_to_continue_its_spec(
         self, open_pr: str | None, opened: list[Effect]
     ) -> None:
-        assert plan(CHILD, FIXED, DONE, open_pr) == Plan(
+        assert plan(CHILD, FIXED, read(DONE), open_pr) == Plan(
             PushBranch(repository=REPOSITORY, branch=SPEC_BRANCH),
             [
                 PASSED_ON_TIP,
@@ -326,7 +331,7 @@ class TestPlan:
         )
 
     def test_finishes_the_spec_s_pr_after_its_last_child_ticket(self) -> None:
-        assert plan(LAST_CHILD, FIXED, DONE, f"{PR_URL}/20") == Plan(
+        assert plan(LAST_CHILD, FIXED, read(DONE), f"{PR_URL}/20") == Plan(
             PushBranch(repository=REPOSITORY, branch=SPEC_BRANCH),
             [
                 PASSED_ON_TIP,
@@ -349,7 +354,7 @@ class TestPlan:
             ),
             pytest.param(
                 FIXED,
-                {**BLOCKED, "dut_runs": [make_dut_run(HEAD, FAIL)]},
+                make_blocked_output(make_dut_run(HEAD, FAIL)),
                 "The motor never spins. Suites that failed in the last DUT run: car.",
                 id="names the suites that failed in the last DUT run",
             ),
@@ -371,7 +376,7 @@ class TestPlan:
     def test_blocks_a_ticket_that_is_not_fixed_without_a_push_or_check_run(
         self, received: Received, output: dict[str, Any], reason: str
     ) -> None:
-        assert plan(STANDALONE, received, output, None) == Plan(
+        assert plan(STANDALONE, received, read(output), None) == Plan(
             None, make_blocked_effects(NOT_FIXED, reason)
         )
 
@@ -385,7 +390,7 @@ class TestPlan:
                 id="that is not fixed",
             ),
             pytest.param(
-                make_output("spec_gap", spec_gaps=GAPS),
+                make_outcome_output("spec_gap", spec_gaps=GAPS),
                 TRIAGE,
                 make_stopped_effects(
                     "It has a spec gap, whose questions are on it.",
@@ -398,14 +403,16 @@ class TestPlan:
     def test_stops_the_spec_at_a_child_ticket(
         self, output: dict[str, Any], writes: list[Effect], stopped: list[Effect]
     ) -> None:
-        assert plan(CHILD, UNFIXED, output, None) == Plan(None, [*writes, *stopped])
+        assert plan(CHILD, UNFIXED, read(output), None) == Plan(
+            None, [*writes, *stopped]
+        )
 
     def test_hands_a_ticket_with_a_spec_gap_to_triage_and_keeps_needs_car(
         self,
     ) -> None:
-        output = make_output("spec_gap", spec_gaps=GAPS)
+        output = make_outcome_output("spec_gap", spec_gaps=GAPS)
 
-        assert plan(STANDALONE, UNFIXED, output, None) == Plan(None, TRIAGE)
+        assert plan(STANDALONE, UNFIXED, read(output), None) == Plan(None, TRIAGE)
 
     @pytest.mark.parametrize(
         ("received", "output", "expected"),
@@ -454,7 +461,7 @@ class TestPlan:
         covered = {"problem": "The LED blinks.", "covered_by": 12}
         reported = {**output, "follow_ups": [follow_up], "already_covered": [covered]}
 
-        assert plan(STANDALONE, received, reported, None) == expected
+        assert plan(STANDALONE, received, read(reported), None) == expected
 
 
 def make_ref(branch: str, commit: str) -> dict[str, Any]:
@@ -581,14 +588,14 @@ class TestRun:
     def test_refuses_without_a_write_or_an_agent(
         self, tmp_path: Path, car_key: CarKey
     ) -> None:
-        agent = AgentLauncherSpy(None)
+        agent = AgentLauncherSpy("")
         reads = {**STANDALONE_READS, ISSUE: json.dumps(make_issue(7))}
 
         session = run_session(tmp_path, car_key, Car(agent, reads))
 
         ended = session.ended
         assert isinstance(ended, SystemExit)
-        assert (str(ended.code), session.effects, agent.prompts) == (
+        assert (str(ended.code), session.effects, agent.tasks) == (
             f"Refused to run: this ticket is not labelled `{NEEDS_CAR}`.",
             [],
             [],
@@ -597,13 +604,13 @@ class TestRun:
     def test_refuses_without_a_write_when_the_skills_are_not_installed(
         self, tmp_path: Path, car_key: CarKey
     ) -> None:
-        agent = AgentLauncherSpy(None)
+        agent = AgentLauncherSpy("")
 
         session = run_session(
             tmp_path, car_key, Car(agent, STANDALONE_READS, plugins="[]")
         )
 
-        assert (type(session.ended), session.effects, agent.prompts) == (
+        assert (type(session.ended), session.effects, agent.tasks) == (
             SystemExit,
             [],
             [],
@@ -637,7 +644,7 @@ class TestRun:
         number: int,
         stopped: list[Effect],
     ) -> None:
-        session = run_session(tmp_path, car_key, Car(AgentLauncherSpy(None), reads))
+        session = run_session(tmp_path, car_key, Car(AgentLauncherSpy(""), reads))
 
         assert session.effects == as_json(
             [
@@ -696,7 +703,7 @@ class TestRun:
             ["issue", "edit", "7", "--remove-label", "afk:in-progress"],
         ]
 
-    def test_prompts_the_agent_with_its_ticket_its_spec_and_its_output_schema(
+    def test_tasks_the_agent_with_its_ticket_its_spec_and_its_output_schema(
         self, tmp_path: Path, car_key: CarKey
     ) -> None:
         agent = AgentLauncherSpy(BLOCKED)
@@ -706,41 +713,18 @@ class TestRun:
         package = Path(__file__).parents[1] / "src/afk/car_agent_session"
         expected = (package / "ticket_prompt.md").read_text().strip()
         for name, value in {
-            "$hand_over": (package / "hand_over_prompt.md").read_text().strip(),
-            "$schema": (package / "ticket_output.schema.json").read_text().strip(),
-            "$python": sys.executable,
             "$url": f"{URL}/7",
             "$number": "7",
             "$repository": REPOSITORY,
             "$branch": SPEC_BRANCH,
             "$commit": HEAD,
             "$$": "$",
-            "$ticket": "### Title 7\n\nBody 7.",
-            "$spec\n": (package / "spec_prompt.md").read_text(),
+            "$ticket\n\n$spec": "### Title 7\n\nBody 7.\n\n"
+            + (package / "spec_prompt.md").read_text().strip(),
             "$spec": "3",
             "$conversation": "### Title 3\n\nBody 3.",
         }.items():
             expected = expected.replace(name, value)
-        assert agent.prompts == [expected]
-
-
-class TestOutputSchema:
-    def test_shares_its_fields_with_the_afk_run_s_schema(self) -> None:
-        project = Path(__file__).parents[1]
-        package = project / "src/afk/car_agent_session"
-        github = project / "../../.github"
-        own = json.loads((package / "ticket_output.schema.json").read_text())
-        remote = json.loads((github / "afk-run-output.schema.json").read_text())
-
-        # A session has its own outcomes: it never hands a ticket on to the car.
-        names = own["properties"].keys() & remote["properties"].keys() - {"outcome"}
-        assert {name: own["properties"][name] for name in names} == {
-            name: remote["properties"][name]
-            for name in (
-                "pr_title",
-                "pr_body",
-                "spec_gaps",
-                "follow_ups",
-                "already_covered",
-            )
-        }
+        output = Path(__file__).parents[1] / "src/afk/agent_output"
+        schema = (output / "car_ticket.schema.json").read_text()
+        assert agent.tasks == [AgentTask(expected, schema, Path("/plugins"))]

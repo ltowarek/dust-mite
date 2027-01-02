@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from afk.agent import read_agent_error
-from afk.git import run_git
+from afk.hand_over import write_work
 from afk.runner import Runner
 from afk.writer import Writer
 
@@ -15,11 +15,4 @@ def run(git: Runner, env: Mapping[str, str], writer: Writer) -> None:
         writer.set_output("agent-error", read_agent_error(env))
         return
     work_path = Path(env["AFK_AGENT_WORK_PATH"])
-    work_path.mkdir(parents=True, exist_ok=True)
-    (work_path / "agent-output.json").write_text(env["AFK_AGENT_OUTPUT"])
-    # The checkout fetched every branch, so these are only the agent's commits.
-    revisions = ["HEAD", "--not", "--remotes"]
-    if run_git(git, env, ["rev-list", "--count", *revisions]).strip() == "0":
-        return
-    bundle = ["bundle", "create", "--quiet", str(work_path / "agent.bundle")]
-    run_git(git, env, [*bundle, *revisions])
+    write_work(git, env, work_path, env["AFK_AGENT_OUTPUT"])

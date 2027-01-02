@@ -97,7 +97,7 @@ As in an AFK run, a child ticket's spec carries `afk:in-progress` and `afk:block
 
 The session mints a token with Contents, Pull requests, Issues and Checks write right before each batch of writes, as each AFK job mints its own at its start: one at the start, for its reads of the target and `afk:in-progress`, and one after the agent ends.
 An App installation token lasts an hour, and the agent may run 180 minutes, so no write token is minted before the agent and used after it.
-The session starts one fresh agent in a full clone, with the target's prompt and output schema in the `car_agent_session` package; the prompt holds the target's title, body, comments and reviews, and those of a child ticket's spec.
+The session starts one fresh agent in a full clone, with the target's prompt from the `car_agent_session` package and its [output schema](#agent-output); the prompt holds the target's title, body, comments and reviews, and those of a child ticket's spec.
 The agent runs on the same model and effort as an AFK run.
 Claude Code passes no `OTEL_*` variable on to the commands that it runs, so the session writes those variables, and no others, to the clone's `.env`, where Docker Compose reads them for the headless stack.
 The `mattpocock-skills` plugin is installed per project, so it does not load in a clone by itself; the session passes its installed folder to a ticket's agent with `--plugin-dir`.
@@ -110,7 +110,8 @@ The `mattpocock-skills` plugin is installed per project, so it does not load in 
 
 The agent stops after 200 turns or 180 minutes; at the time cap, the session sends SIGTERM to the agent and waits for it to exit.
 The agent's own commands run in process groups of their own, so after the time cap or Ctrl-C a DUT run may keep running and leave the headless stack up; the maintainer stops it with `./scripts/stop_headless.sh`.
-The session takes in the agent's hand-over with `receive_hand_over`, with the commit that the agent's clone started at as the base.
+After the agent succeeds, the launcher hands over its commits and its structured output, as the [afk-hand-over](../../.github/actions/afk-hand-over/action.yml) action does in an AFK run; after a failed or stopped agent it hands over nothing.
+The session takes in the hand-over with `receive_hand_over`, with the commit that the agent's clone started at as the base.
 
 The agent's structured output lists every DUT run that it made, each with the commit that it tested and each suite as `pass`, `fail` or `not_run`.
 The session counts its target as passing only when its last DUT run is on the commit that the agent handed over and no suite of it failed; a ticket also needs at least one commit.
@@ -121,7 +122,7 @@ For a pull request, the session writes, by outcome:
 | Passing | Pushes the agent's commits, if any, with a lease on the head; reports a `DUT run` check run for each DUT run whose commit is on GitHub; files follow-up tickets; removes `needs-car:copper`; marks the pull request ready |
 | Not passing | Pushes nothing; reports a `DUT run` check run for each DUT run on the head, and none when there was none; files follow-up tickets; adds `afk:blocked` with a comment that gives the reason |
 | Spec gap | Pushes nothing; files follow-up tickets; adds `afk:blocked` and posts the spec-gap comment, as [docs/agents/spec-gaps.md](../agents/spec-gaps.md) says |
-| Agent failure | Adds `afk:blocked` with a comment that names the exit status, the time cap, or the output that is missing, is not JSON, or does not match its schema |
+| Agent failure | Adds `afk:blocked` with a comment that names the exit status with the error that the agent reports, the time cap, or why the [output](#agent-output) is refused, such as a pass without a DUT run |
 | Push failed | Adds `afk:blocked` with a comment that names the head that moved during the DUT run, or says that the head did not move |
 
 For a ticket, it writes:
@@ -160,7 +161,7 @@ setup-afk sets up uv with `astral-sh/setup-uv`, installs the package and its loc
 setup-uv puts uv on the calling job's `PATH` and sets uv's directory variables, such as `UV_CACHE_DIR`, for the job's later steps; it activates no venv.
 uv's cache stays off, because workflows that issue events trigger call setup-afk, and a cache that they saved would be read by other runs.
 The action then runs `python -m afk <phase>` with that Python.
-Each run workflow reads its agent's output schema with the [afk-agent-schema](../../.github/actions/afk-agent-schema/action.yml) action, loaded with `$/`, so that the schema comes from the workflow's own commit, not from the commit that the job checked out.
+Each run workflow reads its agent's [output schema](#agent-output) from the `afk` package with the [afk-agent-schema](../../.github/actions/afk-agent-schema/action.yml) action, loaded with `$/`, so that the schema comes from the workflow's own commit, not from the commit that the job checked out.
 [AFK tooling](../../CODING_STANDARDS.md#afk-tooling) holds the rules for the package's layout and its actions' inputs, and [Scripts and tooling](../../CODING_STANDARDS.md#scripts-and-tooling) says how an action passes untrusted values.
 
 Every action that writes takes a `dry-run` input.
@@ -251,6 +252,41 @@ Dependabot pull requests run the same tests, so the AFK App's private key and `C
 The AFK App pushes every AFK pull request's branch, so in a dry run each run workflow also allows the App's slug, `vars.AFK_APP_SLUG`.
 A real AFK run allows neither.
 
+## Agent output
+
+Each kind of AFK agent session has a JSON schema for its agent's structured output, in the [agent_output](../../tools/afk/src/afk/agent_output/) package, which is the only code that knows the output's field names:
+
+| Schema | Agent of |
+|---|---|
+| [run.schema.json](../../tools/afk/src/afk/agent_output/run.schema.json) | An AFK run on a ticket |
+| [run_pr.schema.json](../../tools/afk/src/afk/agent_output/run_pr.schema.json) | An AFK run on a pull request |
+| [update_branch.schema.json](../../tools/afk/src/afk/agent_output/update_branch.schema.json) | An update-branch run with a conflict |
+| [car_pull_request.schema.json](../../tools/afk/src/afk/agent_output/car_pull_request.schema.json) | A car agent session on a pull request |
+| [car_ticket.schema.json](../../tools/afk/src/afk/agent_output/car_ticket.schema.json) | A car agent session on a ticket |
+
+The schemas share these conventions:
+
+- `outcome` holds exactly one property, named after the [outcome](../../GLOSSARY.md), with that outcome's own required fields.
+  An AFK run on a pull request and an update-branch run have no outcome, so their fields are at the top level.
+- `dut_run` is the variant whose DUT run must confirm the change, or `none`.
+- `follow_ups` and `already_covered` are optional, and a list that is left out means that there is nothing to report.
+  When they were required, Haiku at times wrote invalid JSON in place of the empty lists.
+  Their definitions are copied into each schema, and a test checks that the copies are equal.
+- Required text that a person reads is never blank, except a suite's `output`, and unknown fields are refused.
+- The schema declares draft-07, the draft that Claude Code validates with.
+  Its top level holds no `allOf`, `anyOf` or `oneOf`, which the API rejects there.
+
+Claude Code checks the output against the schema, through `--json-schema`, while the agent still runs, and gives the agent five attempts to return a valid one.
+The same schema is checked again wherever the output is received, because the output is untrusted there.
+Invalid output is refused with the path and the missing field or failed rule:
+
+- The receive phases refuse it before the `publish` job mints its write token.
+  An update-branch run without a conflict runs no agent, so its empty output is valid.
+- The finish phases take no follow-ups from it, and still report the failure and release the ticket or pull request.
+- A car agent session blocks its target.
+
+On GitHub Actions, a phase that refuses also reports its refusal as an error annotation, which the finish phase quotes in the failure comment.
+
 ## AFK publish job
 
 [afk-run.yml](../../.github/workflows/afk-run.yml), [afk-run-pr.yml](../../.github/workflows/afk-run-pr.yml) and [afk-update-branch.yml](../../.github/workflows/afk-update-branch.yml) each run the agent in one job and publish its work from a second job, `publish`.
@@ -287,11 +323,12 @@ It refuses commits that do not sit on their expected base:
 
 receive then re-runs the `.github/` and `tools/` refusal on the agent's commits, with `--diff-merges=remerge` for an update-branch run.
 Every output of the agent's job is untrusted.
+receive therefore refuses [invalid output](#agent-output) before it takes in any commit.
 The expected base therefore comes from the `check` job or from the `publish` job's own checkout, except the merged `main` commit, which only the agent's job knows and which receive therefore requires to be on `main`.
-The merge result, `up-to-date`, `clean` or `conflict`, also comes from the agent's job; it decides only the merge comment and whether the job pushes.
+The merge result, `up-to-date`, `clean` or `conflict`, also comes from the agent's job; it decides only the merge comment, whether the job pushes, and whether the output must be valid.
 The job's publish action then runs `python -m afk` from the package that setup-afk installs from the workflow's own commit, never from the bundle's tree.
 
-A car agent session's agent hands over its work the same way, from the [agent sandbox](../../GLOSSARY.md) instead of a job: it runs `python -m afk hand-over`, which writes `agent.bundle` and `agent-output.json` to a work folder that the session reads.
+The work of a car agent session's agent is handed over the same way, from the [agent sandbox](../../GLOSSARY.md) instead of a job: its launcher writes `agent.bundle` and `agent-output.json` to a work folder that the session reads.
 The session calls `receive_hand_over` in the `sandbox_receive` module with the base and the ticket or PR number.
 Its environment sets `AFK_AGENT_WORK_PATH` to the work folder and points `git` at the session's own clone, never at the agent sandbox's workspace.
 The function runs receive, so it fetches the bundle and applies the same base and `.github/` and `tools/` refusals as the `publish` job.

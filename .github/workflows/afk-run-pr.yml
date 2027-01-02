@@ -156,7 +156,7 @@ jobs:
         id: schema
         uses: $/.github/actions/afk-agent-schema
         with:
-          schema: afk-run-pr-output.schema.json
+          schema: run_pr.schema.json
 
       - name: Run the AFK agent session
         id: agent
@@ -203,8 +203,8 @@ jobs:
             - `inline_comments`: new inline comments on a line of the PR's diff at HEAD, when a thread reply isn't the right surface.
             - `top_level_comments`: new top-level PR comments, for cross-cutting summaries.
             A comment that raises a spec gap, as docs/agents/spec-gaps.md defines it, gets your question as a thread reply, or as a top-level comment when it is not in a thread; make no change for it.
-            Follow docs/agents/follow-up-tickets.md: list follow-up tickets in follow_ups and follow-ups already covered in already_covered.
-            Set needs_dut_run to whether your commits can only be confirmed by a DUT run on the car, judged from the change itself; if they can, set car_variant.
+            Follow docs/agents/follow-up-tickets.md: list follow-up tickets in follow_ups and follow-ups already covered in already_covered; leave a list out when there are none.
+            If your commits can only be confirmed by a DUT run on the car, judged from the change itself, set dut_run to the car's variant; otherwise set it to none.
           claude_args: >-
             --model ${{ inputs.model }} --effort ${{ inputs.effort }}
             --max-turns 200

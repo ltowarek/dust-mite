@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from afk.car_agent import AgentInputs
+from afk.car_agent import AgentExit, AgentInputs, AgentTask
+from afk.runner import Runner
 
 __test__ = False
 
@@ -85,28 +86,30 @@ class GitSpy(_Spy[GitCall]):
         return self._answer(args)
 
 
+def git_stub(_: Path) -> Runner:
+    """Return the `git` of a workspace in which the agent committed nothing."""
+    return GitSpy({("rev-list", "--count"): "0\n"})
+
+
 @dataclass
 class AgentLauncherSpy:
-    """Record each prompt, and hand over the output and, if committed, a bundle."""
+    """Record each task, and hand over the output and, if committed, a bundle."""
 
-    output: Mapping[str, Any] | str | None
+    output: Mapping[str, Any] | str
     committed: bool = False
-    exit_status: int = 0
+    exit: AgentExit = field(default_factory=lambda: AgentExit(0))
     interrupted: bool = False
-    prompts: list[str] = field(default_factory=list)
+    tasks: list[AgentTask] = field(default_factory=list)
 
-    def __call__(self, _: Mapping[str, str], agent: AgentInputs) -> int:
-        self.prompts.append(agent.task.prompt)
+    def __call__(self, _: Mapping[str, str], agent: AgentInputs) -> AgentExit:
+        self.tasks.append(agent.task)
         if self.interrupted:
             raise KeyboardInterrupt
-        if self.output is not None:
-            text = (
-                self.output if isinstance(self.output, str) else json.dumps(self.output)
-            )
-            (agent.drop / "agent-output.json").write_text(text)
+        text = self.output if isinstance(self.output, str) else json.dumps(self.output)
+        (agent.drop / "agent-output.json").write_text(text)
         if self.committed:
             (agent.drop / "agent.bundle").write_bytes(b"bundle")
-        return self.exit_status
+        return self.exit
 
 
 _OUTPUT = re.compile(

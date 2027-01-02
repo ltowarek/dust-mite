@@ -1,11 +1,15 @@
 """Guards that an update-branch publish job takes only the agent's merge of main."""
 
+import json
 from pathlib import Path
 
 import pytest
 
 from afk.phases import update_branch_receive
-from tests.git_repository import Repository, make_origin, receive_in
+from tests.agent_output import make_update_branch_output
+from tests.git_repository import HandOver, Repository, make_origin, receive_in
+
+OUTPUT = json.dumps(make_update_branch_output())
 
 
 def make_diverged(tmp_path: Path) -> tuple[Repository, str]:
@@ -37,9 +41,10 @@ class TestRun:
         receive_in(
             update_branch_receive.run,
             publish,
-            agent,
+            HandOver(agent, OUTPUT),
             tmp_path,
             AFK_HEAD_SHA=head,
+            AFK_MERGE="conflict",
             AFK_MAIN_SHA=origin.head(),
         )
 
@@ -58,9 +63,10 @@ class TestRun:
             receive_in(
                 update_branch_receive.run,
                 publish,
-                agent,
+                HandOver(agent, OUTPUT),
                 tmp_path,
                 AFK_HEAD_SHA=head,
+                AFK_MERGE="conflict",
                 AFK_MAIN_SHA=origin.head(),
             )
 
@@ -78,9 +84,10 @@ class TestRun:
             receive_in(
                 update_branch_receive.run,
                 publish,
-                agent,
+                HandOver(agent, OUTPUT),
                 tmp_path,
                 AFK_HEAD_SHA=head,
+                AFK_MERGE="conflict",
                 AFK_MAIN_SHA=fake_main,
             )
 
@@ -94,9 +101,10 @@ class TestRun:
             receive_in(
                 update_branch_receive.run,
                 publish,
-                agent,
+                HandOver(agent, OUTPUT),
                 tmp_path,
                 AFK_HEAD_SHA=head,
+                AFK_MERGE="conflict",
                 AFK_MAIN_SHA=origin.head(),
             )
 
@@ -114,9 +122,10 @@ class TestRun:
             receive_in(
                 update_branch_receive.run,
                 publish,
-                agent,
+                HandOver(agent, OUTPUT),
                 tmp_path,
                 AFK_HEAD_SHA=head,
+                AFK_MERGE="conflict",
                 AFK_MAIN_SHA=origin.head(),
             )
 
@@ -135,10 +144,33 @@ class TestRun:
         receive_in(
             update_branch_receive.run,
             publish,
-            agent,
+            HandOver(agent, ""),
             tmp_path,
             AFK_HEAD_SHA=head,
+            AFK_MERGE="up-to-date",
             AFK_MAIN_SHA=origin.head(),
         )
 
         assert publish.head() == head
+
+    def test_refuses_a_conflict_without_output(self, tmp_path: Path) -> None:
+        origin, head = make_diverged(tmp_path)
+        publish, agent = origin.clone("publish"), origin.clone("agent")
+        agent.git("switch", "--quiet", "feature")
+        agent.git("merge", "--quiet", "--no-edit", "origin/main")
+
+        with pytest.raises(SystemExit) as refusal:
+            receive_in(
+                update_branch_receive.run,
+                publish,
+                HandOver(agent, ""),
+                tmp_path,
+                AFK_HEAD_SHA=head,
+                AFK_MERGE="conflict",
+                AFK_MAIN_SHA=origin.head(),
+            )
+
+        assert (str(refusal.value), publish.head()) == (
+            "Refused to publish: The agent handed over no structured output.",
+            origin.head(),
+        )

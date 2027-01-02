@@ -5,9 +5,29 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from afk.agent import refuse_protected_changes
+from afk.agent_output import AgentOutput, InvalidOutput, OutputKind
 from afk.git import head_contains, run_git
 from afk.runner import Runner
 from afk.writer import Writer
+
+
+def read_output[Output: AgentOutput](kind: OutputKind[Output], text: str) -> Output:
+    """Return the agent's output in `text`, or refuse to publish it."""
+    match kind.parse(text):
+        case InvalidOutput(reason=reason):
+            msg = f"Refused to publish: {reason}"
+            raise SystemExit(msg)
+        case output:
+            return output
+
+
+def take_in_output(
+    env: Mapping[str, str], writer: Writer, kind: OutputKind[AgentOutput]
+) -> None:
+    """Set the agent's output, refused unless it is valid."""
+    text = (Path(env["AFK_AGENT_WORK_PATH"]) / "agent-output.json").read_text()
+    read_output(kind, text)
+    writer.set_output("agent-output", text)
 
 
 def _not_on(base: str) -> SystemExit:
@@ -33,17 +53,15 @@ def _fetch(git: Runner, env: Mapping[str, str], work_path: Path, base: str) -> s
     return "FETCH_HEAD"
 
 
-def take_in(git: Runner, env: Mapping[str, str], writer: Writer, base: str) -> None:
-    """Set the agent's output, and move HEAD to its commits, which build on `base`."""
-    work_path = Path(env["AFK_AGENT_WORK_PATH"])
-    writer.set_output("agent-output", (work_path / "agent-output.json").read_text())
-    tip = _fetch(git, env, work_path, base)
+def take_in(git: Runner, env: Mapping[str, str], base: str) -> None:
+    """Move HEAD to the agent's commits, which need `base`."""
+    tip = _fetch(git, env, Path(env["AFK_AGENT_WORK_PATH"]), base)
     # Writes none of the agent's files, so nothing in this job can run them.
     run_git(git, env, ["update-ref", "--no-deref", "HEAD", tip])
 
 
-def receive(git: Runner, env: Mapping[str, str], writer: Writer, base: str) -> None:
+def receive(git: Runner, env: Mapping[str, str], base: str) -> None:
     """Move HEAD to the agent's commits, refusing them off `base` or protected."""
-    take_in(git, env, writer, base)
+    take_in(git, env, base)
     refuse_unless_on(git, env, base)
     refuse_protected_changes(git, env, base)

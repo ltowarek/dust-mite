@@ -24,7 +24,7 @@ Every issue should carry one type label and at least one component label.
 
 An issue or pull request that waits for a car agent session also carries `needs-car:<variant>`.
 A `needs-car` label exists only for a variant whose firmware is in the repository, which today is `needs-car:copper`.
-A label created for another variant also needs the variant added to the `car_variant` enum in [afk-run-output.schema.json](.github/afk-run-output.schema.json), [afk-run-pr-output.schema.json](.github/afk-run-pr-output.schema.json) and [afk-update-branch-output.schema.json](.github/afk-update-branch-output.schema.json).
+A label created for another variant also needs the variant added to the `dut_run` enum in [run.schema.json](tools/afk/src/afk/agent_output/run.schema.json), [run_pr.schema.json](tools/afk/src/afk/agent_output/run_pr.schema.json) and [update_branch.schema.json](tools/afk/src/afk/agent_output/update_branch.schema.json), and to the `car_variant` enum in the first.
 The car agent session works only `CAR_VARIANT` in [tools/afk/src/afk/labels.py](tools/afk/src/afk/labels.py), so a second variant also gives [scripts/run_car_agent_session.sh](scripts/run_car_agent_session.sh) a variant argument.
 [DUT run](#dut-run) describes how a DUT run of such an item starts.
 

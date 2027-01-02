@@ -1,5 +1,5 @@
 name: AFK run PR receive
-description: Take the agent's work of an AFK run on a PR in from a folder, move HEAD to the agent's commits without writing their files, and refuse commits that do not sit on the PR's head or that change .github/ or tools/
+description: Take the agent's work of an AFK run on a PR in from a folder, move HEAD to the agent's commits without writing their files, and refuse output that does not match its schema, and commits that do not sit on the PR's head or that change .github/ or tools/
 
 inputs:
   work-path:
