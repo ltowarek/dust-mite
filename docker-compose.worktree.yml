@@ -1,0 +1,4 @@
+services:
+  infrastructure:
+    volumes:
+      - "${MAIN_GIT_DIR:?run scripts/dump_env.sh in the worktree to set MAIN_GIT_DIR}:${MAIN_GIT_DIR}:ro"

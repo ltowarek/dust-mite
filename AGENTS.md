@@ -130,6 +130,18 @@ When the car is needed, add `-f docker-compose.car.yml` to the C++ bring-up, whi
 
 Each devcontainer reads the root `.env` through its `.devcontainer/<name>/.env` symlink, which [scripts/link_devcontainer_env.sh](scripts/link_devcontainer_env.sh) creates once per clone, and falls back to uid `1050` without one.
 
+In a git worktree, git fails inside the infrastructure devcontainer unless the worktree has its own `.env` and the bring-up adds the overlay [docker-compose.worktree.yml](docker-compose.worktree.yml).
+Run these commands on the host from the worktree's root, before the first build:
+
+```bash
+./scripts/dump_env.sh
+./scripts/link_devcontainer_env.sh
+docker compose -f .devcontainer/infrastructure/docker-compose.yml -f docker-compose.worktree.yml up -d --build infrastructure
+```
+
+Git commands that write, such as `git commit`, still fail in that container, so commit from the host.
+[docs/development/infrastructure.md](docs/development/infrastructure.md#git-worktrees) explains the overlay.
+
 **Isolation from VS Code:** all five are the same containers VS Code's Dev Containers extension attaches to (e.g. `cpp-cpp-1`, `python-python-1`, `js-js-1`, `observability-observability-1`, `infrastructure-infrastructure-1`).
 Recreating/rebuilding one, or installing packages into it, drops an attached VS Code window's remote connection and can leave the workspace owned by a different uid until it reconnects.
 Give agent runs their own instance instead of reusing a container a human may be attached to, by adding a distinct `-p` project name to any of the bring-up commands above, e.g.:

@@ -58,6 +58,28 @@ yamllint and zizmor are installed from PyPI: they are pinned in the `dev` group 
 The image syncs that lock into `/opt/venv`, which is on `PATH`.
 To update them, edit the pins, run `uv lock` from [.devcontainer/infrastructure/](../../.devcontainer/infrastructure/), and rebuild the devcontainer.
 
+## Git worktrees
+
+ShellCheck, shfmt, yamllint and hadolint get their files from `git ls-files`.
+When `git ls-files` fails, each of their scripts exits non-zero with git's error and does not run the linter.
+
+Git fails in the devcontainer of a git worktree for two reasons:
+
+- The worktree's `.git` file points to the main checkout's `.git` directory by its absolute host path, which the devcontainer does not mount.
+- Without the worktree's own `.env`, the image is built with the fallback uid `1050`, and git refuses the checkout with `fatal: detected dubious ownership in repository`, because another user owns it.
+
+[scripts/dump_env.sh](../../scripts/dump_env.sh) writes `USER_UID` and `USER_GID` as the host user's, and `MAIN_GIT_DIR` as the absolute path of the main `.git` directory, from `git rev-parse --path-format=absolute --git-common-dir`.
+It computes all three and never takes them from the environment.
+The overlay [docker-compose.worktree.yml](../../docker-compose.worktree.yml) mounts `MAIN_GIT_DIR` read-only at the same path in the `infrastructure` service, so no process in the container can change the history, hooks or configuration that every worktree shares.
+Without `MAIN_GIT_DIR`, the bring-up stops with a message that names the variable.
+Only Compose reads `MAIN_GIT_DIR`, so no service lists it under `environment:`.
+[AGENTS.md](../../AGENTS.md#starting-devcontainers) gives the commands.
+
+Git commands that write, such as `git commit`, fail in a worktree's container, because the mount is read-only.
+Commit from the host.
+
+The main checkout and a full clone need neither the overlay nor its setup, and CI uses neither.
+
 ## uv in images and CI
 
 Each image that installs a Python project ([Python dependencies](../../CONTRIBUTING.md#python-dependencies)) builds its environment into the image, outside the bind-mounted workspace:

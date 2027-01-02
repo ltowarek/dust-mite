@@ -1,3 +1,5 @@
 #!/bin/bash
 
-git ls-files -z '*.yml' '*.yaml' | xargs -0 yamllint --strict "$@"
+set -o pipefail
+
+git ls-files -z '*.yml' '*.yaml' | xargs -0 --no-run-if-empty yamllint --strict "$@"
