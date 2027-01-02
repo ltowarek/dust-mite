@@ -105,6 +105,7 @@ Rules:
 - Pin the version of each development tool that the repository installs, in exactly one place.
   In the controller, observability and `afk`, a Python tool's one place is the area's `uv.lock`, not its `pyproject.toml`.
   The rule also covers each third-party image that a Dockerfile's `FROM` line or a Compose `image:` key names, written as `<tag>@sha256:<digest>`, with no Debian codename in the tag.
+  A Dockerfile has no `# syntax=` line, because Dependabot does not update the image that it names.
   A base image that several Dockerfiles share is repeated in each `FROM` line, because Dockerfiles have no shared lock, and a group in [.github/dependabot.yml](.github/dependabot.yml) keeps the copies equal.
   A project's `.python-version` is not a second pin of the image: it states what the project needs, and uv fails the build when the image's Python does not match.
   apt packages are the one exception and stay unpinned ([ADR 0006](docs/adr/0006-leave-apt-package-versions-unpinned.md)).
