@@ -139,8 +139,7 @@ Run these commands on the host from the worktree's root, before the first build:
 docker compose -f .devcontainer/infrastructure/docker-compose.yml -f docker-compose.worktree.yml up -d --build infrastructure
 ```
 
-Git commands that write, such as `git commit`, still fail in that container, so commit from the host.
-[docs/development/infrastructure.md](docs/development/infrastructure.md#git-worktrees) explains the overlay.
+[docs/development/infrastructure.md](docs/development/infrastructure.md#git-worktrees) explains the overlay and the git commands that still fail in that container.
 
 **Isolation from VS Code:** all five are the same containers VS Code's Dev Containers extension attaches to (e.g. `cpp-cpp-1`, `python-python-1`, `js-js-1`, `observability-observability-1`, `infrastructure-infrastructure-1`).
 Recreating/rebuilding one, or installing packages into it, drops an attached VS Code window's remote connection and can leave the workspace owned by a different uid until it reconnects.
