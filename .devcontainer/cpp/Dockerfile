@@ -1,4 +1,14 @@
-FROM debian:bookworm AS qemu-builder
+# ESP-IDF releases containing release/v6.0 merge 1f8d24ceeb7 or release/v6.1
+# commit 83da0b33a5 ("fix(usb_phy): Fixed USB PHY clock during low-power modes")
+# hang every ESP32-S3 QEMU boot with the QEMU built below: USB Serial/JTAG init
+# busy-waits on I2C_MST_BBPLL_CAL_DONE, a bit Espressif's QEMU never sets
+# (https://github.com/espressif/qemu/issues/193). v6.0.3 and v6.1 predate it.
+# Before taking a later release, add the fix (espressif/qemu#195) to the
+# apptrace branch cloned below.
+FROM espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c AS idf
+
+# Built on the image that it runs on, so that it links against the same glibc.
+FROM idf AS qemu-builder
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update -y -q && apt-get install -y -q --no-install-recommends \
@@ -34,15 +44,7 @@ RUN git init -q \
     && make install
 
 
-# ESP-IDF releases containing release/v6.0 merge 1f8d24ceeb7 or release/v6.1
-# commit 83da0b33a5 ("fix(usb_phy): Fixed USB PHY clock during low-power modes")
-# hang every ESP32-S3 QEMU boot with the QEMU built above: USB Serial/JTAG init
-# busy-waits on I2C_MST_BBPLL_CAL_DONE, a bit Espressif's QEMU never sets
-# (https://github.com/espressif/qemu/issues/193). v6.0.3 and v6.1 predate it.
-# Before taking a later release, add the fix (espressif/qemu#195) to the
-# apptrace branch cloned above.
-# The digest keeps the image fixed even if Docker Hub re-pushes the tag.
-FROM espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c
+FROM idf
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 

@@ -11,13 +11,17 @@ on:
         description: Image name without a tag, such as ghcr.io/owner/name
         required: true
         type: string
+      push:
+        description: Whether to push the image to GHCR
+        required: true
+        type: boolean
       write-cache:
         description: Whether to write the layer cache to the image's buildcache tag
         required: true
         type: boolean
     outputs:
       image:
-        description: The pushed image, referenced by digest
+        description: The image, referenced by digest; it can be pulled only when push is set
         value: ${{ jobs.build.outputs.image }}
 
 jobs:
@@ -59,6 +63,6 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           file: ${{ inputs.file }}
-          push: true
+          push: ${{ inputs.push }}
           cache-from: ${{ env.BUILDCACHE }}
           cache-to: ${{ inputs.write-cache && format('{0},mode=max', env.BUILDCACHE) || '' }}
