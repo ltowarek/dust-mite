@@ -29,7 +29,7 @@ COPY --from=busybox /bin/busybox /bin/busybox
 HEALTHCHECK --interval=5s --timeout=3s --retries=10 --start-period=45s \
     CMD ["/bin/busybox", "wget", "-q", "-O", "/dev/null", "http://localhost:4040/ready"]
 
-FROM grafana/tempo:3.0.0@sha256:78439f7f7cf3c97122846c13a832e060c6c7ef67dcc814dccf0a5f3f78393a93 AS tempo
+FROM grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731 AS tempo
 COPY --from=busybox /bin/busybox /bin/busybox
 
 # A single instance reports ready almost immediately, no ring to join;
