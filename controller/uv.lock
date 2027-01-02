@@ -536,14 +536,14 @@ wheels = [
 
 [[package]]
 name = "hidapi-usb"
-version = "0.3.1"
+version = "0.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cffi" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1c/5a/61e82ea7590615c5d1722895684f5cdb056d2bc0a91df64ae5b1fd0fb84c/hidapi-usb-0.3.1.tar.gz", hash = "sha256:447ebf44942ab6c4ec2ac355567934b73f688a833266ab0094ea4e10f968cc13", size = 5403, upload-time = "2021-08-08T13:45:47.78Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/46/42/1843cd065cf021727f3815030584dc78323119571d4947d6884d3d6e7a46/hidapi_usb-0.3.3.tar.gz", hash = "sha256:17b5d883c291cab2ac5cc2dd0e703a9fce774068da575884237b965e05b80a72", size = 6374, upload-time = "2026-09-22T20:41:58.609Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1e/f7/193ffbad16bf95822d8d4f38a7cd4c96b3e960481b5b7874567a88784225/hidapi_usb-0.3.1-py3-none-any.whl", hash = "sha256:b5556ea285e5df02d5f53c2e03b432c87fcc692830279c3f0064040116211679", size = 5723, upload-time = "2021-08-08T13:45:46.661Z" },
+    { url = "https://files.pythonhosted.org/packages/73/2c/a544aca9c1780a9291f4a1f044898520d6fc8f98805243dce9dcdc4889e9/hidapi_usb-0.3.3-py3-none-any.whl", hash = "sha256:3e41d5a1b8bff753c6647591e501136a23a050b59d7f02f4d3bd0b1a4c7c6c3c", size = 6702, upload-time = "2026-09-22T20:41:57.627Z" },
 ]
 
 [[package]]
@@ -1022,14 +1022,14 @@ wheels = [
 
 [[package]]
 name = "pydualsense"
-version = "0.7.1"
+version = "0.7.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "hidapi-usb" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/71/73/a7d13cafa51ade77c9caf4c8fb0b52610ce50984c4905577039960986eb7/pydualsense-0.7.1.tar.gz", hash = "sha256:9630ff07503949d28753ecd9274e820393ab9145adce9c60209e3f037654628d", size = 99966, upload-time = "2024-03-02T22:48:01.8Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7a/f3/fda9e70a6707119766e22a640d5fe4696670ddba44991de096d5dee5be52/pydualsense-0.7.5.tar.gz", hash = "sha256:6205fc0091387fca7b81e293df19420f432587519cc87a41cf8ac422a7702a0b", size = 101042, upload-time = "2025-05-29T22:54:21.482Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/62/a7/b89107a9f26f1adc981a936a9581ee34493b36e8b38eaf6906204953a92b/pydualsense-0.7.1-py3-none-any.whl", hash = "sha256:062a232cf2503cd52509eb69e76005c637fc7f55bc13971913c6d229dcf1922c", size = 99475, upload-time = "2024-03-02T22:47:59.632Z" },
+    { url = "https://files.pythonhosted.org/packages/51/f6/30102b59075dcedb2223f82467d626e5fcfffd0bff3bd8e490506ec55294/pydualsense-0.7.5-py3-none-any.whl", hash = "sha256:83f6171199be9c6e1cfefe9fd09dff0697ebc5b96e2bef3a87c82363bb633365", size = 100283, upload-time = "2025-05-29T22:54:20.066Z" },
 ]
 
 [[package]]
