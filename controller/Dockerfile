@@ -1,4 +1,4 @@
-FROM python:3.12@sha256:6a5147c10864953ec4f0bfb231392018cf6eef451f6226a1355f8009864d4a31
+FROM python:3.15@sha256:df4a11766eb1fc814c2c6ee97f40f2b1344721187b8ba625cd4339577823c1c3
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
