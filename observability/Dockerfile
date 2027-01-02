@@ -12,7 +12,7 @@ COPY --from=busybox /bin/busybox /bin/busybox
 HEALTHCHECK --interval=5s --timeout=3s --retries=10 --start-period=30s \
     CMD ["/bin/busybox", "wget", "-q", "-O", "/dev/null", "http://localhost:3100/ready"]
 
-FROM grafana/mimir:3.2.0@sha256:736f7459913d262444e70813565e3ca24b64dce24343da20af554ae6ee5268e8 AS mimir
+FROM grafana/mimir:3.2.7@sha256:f040b3af6573f8f84403888ff121b45f0d981369622a5f93740d157367346fa6 AS mimir
 COPY --from=busybox /bin/busybox /bin/busybox
 
 # /ready reports 503 until the ingester/store-gateway/compactor rings settle;
