@@ -41,7 +41,7 @@ workflows:
     '.github/workflows/cpp-car-tests.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
-        - 'codecov/codecov-action@v7.1.1'
+        - 'codecov/codecov-action@v7.2.0'
     '.github/workflows/dependabot-auto-merge.yml':
         - 'dependabot/fetch-metadata@v3.1.0'
     '.github/workflows/devcontainer-image.yml':
@@ -55,19 +55,19 @@ workflows:
         - 'astral-sh/setup-uv@v10.4.0'
     '.github/workflows/infrastructure-tests.yml':
         - 'actions/checkout@v7.0.1'
-        - 'codecov/codecov-action@v7.1.1'
+        - 'codecov/codecov-action@v7.2.0'
     '.github/workflows/js-web-checks.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/js-web-tests.yml':
         - 'actions/checkout@v7.0.1'
-        - 'codecov/codecov-action@v7.1.1'
+        - 'codecov/codecov-action@v7.2.0'
     '.github/workflows/observability-checks.yml':
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.2'
     '.github/workflows/observability-tests.yml':
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.2'
-        - 'codecov/codecov-action@v7.1.1'
+        - 'codecov/codecov-action@v7.2.0'
     '.github/workflows/pr-metadata.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
@@ -82,7 +82,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
     '.github/workflows/python-controller-tests.yml':
         - 'actions/checkout@v7.0.1'
-        - 'codecov/codecov-action@v7.1.1'
+        - 'codecov/codecov-action@v7.2.0'
 dependencies:
     'actions/cache@v6.1.0':
         ref: 'v6.1.0'
@@ -136,9 +136,9 @@ dependencies:
         commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         owner_id: 115962839
         repo_id: 846733598
-    'codecov/codecov-action@v7.1.1':
-        ref: 'v7.1.1'
-        commit: 'sha1-303a32d7a59b442fa8d48b6a1cc6825c09c847a5'
+    'codecov/codecov-action@v7.2.0':
+        ref: 'v7.2.0'
+        commit: 'sha1-84b928902c8a96b3233d9019a0c1384c2a593d32'
         owner_id: 8226205
         repo_id: 200299178
         uses:
