@@ -22,7 +22,7 @@ Make the pull request pass its DUT run, as GLOSSARY.md defines it.
    Repeat until no suite fails, and the outcome is `passed`, or until you conclude that you cannot make it pass, and the outcome is `blocked`, with your `reason`.
    Never push: the car agent session publishes your commits only when your last DUT run is on your last commit and no suite of it failed.
 5. A spec gap stops the work, as [docs/agents/spec-gaps.md](docs/agents/spec-gaps.md) says: drop your commits, report the outcome `spec_gap`, and put the comment, from `## What the run established` to its end, in `spec_gaps`.
-6. Report follow-up tickets in `follow_ups` and follow-ups already covered in `already_covered`, as [docs/agents/follow-up-tickets.md](docs/agents/follow-up-tickets.md) says.
+6. Report follow-up tickets in `follow_ups` and follow-ups already covered in `already_covered`, as [docs/agents/follow-up-tickets.md](docs/agents/follow-up-tickets.md) says; leave a list out when there are none.
 
 For the outcomes `passed` and `blocked`, list every DUT run that you ran in `dut_runs`, in order, each with the full SHA of the commit that it tested.
 Never change a file under `.github/` or `tools/`: the car agent session refuses commits that do.

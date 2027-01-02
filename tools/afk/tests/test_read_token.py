@@ -12,7 +12,7 @@ from afk.read_token import main
 from afk.runner import Runner, runner
 from tests.app_token import MINTED, TOKEN_ANSWERS, make_app_env
 from tests.car_key import CarKey
-from tests.test_doubles import GhSpy, GitSpy
+from tests.test_doubles import GhSpy, git_stub
 
 # Answers the two calls that mint a token, and prints the token and arguments of others.
 GH_STUB = """#!/bin/sh
@@ -43,9 +43,6 @@ def run_agent_gh(
             return runner("gh", cwd)(args, env)
 
         return run
-
-    def git_stub(_: Path) -> Runner:
-        return GitSpy({("rev-list", "--count"): "0\n"})
 
     host_env = {
         **make_app_env(car_key),

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from afk.car_agent import AgentExit, AgentInputs, AgentTask
+from afk.runner import Runner
 
 __test__ = False
 
@@ -83,6 +84,11 @@ class GitSpy(_Spy[GitCall]):
         }
         self.calls.append(GitCall(args, config))
         return self._answer(args)
+
+
+def git_stub(_: Path) -> Runner:
+    """Return the `git` of a workspace in which the agent committed nothing."""
+    return GitSpy({("rev-list", "--count"): "0\n"})
 
 
 @dataclass

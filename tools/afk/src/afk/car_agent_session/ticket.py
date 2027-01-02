@@ -10,9 +10,9 @@ from afk import ticket_publish
 from afk.agent_output import (
     CAR_TICKET,
     Blocked,
+    CarDone,
     CarTicketOutput,
     DutRun,
-    Fixed,
     ReportedFollowUps,
     SpecGap,
 )
@@ -206,16 +206,16 @@ def plan(
         case Blocked(reason=reason, dut_runs=runs):
             blocked = _not_fixed(ticket, runs, reported_follow_ups, reason)
             return Plan(None, [*issues, *blocked])
-        case Fixed() as fixed:
+        case CarDone() as done:
             pass
         case outcome:
             assert_never(outcome)
     if received.added:
-        refusal = pass_refusal(received.tip, fixed.dut_runs)
+        refusal = pass_refusal(received.tip, done.dut_runs)
     else:
         refusal = "The agent reported a fix, but it committed nothing."
     if refusal is not None:
-        blocked = _not_fixed(ticket, fixed.dut_runs, reported_follow_ups, refusal)
+        blocked = _not_fixed(ticket, done.dut_runs, reported_follow_ups, refusal)
         return Plan(None, [*issues, *blocked])
     covered = covered_follow_ups(reported_follow_ups)
     # An earlier last run may have left the spec's PR waiting for a DUT run.
@@ -224,13 +224,13 @@ def plan(
     return Plan(
         PushBranch(repository=ticket.repository, branch=ticket.branch),
         [
-            *check_runs(fixed.dut_runs, received.added),
+            *check_runs(done.dut_runs, received.added),
             *(
                 [EditPullRequestLabels(branch=ticket.branch, remove=(label,))]
                 if waiting
                 else []
             ),
-            *ticket_publish.pull_request(fixed.pr, None, run, open_pr),
+            *ticket_publish.pull_request(done.pr, None, run, open_pr),
             *issues,
             *(
                 [CommentPullRequest(branch=ticket.branch, body=covered)]

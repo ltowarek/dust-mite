@@ -14,12 +14,12 @@ from afk.agent_output import (
     TICKET_RUN,
     UPDATE_BRANCH,
     Blocked,
+    CarDone,
     CarPullRequestOutput,
     CarTicketOutput,
     Covered,
     Done,
     DutRun,
-    Fixed,
     FollowUp,
     InlineComment,
     InvalidOutput,
@@ -153,7 +153,9 @@ class TestParse:
             pytest.param(
                 CAR_TICKET,
                 make_outcome_output("done", **PR_FIELDS, dut_runs=[DUT_RUN]),
-                CarTicketOutput(ReportedFollowUps(), Fixed(PR_TEXT, (PARSED_DUT_RUN,))),
+                CarTicketOutput(
+                    ReportedFollowUps(), CarDone(PR_TEXT, (PARSED_DUT_RUN,))
+                ),
                 id="a ticket fixed on the car",
             ),
             pytest.param(
@@ -507,15 +509,17 @@ class TestSchemas:
             SCHEMA_FILES, definitions["run.schema.json"]
         )
 
-    def test_hold_the_same_definition_of_an_outcome_s_field(self) -> None:
+    def test_hold_the_same_definition_of_a_shared_field(self) -> None:
         definitions: dict[str, list[object]] = {}
         for schema in read_schemas().values():
             outcomes = schema["properties"].get("outcome", {}).get("properties", {})
-            for outcome in outcomes.values():
-                for name, definition in outcome["properties"].items():
-                    definitions.setdefault(name, []).append(definition)
+            for holder in (schema, *outcomes.values()):
+                for name, definition in holder["properties"].items():
+                    # Only some outcomes need a DUT run.
+                    shared = {k: v for k, v in definition.items() if k != "minItems"}
+                    definitions.setdefault(name, []).append(shared)
 
-        names = ("pr_title", "pr_body", "spec_gaps", "reason")
+        names = ("pr_title", "pr_body", "spec_gaps", "reason", "dut_run", "dut_runs")
         differing = [
             n for n in names if any(d != definitions[n][0] for d in definitions[n])
         ]

@@ -28,7 +28,7 @@ Find the ticket's cause on the car, fix it, and make your last commit pass its D
 6. For the outcome `done`, write a PR title in `pr_title`, as [CONTRIBUTING.md#pull-request-titles](CONTRIBUTING.md#pull-request-titles) describes.
    Then invoke the `/mattpocock-skills:pr` skill and fill the fields of `pr_body` with its sections' content; the car agent session renders the skill's template from them.
 7. A spec gap stops the work, as [docs/agents/spec-gaps.md](docs/agents/spec-gaps.md) says: drop your commits, report the outcome `spec_gap`, and put the comment, from `## What the run established` to its end, in `spec_gaps`.
-8. Report follow-up tickets in `follow_ups` and follow-ups already covered in `already_covered`, as [docs/agents/follow-up-tickets.md](docs/agents/follow-up-tickets.md) says.
+8. Report follow-up tickets in `follow_ups` and follow-ups already covered in `already_covered`, as [docs/agents/follow-up-tickets.md](docs/agents/follow-up-tickets.md) says; leave a list out when there are none.
 
 For the outcomes `done` and `blocked`, list every DUT run that you ran in `dut_runs`, in order, each with the full SHA of the commit that it tested.
 Never push: the car agent session publishes your commits only when your last DUT run is on your last commit and no suite of it failed.

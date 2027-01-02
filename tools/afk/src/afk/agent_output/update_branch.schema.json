@@ -28,7 +28,7 @@
           "body": { "type": "string", "pattern": "\\S" }
         }
       },
-      "description": "The follow-up tickets; empty when there are none."
+      "description": "The follow-up tickets; left out when there are none."
     },
     "already_covered": {
       "type": "array",
@@ -41,7 +41,7 @@
           "covered_by": { "type": "integer" }
         }
       },
-      "description": "The follow-ups already covered; empty when there are none."
+      "description": "The follow-ups already covered; left out when there are none."
     }
   }
 }

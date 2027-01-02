@@ -34,7 +34,7 @@ from tests.app_token import (
 )
 from tests.car_key import CarKey
 from tests.git_repository import Repository, make_origin
-from tests.test_doubles import GhSpy, GitCall, GitSpy
+from tests.test_doubles import GhSpy, GitCall, GitSpy, git_stub
 
 HOST_ENV = {"HOME": "/home/maintainer", "PATH": "/usr/bin"}
 ENV = {
@@ -249,10 +249,6 @@ def launch(
     workspace.mkdir()
     agent = AgentInputs(workspace, tmp_path / "drop", task)
     return launch_on_host(claude, git_stub, {**host_env, **tokens}, agent)
-
-
-def git_stub(_: Path) -> Runner:
-    return GitSpy({("rev-list", "--count"): "0\n"})
 
 
 def launch_in_repository(

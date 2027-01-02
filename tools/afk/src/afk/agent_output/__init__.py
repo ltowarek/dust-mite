@@ -114,7 +114,7 @@ class Passed:
 
 
 @dataclass(frozen=True)
-class Fixed:
+class CarDone:
     """A ticket was fixed on the car; `dut_runs` holds at least one."""
 
     pr: PrText
@@ -189,7 +189,7 @@ class CarPullRequestOutput(AgentOutput):
 class CarTicketOutput(AgentOutput):
     """The output of a car agent session on a ticket."""
 
-    outcome: Fixed | Blocked | SpecGap
+    outcome: CarDone | Blocked | SpecGap
 
 
 @dataclass(frozen=True)
@@ -292,8 +292,8 @@ def _passed(fields: Mapping[str, Any]) -> Passed:
     return Passed(_dut_runs(fields))
 
 
-def _fixed(fields: Mapping[str, Any]) -> Fixed:
-    return Fixed(_pr_text(fields), _dut_runs(fields))
+def _car_done(fields: Mapping[str, Any]) -> CarDone:
+    return CarDone(_pr_text(fields), _dut_runs(fields))
 
 
 def _blocked(fields: Mapping[str, Any]) -> Blocked:
@@ -328,7 +328,7 @@ def _car_pull_request(output: Mapping[str, Any]) -> CarPullRequestOutput:
 
 
 def _car_ticket(output: Mapping[str, Any]) -> CarTicketOutput:
-    outcome = _outcome(output, done=_fixed, blocked=_blocked, spec_gap=_spec_gap)
+    outcome = _outcome(output, done=_car_done, blocked=_blocked, spec_gap=_spec_gap)
     return CarTicketOutput(_reported_follow_ups(output), outcome)
 
 
