@@ -65,7 +65,6 @@ class AgentExit:
     error: str = ""
 
 
-# Starts the agent with the session's environment, and hands over its work.
 AgentLauncher = Callable[[Mapping[str, str], AgentInputs], AgentExit]
 
 

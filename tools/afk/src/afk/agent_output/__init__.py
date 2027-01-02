@@ -214,7 +214,6 @@ class OutputKind(Generic[Output_co]):
         try:
             output = json.loads(text)
             jsonschema.validate(output, json.loads(self.schema))
-        # A deeply nested text overflows the JSON reader.
         except (ValueError, RecursionError):
             return InvalidOutput("The agent's structured output is not JSON.")
         except jsonschema.ValidationError as error:

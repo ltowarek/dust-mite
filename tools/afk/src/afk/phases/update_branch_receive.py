@@ -14,7 +14,6 @@ from afk.writer import Writer
 def run(git: Runner, env: Mapping[str, str], writer: Writer) -> None:
     """Take in the merge of `main` into the PR's head, refusing it off either."""
     head, main = env["AFK_HEAD_SHA"], env["AFK_MAIN_SHA"]
-    # Only a conflict runs the agent.
     if Merge(env["AFK_MERGE"]) == Merge.CONFLICT:
         take_in_output(env, writer, UPDATE_BRANCH)
     take_in(git, env, head)
