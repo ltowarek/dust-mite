@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "afk"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "jsonschema",
     "pyjwt[crypto]",
@@ -15,7 +15,7 @@ dependencies = [
 dev = [
     "pytest",
     "pytest-cov",
-    "ruff==0.15.2",
+    "ruff",
     "ty",
     "types-jsonschema",
 ]
@@ -28,7 +28,7 @@ where = ["src"]
 "afk.car_agent_session" = ["*.md"]
 
 [tool.ty.environment]
-python-version = "3.11"
+python-version = "3.12"
 
 [tool.ty.src]
 include = [
@@ -45,7 +45,7 @@ strict-equality-semantics = true
 strict-generic-narrowing = true
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 include = [
     "pyproject.toml",
     "src/**/*.py",
@@ -62,3 +62,8 @@ unfixable = ["F401"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"unittest.mock".msg = "Inject the collaborator and use a hand-written double."
+"pytest.MonkeyPatch".msg = "Inject the collaborator and use a hand-written double."
+"_pytest.monkeypatch".msg = "Inject the collaborator and use a hand-written double."

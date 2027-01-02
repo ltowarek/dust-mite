@@ -94,8 +94,16 @@ def traceql_query(service_name: str, span_name: str) -> dict[str, Any]:
 
 
 def traceql_spans_query(service_name: str, span_name: str) -> dict[str, Any]:
-    """Build a TraceQL lookup like `traceql_query`, returning one row per span."""
-    return {**traceql_query(service_name, span_name), "tableType": "spans"}
+    """Build a TraceQL lookup like `traceql_query`, returning one row per span.
+
+    `spss` is the most spans that Tempo returns per trace, 3 by default. One trace
+    holds many Camera frames, so the default would leave most of them out.
+    """
+    return {
+        **traceql_query(service_name, span_name),
+        "tableType": "spans",
+        "spss": 100,
+    }
 
 
 def span_ids(result: dict[str, Any]) -> list[str]:

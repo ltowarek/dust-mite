@@ -14,16 +14,18 @@ describe("buildUncaughtErrorLogRecord", () => {
       error,
     });
 
-    expect(record.severityNumber).toBe(SeverityNumber.ERROR);
-    expect(record.severityText).toBe("ERROR");
-    expect(record.body).toBe("Uncaught TypeError: boom");
-    expect(record.attributes).toMatchObject({
-      "exception.type": "TypeError",
-      "exception.message": "boom",
-      "exception.stacktrace": error.stack,
-      "code.file.path": "https://example.test/app.js",
-      "code.line.number": 42,
-      "code.column.number": 7,
+    expect(record).toEqual({
+      severityNumber: SeverityNumber.ERROR,
+      severityText: "ERROR",
+      body: "Uncaught TypeError: boom",
+      attributes: {
+        "exception.type": "TypeError",
+        "exception.message": "boom",
+        "exception.stacktrace": error.stack,
+        "code.file.path": "https://example.test/app.js",
+        "code.line.number": 42,
+        "code.column.number": 7,
+      },
     });
   });
 
@@ -62,14 +64,17 @@ describe("buildWsAbnormalCloseLogRecord", () => {
       wasClean: false,
     });
 
-    expect(record.severityNumber).toBe(SeverityNumber.ERROR);
-    expect(record.body).toBe("WebSocket closed abnormally: code=1006, reason=connection lost");
-    expect(record.attributes).toEqual({
-      "url.full": "ws://localhost:8765",
-      "network.protocol.name": "websocket",
-      "ws.close.code": 1006,
-      "ws.close.reason": "connection lost",
-      "ws.close.wasClean": false,
+    expect(record).toEqual({
+      severityNumber: SeverityNumber.ERROR,
+      severityText: "ERROR",
+      body: "WebSocket closed abnormally: code=1006, reason=connection lost",
+      attributes: {
+        "url.full": "ws://localhost:8765",
+        "network.protocol.name": "websocket",
+        "ws.close.code": 1006,
+        "ws.close.reason": "connection lost",
+        "ws.close.wasClean": false,
+      },
     });
   });
 
@@ -81,7 +86,16 @@ describe("buildWsAbnormalCloseLogRecord", () => {
       wasClean: false,
     });
 
-    expect(record.body).toBe("WebSocket closed abnormally: code=1006");
-    expect(record.attributes).not.toHaveProperty("ws.close.reason");
+    expect(record).toEqual({
+      severityNumber: SeverityNumber.ERROR,
+      severityText: "ERROR",
+      body: "WebSocket closed abnormally: code=1006",
+      attributes: {
+        "url.full": "ws://localhost:8765",
+        "network.protocol.name": "websocket",
+        "ws.close.code": 1006,
+        "ws.close.wasClean": false,
+      },
+    });
   });
 });

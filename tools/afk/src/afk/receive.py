@@ -3,7 +3,6 @@
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TypeVar
 
 from afk.agent import refuse_protected_changes
 from afk.agent_output import AgentOutput, InvalidOutput, OutputKind
@@ -11,10 +10,8 @@ from afk.git import head_contains, run_git
 from afk.runner import Runner
 from afk.writer import Writer
 
-Output = TypeVar("Output", bound=AgentOutput)
 
-
-def read_output(kind: OutputKind[Output], text: str) -> Output:
+def read_output[Output: AgentOutput](kind: OutputKind[Output], text: str) -> Output:
     """Return the agent's output in `text`, or refuse to publish it."""
     match kind.parse(text):
         case InvalidOutput(reason=reason):

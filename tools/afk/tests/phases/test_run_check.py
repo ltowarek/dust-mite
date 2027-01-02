@@ -107,6 +107,20 @@ class TestRun:
 
         run_check.run(gh, ENV, Writer(gh, GitSpy(), ENV, output))
 
+        assert read_outputs(output)["refusal"] == make_pr_refusal(20)
+
+    def test_asks_for_the_prs_that_close_the_ticket(self, tmp_path: Path) -> None:
+        gh = GhSpy(
+            {
+                **PLAIN_TICKET_READS,
+                CLOSING_PULL_REQUESTS_READ: json.dumps(
+                    make_closing_response((20, "OPEN"))
+                ),
+            }
+        )
+
+        run_check.run(gh, ENV, Writer(gh, GitSpy(), ENV, tmp_path / "output"))
+
         closing_read = next(c for c in gh.calls if "graphql" in c.args)
         assert closing_read.args[-6:] == [
             "-f",
@@ -116,7 +130,6 @@ class TestRun:
             "-F",
             "number=7",
         ]
-        assert read_outputs(output)["refusal"] == make_pr_refusal(20)
 
     def test_sets_the_decision_and_the_planned_mark_as_outputs(
         self, tmp_path: Path

@@ -344,7 +344,7 @@ The entry workflow `CI` calls each CI area's checks and tests workflows and the 
 |---|---|---|
 | [ci.yml](.github/workflows/ci.yml) | `pull_request` | The `CI` entry workflow: runs the CI areas that the pull request changes, as [Change detection](#change-detection) describes, and reports them in the required `ci-status` check |
 | [publish.yml](.github/workflows/publish.yml) | `push` to `main` | The `Publish` entry workflow: runs every tests workflow, publishes each production image once its area's tests pass, and writes the layer caches |
-| [devcontainer-image.yml](.github/workflows/devcontainer-image.yml) | `workflow_call` | Builds and pushes one devcontainer image, and outputs it by digest |
+| [devcontainer-image.yml](.github/workflows/devcontainer-image.yml) | `workflow_call` | Builds one devcontainer image, pushes it to GHCR when its `push` input is set, and outputs it by digest |
 | [production-image.yml](.github/workflows/production-image.yml) | `workflow_call` | Builds one production image, and publishes it to GHCR when its `push` input is set |
 | [cpp-car-checks.yml](.github/workflows/cpp-car-checks.yml) | `workflow_call` | Runs the car's clang-format and clang-tidy checks and builds the car and its component test apps |
 | [cpp-car-tests.yml](.github/workflows/cpp-car-tests.yml) | `workflow_call` | Runs the car's QEMU, UBSan and coverage tests |
@@ -377,7 +377,7 @@ The API lists at most 3000 files, so the job fails on a pull request that change
 Every job of a CI area, its devcontainer image build, checks, tests and production image build, needs `changes` and has an explicit `if:` on the area's output.
 `ci-status` fails when any job that it needs, `changes` included, fails or is cancelled, and passes when one is skipped.
 A failed `changes` job therefore skips every area and fails `ci-status`.
-`Publish` is not gated by changed paths, and a push to `main` runs every image build and every tests workflow, but no checks workflow ([ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md)).
+`Publish` is not gated by changed paths, and a push to `main` builds every image that it publishes and runs every tests workflow, but no checks workflow ([ADR 0014](docs/adr/0014-main-runs-no-checks-because-some-cannot-run-on-push.md)).
 
 | CI area | Depends on |
 |---|---|
@@ -385,11 +385,15 @@ A failed `changes` job therefore skips every area and fails `ci-status`.
 | `cpp-car` | `car/**`, `.gitmodules`, `.devcontainer/cpp/**`, its checks and tests workflows, [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), [production-image.yml](.github/workflows/production-image.yml) |
 | `python-controller` | `controller/**`, `.devcontainer/python/**`, its checks and tests workflows, [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), [production-image.yml](.github/workflows/production-image.yml) |
 | `js-web` | `web/**`, `.devcontainer/js/**`, its checks and tests workflows, [devcontainer-image.yml](.github/workflows/devcontainer-image.yml), [production-image.yml](.github/workflows/production-image.yml) |
-| `observability` | `observability/**`, its checks and tests workflows |
+| `observability` | `observability/**`, `.devcontainer/observability/**`, its checks and tests workflows, [devcontainer-image.yml](.github/workflows/devcontainer-image.yml) |
+| `docs` | `.devcontainer/docs/**`, [devcontainer-image.yml](.github/workflows/devcontainer-image.yml) |
 | `infrastructure` | `.github/**`, `.devcontainer/infrastructure/**`, `scripts/**`, `tools/**`, `**/*.sh`, `**/*.yml`, `**/*.yaml`, `**/Dockerfile`, `.editorconfig`, `.hadolint.yaml`, `.yamllint.yaml`, `.claude/**`, `AGENTS.md`, `CLAUDE.md`, `docs/agents/**` |
 
 The `infrastructure` globs match what its linters check, the `afk` package, and the instructions and settings that the AFK workflow tests' agent reads.
-Files that no area tests run only the linters that cover them: [publish.yml](.github/workflows/publish.yml), the root compose files and the observability and docs devcontainers run only `infrastructure`.
+Files that no area tests run only the linters that cover them: [publish.yml](.github/workflows/publish.yml) and the root compose files run only `infrastructure`.
+The `docs` filter is not a CI area of its own: it only gates the build of the docs devcontainer.
+The `observability` area's checks and tests run outside its devcontainer.
+No CI job runs in these two images, so `CI` builds them without publishing them or using a layer cache, and `Publish` does not build them.
 The rest of `docs/**` and of Markdown, the root `package.json` and its lockfile, the commitlint configuration and the code workspaces run no area.
 
 An area's filter must list every path that the area reads.
@@ -430,16 +434,23 @@ The warning does not fail verification and must not be suppressed; [ADR 0005](do
 
 | Ecosystem | Covers | Pull request title prefix |
 |---|---|---|
-| `docker` | Base images of the C++ and infrastructure devcontainers and the car production image; an `espressif/idf` bump updates the C++ devcontainer and the car production image in one pull request | `build(deps)` |
+| `docker` | The base images of every Dockerfile, by tag and digest; an image that several Dockerfiles share (`espressif/idf`, `node` or `python`) has a group, so that one pull request updates every copy | `build(deps)` |
+| `docker-compose` | The images that [observability/docker-compose.yml](observability/docker-compose.yml) names, by tag and digest | `build(deps)` |
 | `npm` | The root [package.json](package.json) | `build(deps)` or `build(deps-dev)` |
-| `pip` | Its entry for [.devcontainer/infrastructure/](.devcontainer/infrastructure/) has no `requirements.txt` left to update, because yamllint and zizmor moved to a uv lock; [#373](https://github.com/ltowarek/dust-mite/issues/373) replaces it with `uv` entries | `build(deps)` |
+| `pip` | Its entry for [.devcontainer/infrastructure/](.devcontainer/infrastructure/) has no `requirements.txt` left to update, because yamllint and zizmor moved to a uv lock; [#373](https://github.com/ltowarek/dust-mite/issues/373) replaces it with `uv` entries for the infrastructure tools and the car | `build(deps)` |
+| `uv` | The locks of the controller, observability and `afk`; Dependabot groups a dependency's version updates into one pull request for every area that declares it, except security updates and areas with incompatible constraints, which get separate ones | `build(deps)` or `build(deps-dev)` |
 | `github-actions` | Every action in [.github/workflows/](.github/workflows/), one pull request per action | `ci(deps)` |
 
 Every ecosystem has a cooldown of 7 days: Dependabot proposes a release only after it has been public for 7 days, so that a compromised release can be detected first.
+A new Dockerfile's directory must be added to the `docker` entry, and a base image that it is the second to use needs a group there.
+An image's publisher can move a tag to a newer Debian release, which arrives as a digest update whose title does not name the release.
+A `docker` pull request that moves a base image to another Python minor version fails until a person updates the matching `.python-version` files on it, because Dependabot does not edit them.
+When an upgrade of an image fails CI and cannot be fixed soon, add an `ignore` for only that version to the image's entry in [.github/dependabot.yml](.github/dependabot.yml), with a comment that gives the reason and the ticket that tracks it.
+Without the `ignore`, Dependabot keeps proposing the blocked version and stops updating the digest of the current one.
 A pull request that updates an action also regenerates the action's entry in the [actions lockfile](#actions-lockfile).
 
-[dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) enables auto-merge on Dependabot pull requests of all four ecosystems, for every update type including major versions, and approves them as `github-actions[bot]`.
-Both steps run only when `dependabot/fetch-metadata` reports one of the four ecosystems.
+[dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) enables auto-merge on Dependabot pull requests of all six ecosystems, for every update type including major versions, and approves them as `github-actions[bot]`.
+Both steps run only when `dependabot/fetch-metadata` reports one of the six ecosystems.
 The **Require review** ruleset requires one approval of the most recent push, which the bot's approval satisfies, and the `ci-status` and `ci-status-pr-metadata` checks that **Protect main** requires gate the merge, so a pull request with a failing check stays open.
 The approval requires the repository setting "Allow GitHub Actions to create and approve pull requests".
 

@@ -67,6 +67,12 @@ class TestRun:
             ["api", "repos/owner/repo/issues/9"],
             ["pr", "view"],
         ]
+
+    def test_reads_with_the_workflow_token(self, tmp_path: Path) -> None:
+        gh = GhSpy(PR_READS)
+
+        update_branch_check.run(gh, ENV, Writer(gh, GitSpy(), ENV, tmp_path / "o"))
+
         assert {c.token for c in gh.calls[1:]} == {"workflow-token"}
 
     def test_refuses_an_issue_without_reading_a_pr(self, tmp_path: Path) -> None:

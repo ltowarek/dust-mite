@@ -4,7 +4,7 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib import resources
-from typing import Any, ClassVar, Generic, TypeVar
+from typing import Any, ClassVar
 
 import jsonschema
 
@@ -192,22 +192,19 @@ class CarTicketOutput(AgentOutput):
     outcome: Fixed | Blocked | SpecGap
 
 
-Output_co = TypeVar("Output_co", bound=AgentOutput, covariant=True)
-
-
 @dataclass(frozen=True)
-class OutputKind(Generic[Output_co]):
+class OutputKind[Output: AgentOutput]:
     """One kind of run's output: its schema, and the type that it parses into."""
 
     schema_file: str
-    build: Callable[[Mapping[str, Any]], Output_co]
+    build: Callable[[Mapping[str, Any]], Output]
 
     @property
     def schema(self) -> str:
         """The JSON schema, for the agent and for the check on receipt."""
         return resources.files(__name__).joinpath(self.schema_file).read_text()
 
-    def parse(self, text: str) -> Output_co | InvalidOutput:
+    def parse(self, text: str) -> Output | InvalidOutput:
         """Return the output in the handed-over `text`, or why it is refused."""
         if not text.strip():
             return InvalidOutput("The agent handed over no structured output.")
@@ -271,10 +268,7 @@ def _dut_runs(fields: Mapping[str, Any]) -> tuple[DutRun, ...]:
     )
 
 
-Outcome = TypeVar("Outcome")
-
-
-def _outcome(
+def _outcome[Outcome](
     output: Mapping[str, Any], **builders: Callable[[Mapping[str, Any]], Outcome]
 ) -> Outcome:
     """Build the one outcome that the schema lets `output` hold."""

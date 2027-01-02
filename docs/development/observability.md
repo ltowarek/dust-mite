@@ -59,6 +59,8 @@ It comprises six tiers:
   A pre-built dashboard is available under **Dashboards → dust-mite**.
   Configuration: [observability/grafana/provisioning/](../../observability/grafana/provisioning/).
 
+[observability/Dockerfile](../../observability/Dockerfile) adds a health check to the official Tempo, Mimir, Pyroscope and Loki images, with one target per service.
+
 ## Instrumented services
 
 All three services export traces via OTLP/HTTP to the OTel Collector; the firmware and the streamer also export metrics directly to Mimir:
@@ -257,7 +259,7 @@ Its `sample_type`/`period_type` are both `samples`/`count`, matching the ESP32 f
 By default it exports every 500 ms and, when the process exits, once more for the window still open.
 
 The sampler filters samples to threads Linux reports as **running** (`R` state) at sample time, read from `/proc/<tid>/stat` — a thread parked in `socket.recv()` between messages is excluded, rather than counted on every tick it's blocked.
-It's a Linux-only mechanism, which matches this project's deployment (`controller/Dockerfile` is `python:3.12-bookworm`) — there's no non-Linux code path to preserve.
+It's a Linux-only mechanism, which matches this project's deployment (`controller/Dockerfile` is a Debian-based `python` image) — there's no non-Linux code path to preserve.
 It's still a point-in-time state check read a few microseconds after the stack snapshot, not a computed CPU-time delta, and it doesn't factor in GIL ownership — a thread contending for the GIL is typically in `S` state and gets filtered out even though it's using CPU.
 See `controller/src/otlp_profiler/sampler.py`'s module docstring for the full detail.
 

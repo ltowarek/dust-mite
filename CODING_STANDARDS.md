@@ -102,7 +102,13 @@ Rules:
   Once a script or step decides something, by branching or looping on data it reads, or passes about 100 lines, move its logic into tested Python in the area that owns it, or in `tools/<name>/` for repository tooling, and keep a thin entry point in `scripts/`.
   Scripts in `scripts/wizards/`, which the `/wizard` skill generates, are exempt.
   [ADR 0008](docs/adr/0008-complex-automation-logic-in-tested-python.md) explains why.
-- Pin the version of each development tool that the repository installs, in exactly one place. apt packages are the one exception and stay unpinned ([ADR 0006](docs/adr/0006-leave-apt-package-versions-unpinned.md)).
+- Pin the version of each development tool that the repository installs, in exactly one place.
+  In the controller, observability and `afk`, a Python tool's one place is the area's `uv.lock`, not its `pyproject.toml`.
+  The rule also covers each third-party image that a Dockerfile's `FROM` line or a Compose `image:` key names, written as `<tag>@sha256:<digest>`, with no Debian codename in the tag.
+  A Dockerfile has no `# syntax=` line, because Dependabot does not update the image that it names.
+  A base image that several Dockerfiles share is repeated in each `FROM` line, because Dockerfiles have no shared lock, and a group in [.github/dependabot.yml](.github/dependabot.yml) keeps the copies equal.
+  A project's `.python-version` is not a second pin of the image: it states what the project needs, and uv fails the build when the image's Python does not match.
+  apt packages are the one exception and stay unpinned ([ADR 0006](docs/adr/0006-leave-apt-package-versions-unpinned.md)).
   The rule leaves out tools that the host or the CI runner provides, such as `gh`, Git and Docker; [ADR 0005](docs/adr/0005-lock-workflow-actions-in-a-lockfile.md) explains why for `gh`.
 - A workflow or action passes untrusted values to a `run:` command only through environment variables, never by expanding them inline in `run:`, where the shell would run them as code.
 - A reusable workflow runs whole on every trigger that calls it: no `if:` or input skips part of it on one trigger and runs it on another, and an entry workflow whose trigger cannot run all of it does not call it.

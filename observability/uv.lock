@@ -139,7 +139,7 @@ dev = [
     { name = "opentelemetry-sdk" },
     { name = "pytest" },
     { name = "requests" },
-    { name = "ruff", specifier = "==0.15.2" },
+    { name = "ruff" },
     { name = "ty" },
     { name = "types-requests" },
 ]

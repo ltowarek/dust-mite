@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib import resources
 from string import Template
-from typing import Any, Protocol, TypeVar
+from typing import Any, Protocol
 
 from afk.agent import already_covered, follow_up_issues
 from afk.agent_output import AgentOutput, OutputKind, Reported
@@ -31,10 +31,7 @@ class Plan:
     writes: list[Effect]
 
 
-Output = TypeVar("Output", bound=AgentOutput)
-
-
-class SessionTarget(Protocol[Output]):
+class SessionTarget[Output: AgentOutput](Protocol):
     """The ticket or PR that a session works."""
 
     @property

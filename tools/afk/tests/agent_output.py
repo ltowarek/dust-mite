@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Mapping
-from typing import Any, TypeVar
+from typing import Any
 
 from afk.agent_output import AgentOutput, InvalidOutput, OutputKind
 
@@ -19,8 +19,6 @@ RENDERED_PR_BODY = (
     "## Evidence\n\n**Before:** No thing.\n\n**After:** A thing.\n\n"
     "## Merge Danger\n\n**Door:** two-way\n\n**Blast Radius:** tiny"
 )
-
-Output = TypeVar("Output", bound=AgentOutput)
 
 
 def make_outcome_output(name: str, **fields: object) -> dict[str, Any]:
@@ -54,7 +52,9 @@ def make_update_branch_output(**fields: object) -> dict[str, Any]:
     }
 
 
-def parse_valid(kind: OutputKind[Output], output: Mapping[str, Any]) -> Output:
+def parse_valid[Output: AgentOutput](
+    kind: OutputKind[Output], output: Mapping[str, Any]
+) -> Output:
     """Return `output` as `kind` parses it, failing when it is invalid."""
     match kind.parse(json.dumps(output)):
         case InvalidOutput(reason=reason):

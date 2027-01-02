@@ -4,7 +4,7 @@ networks:
 
 services:
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.156.0
+    image: otel/opentelemetry-collector-contrib:0.156.0@sha256:125bdbeb7590cc1952c5b3430ecf14063568980c2c93d5b38676cc0446ed8108
     command:
       - "--config=/etc/otelcol-contrib/config.yaml"
       - "--feature-gates=service.profilesSupport"
@@ -25,7 +25,8 @@ services:
 
   pyroscope:
     build:
-      context: ./pyroscope
+      context: .
+      target: pyroscope
     command:
       - "-config.file=/etc/pyroscope/config.yml"
       - "-self-profiling.disable-push=true"
@@ -60,7 +61,8 @@ services:
 
   tempo:
     build:
-      context: ./tempo
+      context: .
+      target: tempo
     command: ["-config.file=/etc/tempo.yml"]
     volumes:
       - ./tempo.yml:/etc/tempo.yml:ro
@@ -69,7 +71,8 @@ services:
 
   mimir:
     build:
-      context: ./mimir
+      context: .
+      target: mimir
     command: ["-config.file=/etc/mimir.yml"]
     volumes:
       - ./mimir.yml:/etc/mimir.yml:ro
@@ -80,7 +83,8 @@ services:
 
   loki:
     build:
-      context: ./loki
+      context: .
+      target: loki
     command: ["-config.file=/etc/loki.yml"]
     volumes:
       - ./loki.yml:/etc/loki.yml:ro
@@ -90,7 +94,7 @@ services:
       - dust-mite-observability
 
   grafana:
-    image: grafana/grafana:13.0.1-security-01
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
     ports:
       - "3000:3000"   # Grafana UI
     volumes:

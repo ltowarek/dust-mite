@@ -31,7 +31,7 @@ ADR 0010's rule that a branch must be up to date with `main` before it merges st
 - **One top-level workflow per CI area, each with its own `paths` filter.**
   Rejected: a workflow that its filter does not trigger reports no check, so a required check per area stays pending and blocks the merge, and one aggregate `ci-status` cannot see the other workflows' jobs.
 - **Let an area's jobs skip implicitly when its image job skips.**
-  Rejected: the `observability` area has no image job, and an explicit `if:` on every job states the gate where the job is defined.
+  Rejected: the `observability` area's checks and tests need no image job, and an explicit `if:` on every job states the gate where the job is defined.
 - **Keep `main` free of checks, as ADR 0010 decided.**
   Rejected: with gated pull requests, nothing would then report a filter gap in an area's checks.
 - **A check that every tracked file matches an area's filter or an explicit list of paths that run no area.**

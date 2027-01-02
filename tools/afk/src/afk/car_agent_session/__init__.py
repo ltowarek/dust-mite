@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 from afk.agent_output import AgentOutput, InvalidOutput, OutputKind
 from afk.car_agent import (
@@ -36,8 +36,6 @@ from afk.runner import Runner, capped_runner, runner
 from afk.sandbox_receive import receive_hand_over
 from afk.writer import Writer
 
-Output = TypeVar("Output", bound=AgentOutput)
-
 
 @dataclass(frozen=True)
 class AgentFailure:
@@ -46,7 +44,7 @@ class AgentFailure:
     reason: str
 
 
-def _agent_output(
+def _agent_output[Output: AgentOutput](
     agent_run: AgentRun, kind: OutputKind[Output]
 ) -> Output | AgentFailure:
     """Return the structured output that the agent handed over, or its failure."""
